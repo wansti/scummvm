@@ -80,6 +80,7 @@ static int32 GameState2::*const kGame2VarPtrs[] = {
 	&GameState2::hole3Visible,	//AI engine-side addition (room-3 HOLE3.PIX overlay, no DS var)
 	&GameState2::zombieVisible,	//AI engine-side addition (rooms 22/25 ZOMBIE3.PIX overlay, no DS var)
 	&GameState2::woman1Visible,	//AI engine-side addition (room-62 WOMAN1.PIX overlay, no DS var)
+	&GameState2::beggarDoorErased,	//AI engine-side addition (room-49 open-handler door erase, no DS var)
 };
 
 void GameState2::reset() {

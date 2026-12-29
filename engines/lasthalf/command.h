@@ -129,6 +129,16 @@ struct CommandResult {
 	//AI effects and the wrapper's redraw. Empty by default (NSDMI), so no
 	//AI run* init block needs to touch it.
 	AnimSeq anim;
+	//AI Game-2 book page prompt (open chain lm 0xae72/0xb0bd -> out-of-line
+	//AI block lm 0xb290-0xb34d): 0 = none, 1 = "open the book" prompt
+	//AI (desc@DS:0x31fc), 2 = "turn to" prompt (desc@DS:0x3184). Set by
+	//AI runOpen; LasthalfEngine::processOpen enters the numeric input modal
+	//AI and the submit path calls Command::runOpenBookPage. runOpenBookPage
+	//AI reuses value 1 as the invalid-page re-prompt signal (the original
+	//AI re-prompts at lm 0xb290 with the kind-1 text regardless of the
+	//AI entry prompt). Zero by default (NSDMI) and explicitly initialized
+	//AI in the run* init blocks like the other scalar fields.
+	int bookPagePrompt = 0;
 };
 
 // Command — static class consolidating all command dispatchers of the original game
@@ -156,6 +166,12 @@ public:
 
 	// Speak command, phase 2: Evaluate user input
 	static void runSpeak(GameState &gs, Room *room, int x, int y, const Common::String &sentence, CommandResult &r);
+
+	//AI Game-2 book page prompt submit (open chain out-of-line block lm
+	//AI 0xb290-0xb34d): validates the entered page and applies the page
+	//AI logic (dollar+riddle / page one / scribbles). Sets r.bookPagePrompt
+	//AI = 1 when the page is outside 1-500 (engine re-prompts).
+	static void runOpenBookPage(GameState &gs, int page, CommandResult &r);
 
 	// ----- message texts -----
 	// Fallback message when no examine entry matches ("Try repositioning the
@@ -206,6 +222,19 @@ public:
 	//AI inline literal in runTake.
 	static const char kTakeMsgAlreadyHave2[];
 	static const char kTakeMsgBounds2[];
+
+	//AI Game-2 open-command texts (open handler chain lm 0xac50-0xb494;
+	//AI descriptors @DS:0x3150/0x31bc/0x31fc/0x3184/0x3238/0x32d2/0x3306/
+	//AI 0x3310). The no-match fallback "You can't open that!" (desc@DS:0x3348)
+	//AI is identical to game 1 and stays an inline literal in runOpen.
+	static const char kOpen2DoorLocked[];
+	static const char kOpen2Snooping[];
+	static const char kOpen2BookPromptOpen[];
+	static const char kOpen2BookPromptTurn[];
+	static const char kOpen2BookDollar[];
+	static const char kOpen2BookPageOne[];
+	static const char kOpen2BookPagePrefix[];
+	static const char kOpen2BookPageSuffix[];
 
 	// Speak sentence prompt
 	static const char kSpeakPrompt[];

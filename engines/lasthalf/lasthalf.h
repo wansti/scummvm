@@ -195,6 +195,18 @@ private:
 	bool _accessInput;
 	Common::String _accessCode;
 
+	//AI Game-2 book page prompt (open chain lm 0xae72/0xb0bd -> out-of-line
+	//AI block lm 0xb290-0xb34d): numeric input modal analogous to the access
+	//AI code dialog. _bookPagePromptKind remembers the active prompt text
+	//AI (1 = "open the book" desc@DS:0x31fc, 2 = "turn to" desc@DS:0x3184);
+	//AI invalid input re-prompts with kind 1 (original quirk, lm 0xb2c6
+	//AI jne 0xb290). Entered from processOpen on CommandResult::bookPagePrompt,
+	//AI submitted via Command::runOpenBookPage.
+	void submitBookPage();
+	bool _bookPageInput;
+	Common::String _bookPageCode;
+	int _bookPagePromptKind;
+
 	// Screen rendering
 	void updateDisplay();
 	void renderTitleScreen();

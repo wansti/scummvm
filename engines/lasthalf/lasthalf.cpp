@@ -111,6 +111,9 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 	  _speakX(0),
 	  _speakY(0),
 	  _accessInput(false),
+	  //AI Game-2 book page prompt modal (open chain lm 0xb290-0xb34d).
+	  _bookPageInput(false),
+	  _bookPagePromptKind(0),
 	  _deathQuery(false),
 	  _mapPrintQuery(false),
 	  _endingTimer(0),
@@ -212,7 +215,7 @@ Common::Error LasthalfEngine::run() {
 		//AI applies to game 1 only — game 2 never reads the book.
 		if (_currentScreen == kScreenGame && !_deathQuery && !_mapPrintQuery
 			&& (gameID() != 1 || static_cast<GameState1 &>(*_state).bookPage < 0)
-			&& !_speakInput && !_accessInput && !_endingTimer) {
+			&& !_speakInput && !_accessInput && !_bookPageInput && !_endingTimer) {
 			
 			const uint32 now = _system->getMillis();
 			int catchUp = 0;
@@ -298,6 +301,10 @@ void LasthalfEngine::saveLoadState(Common::Serializer &ser) {
 	ser.syncString(_speakSentence);
 	ser.syncAsByte(_accessInput);
 	ser.syncString(_accessCode);
+	//AI Game-2 book page prompt modal (open chain lm 0xb290-0xb34d).
+	ser.syncAsByte(_bookPageInput);
+	ser.syncString(_bookPageCode);
+	ser.syncAsSint32LE(_bookPagePromptKind);
 	ser.syncAsByte(_deathQuery);
 	ser.syncString(_message);
 }
@@ -341,7 +348,7 @@ bool LasthalfEngine::canSaveGameStateCurrently(Common::U32String *msg) {
 	//AI bookPage is a GameState1 field (game-1 only).
 	else if (gameID() == 1 && static_cast<GameState1 &>(*_state).bookPage >= 0)
 		why = "Cannot save while reading the book.";
-	else if (_speakInput || _accessInput)
+	else if (_speakInput || _accessInput || _bookPageInput)
 		why = "Cannot save during text input.";
 	if (why) {
 		if (msg)
@@ -413,6 +420,13 @@ void LasthalfEngine::enterRoom(int roomId) {
 		static_cast<GameState2 &>(*_state).zombieVisible = 0;
 	if (gameID() == 2 && roomId != 62)
 		static_cast<GameState2 &>(*_state).woman1Visible = 0;
+	//AI Game-2 room-49 open-handler door erase (engine-side flag, see
+	//AI gamestate2.h): cleared when leaving room 49 - on re-entry the
+	//AI original's composer redraws DOORCLSD.PIX unconditionally (guard is
+	//AI room==49 only, lm 0x368b), so the closed door reappears while
+	//AI beggarDoor==2 (original quirk, replicated).
+	if (gameID() == 2 && roomId != 49)
+		static_cast<GameState2 &>(*_state).beggarDoorErased = 0;
 
 	//AI Game-2 room-entry mechanics for the room-3 wall (original room-entry
 	//AI function lm 0x0d6b-0x0d96 + description dispatch lm 0x46e1-0x47a5):
@@ -761,6 +775,32 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 		return;
 	}
 
+	//AI Game-2 book page prompt input (open chain lm 0xb290-0xb34d): digits
+	//AI only (the original parses a QB numeric input; non-numeric input
+	//AI yields an invalid page and re-prompts - accepted deviation: other
+	//AI keys are ignored here), ENTER submits, ESCAPE cancels. The echo uses
+	//AI the active prompt text (_bookPagePromptKind); invalid submits
+	//AI re-prompt with the kind-1 text (original quirk, see submitBookPage).
+	if (_bookPageInput) {
+		const char *prompt = _bookPagePromptKind == 2 ? Command::kOpen2BookPromptTurn : Command::kOpen2BookPromptOpen;
+		if (kbd.keycode == Common::KEYCODE_RETURN || kbd.keycode == Common::KEYCODE_KP_ENTER) {
+			submitBookPage();
+		} else if (kbd.keycode == Common::KEYCODE_ESCAPE) {
+			_bookPageInput = false;
+			_bookPageCode.clear();
+			_message.clear();
+		} else if (kbd.keycode == Common::KEYCODE_BACKSPACE) {
+			if (!_bookPageCode.empty())
+				_bookPageCode.erase(_bookPageCode.size() - 1);
+			_message = Common::String(prompt) + _bookPageCode;
+		} else if (kbd.ascii >= '0' && kbd.ascii <= '9' && _bookPageCode.size() < 5) {
+			_bookPageCode += (char)kbd.ascii;
+			_message = Common::String(prompt) + _bookPageCode;
+		}
+		_needRedraw = true;
+		return;
+	}
+
 	// Process input when reading the book (t to advance, q to quit)
 	//AI Game-1 only; page state is GameState1::bookPage (moved from
 	//AI LasthalfEngine::_bookPage).
@@ -865,7 +905,8 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 	}
 
 	// No clicks registered during spoken command input
-	if (_speakInput || _accessInput) {
+	//AI _bookPageInput added with the game-2 open-handler book page prompt.
+	if (_speakInput || _accessInput || _bookPageInput) {
 		_needRedraw = true;
 		return;
 	}
@@ -945,6 +986,39 @@ void LasthalfEngine::submitAccessCode() {
 		showMessage(Common::String(Command::kAccessCodePrompt) + _accessCode + "\n" + Command::kAccessCodeDenied);
 	}
 	_accessCode.clear();
+}
+
+//AI Game-2 book page prompt submit (open chain out-of-line block lm
+//AI 0xb290-0xb34d). Parses the entered digits (manual parse - Common::String
+//AI has no toInt), runs the page logic via Command::runOpenBookPage and
+//AI applies the result like the speak submit path. Invalid pages (outside
+//AI 1-500, signalled via res.bookPagePrompt) re-prompt with the "open the
+//AI book" text and stay in the modal - the original loops at lm 0xb290 with
+//AI desc@DS:0x31fc regardless of the entry prompt (quirk).
+void LasthalfEngine::submitBookPage() {
+	int page = 0;
+	for (uint i = 0; i < _bookPageCode.size(); i++)
+		page = page * 10 + (_bookPageCode[i] - '0');
+
+	CommandResult res;
+	Command::runOpenBookPage(*_state, page, res);
+
+	if (res.bookPagePrompt != 0) {
+		_bookPageCode.clear();
+		_bookPagePromptKind = 1;
+		showMessage(Command::kOpen2BookPromptOpen);
+		_needRedraw = true;
+		return;
+	}
+
+	_bookPageInput = false;
+	_bookPageCode.clear();
+	if (res.message) showMessage(res.message);
+	//AI Dynamic message (game-2 book scribbles page text with the number).
+	else if (!res.messageStr.empty()) showMessage(res.messageStr);
+
+	applyPostAction(res);
+	_needRedraw = true;
 }
 
 //AI Blocking playback of a game-2 command-handler animation sequence,
@@ -1153,6 +1227,10 @@ void LasthalfEngine::startNewGame() {
 	_speakSentence.clear();
 	_accessInput = false;
 	_accessCode.clear();
+	//AI Game-2 book page prompt modal reset (open chain lm 0xb290-0xb34d).
+	_bookPageInput = false;
+	_bookPageCode.clear();
+	_bookPagePromptKind = 0;
 	_deathQuery = false;
 	_endingTimer = 0;
 	_cursorX = 50;
@@ -1259,6 +1337,19 @@ void LasthalfEngine::processOpen() {
 	CommandResult res;
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runOpen(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
+
+	//AI Game-2 book page prompt (open chain lm 0xae72/0xb0bd -> out-of-line
+	//AI block lm 0xb290-0xb34d): enter the numeric input modal instead of
+	//AI applying a message. The prompt kind selects the text (1 = "open the
+	//AI book" desc@DS:0x31fc, 2 = "turn to" desc@DS:0x3184).
+	if (res.bookPagePrompt != 0) {
+		_bookPageInput = true;
+		_bookPageCode.clear();
+		_bookPagePromptKind = res.bookPagePrompt;
+		showMessage(res.bookPagePrompt == 2 ? Command::kOpen2BookPromptTurn : Command::kOpen2BookPromptOpen);
+		_needRedraw = true;
+		return;
+	}
 
 	if (res.message) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);

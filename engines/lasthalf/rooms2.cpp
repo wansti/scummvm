@@ -157,13 +157,48 @@ namespace Lasthalf {
 //AI   is emitted as an AnimSeq plus the visit-scoped woman1Visible overlay
 //AI   in Room2_62::drawSprites (see the command-handler animation note below).
 //AI
-
+//AI open() rules are machine-extracted from the open-handler IF chain in
+//AI LASTHALF.EXE (lm 0xac50-0xb494), same idiom as the go/take chains
+//AI (capture-trio conditions, first match wins; a few direct-branch rules
+//AI without trios). Room-gated rules live in the room classes below (rooms
+//AI 49/92/90/94/200/100/67); the global rules (book page prompts lm
+//AI 0xae72/0xb0bd, coconut lm 0xb0a4, rum lm 0xb1c4) and the fallback
+//AI (lm 0xb3a4, "You can't open that!" - identical text to game 1) live in
+//AI Command::runOpen's game-2 branch (command.cpp, runOpen2). The book page
+//AI prompt is a numeric input modal (LasthalfEngine::_bookPageInput) whose
+//AI submit logic is Command::runOpenBookPage. Rects use the original's
+//AI exclusive bounds as Rect(low, low, high, high) - same accepted 1px
+//AI lower-edge deviation as examine()/go()/take().
+//AI
+//AI open-handler caveats:
+//AI - Coconut rule (lm 0xb0a4) has NO room/rect guard in the original
+//AI   (direct je/jmp): any OPEN click anywhere opens a whole coconut
+//AI   (coconut 2->3, pending draw settling to 4 = broken in half). Its
+//AI   original chain position (between the room-94 fridge rule and the
+//AI   book==4/6 rule) is approximated after all room rules in runOpen2 -
+//AI   only affects rooms 200/100/67 while carrying a whole coconut.
+//AI - Room-49 door rules (lm 0xac50/0xace6) erase the closed door with a
+//AI   filled black rect (121,79)-(186,160) because the original's
+//AI   post-command reload (jmp 0x2aa7) does not repaint the view area;
+//AI   replicated via the visit-scoped GameState2::beggarDoorErased flag
+//AI   (fillRect in Room2_49::drawSprites, cleared on room change). The
+//AI   composer draws DOORCLSD.PIX unconditionally in room 49 (guard is
+//AI   room==49 only, lm 0x368b), so on room re-entry the closed door
+//AI   reappears while beggarDoor==2 - original quirk, replicated.
+//AI - Room-67 chest rule (lm 0xb350) plays the 3-frame CHEST1/2/3.PIX
+//AI   animation @(44,92) (2000-iteration waits, sequence repeated 3x) and
+//AI   moves to room 66 (death) with turn increment - emitted as AnimSeq +
+//AI   targetRoom. The game-2 death query itself is a pre-existing gap.
+//AI - One-shot PUTs in the room-94 fridge (lm 0xb086) and room-200 coffin
+//AI   (lm 0xb19d) rules are subsumed by the engine's unconditional
+//AI   post-command redraw via the existing drawSprites state guards.
+//AI
 //AI NOT yet extracted (future work, see per-room notes):
-//AI - open()/close()/hit()/speak()/operate() handlers
+//AI - close()/operate() handlers and the death flow
 //AI   (the original implements these as large IF chains in LASTHALF.EXE:
-//AI   open lm 0xac50+, close lm 0xb494+, further chains at lm 0xb84c/0xcf81/
-//AI   0xd644 per the command dispatcher; take lm 0x7204-0x7f75 is extracted,
-//AI   see the take() section above)
+//AI   close lm 0xb494+, operate lm 0xb84c+, death flow lm 0xda5b+; open lm
+//AI   0xac50-0xb494, hit lm 0xd644+ and speak lm 0xcf81-0xd641 are extracted,
+//AI   see the sections above and command.cpp)
 //AI - door hotspots
 //AI - drawSprites(): batches 1+2 emitted (static composer overlays plus the
 //AI   room-62/72 variant rolls and the room-94 fridge one-shot, each paired
@@ -189,9 +224,12 @@ namespace Lasthalf {
 //AI     one-shot now replicated via door94Fridge, room 101's static HAND2
 //AI     draw fires unconditionally in the original (guard var always 0)
 //AI   - command-handler one-shot draws in the NOT-yet-extracted chains
-//AI     (open lm 0xac50+, close lm 0xb494+, operate lm 0xb84c+, death flow
-//AI     lm 0xda5b+): CHEST1/2/3, TRAPDOOR, HEAD, FLUTE, BAGGIRL2, ZOMBIE4,
-//AI     VOLCANO1/2+VOLCANO, VAMP2, LIGHTING/LIGHTN2, GHST1/2, TORCH2 etc.
+//AI     (close lm 0xb494+, operate lm 0xb84c+, death flow lm 0xda5b+):
+//AI     TRAPDOOR, HEAD, FLUTE, BAGGIRL2, ZOMBIE4, VOLCANO1/2+VOLCANO, VAMP2,
+//AI     LIGHTING/LIGHTN2, GHST1/2, TORCH2 etc. The open chain's one-shots
+//AI     (lm 0xac50-0xb494) are emitted: CHEST1/2/3 @(44,92) as the room-67
+//AI     open AnimSeq, the room-49 black-rect erase as beggarDoorErased
+//AI     fillRect, the fridge/coffin PUTs subsumed by the redraw.
 //AI     Emitted already (AnimSeq player, LasthalfEngine::playAnim - transient
 //AI     frame sequences with busy-wait delays, played blocking before the
 //AI     result's state effects): room-59 examine/go PILE1/2/3 @(194,98),
@@ -2968,16 +3006,63 @@ public:
 		return false;
 	}
 
-	//AI Composer overlay (region A lm 0x3688-0x36bd): room 49 loads
-	//AI DOORCLSD.PIX into the 0x19be area (lm 0x36a8) and draws it via arg
-	//AI block 0x1852 at (111,66), mode 3. Unconditional in room 49.
-	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
-	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
-	//AI like the original composer (rooms 16/17 inherit their group).
+	bool open(int x, int y, CommandResult &r) override {
+		//AI Open chain rules R1/R2 (cond lm 0xac50/0xace6, actions lm
+		//AI 0xacb5/0xad4b): the beggar door while unlocked (beggarDoor==1).
+		//AI Big rect x(100,250) y(50,170) strict resp. keyhole rect
+		//AI x(349,361) y(139,151) strict. Action: beggarDoor=2 + filled
+		//AI black rect (121,79)-(186,160) inclusive (fn132/133/134, lm
+		//AI 0xacbd-0xacdb/0xad53-0xad71) + delay + loader jump lm 0x2aa7.
+		//AI The erase is replicated in drawSprites via the visit-scoped
+		//AI beggarDoorErased flag (the original's post-command reload does
+		//AI not repaint the view area).
+		if (Common::Rect(100, 50, 250, 170).contains(x, y) && _gs2->beggarDoor == 1) {
+			_gs2->beggarDoor = 2;
+			_gs2->beggarDoorErased = 1;
+			r.graphicsReload = true;
+			return true;
+		}
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->beggarDoor == 1) {
+			_gs2->beggarDoor = 2;
+			_gs2->beggarDoorErased = 1;
+			r.graphicsReload = true;
+			return true;
+		}
+		//AI Rules R3/R4 (cond lm 0xad7c/0xadf7, actions lm 0xadde/0xae59):
+		//AI same rects with beggarDoor==0 (locked) -> "The door is locked!"
+		//AI (desc@DS:0x3150/0x3168, two copies in the original) + wait +
+		//AI delay + loader jump lm 0x2aa7.
+		if (Common::Rect(100, 50, 250, 170).contains(x, y) && _gs2->beggarDoor == 0) {
+			r.message = Command::kOpen2DoorLocked;
+			r.graphicsReload = true;
+			return true;
+		}
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->beggarDoor == 0) {
+			r.message = Command::kOpen2DoorLocked;
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
+	//AI Composer overlay (region A lm 0x3682-0x36bd): the guard is room==49
+	//AI ONLY (direct je at lm 0x368b, no beggarDoor check), so the original
+	//AI draws DOORCLSD.PIX @(111,66) on every full compose - including room
+	//AI re-entry while beggarDoor==2 (the closed door reappears although the
+	//AI go rules still treat it as open; original quirk, replicated via the
+	//AI visit-scoped beggarDoorErased flag cleared on room change).
+	//AI Open-handler erase (rules lm 0xac50/0xace6): filled black rect
+	//AI (121,79)-(186,160) inclusive = 66x82 px from (121,79), drawn over
+	//AI the door while beggarDoorErased is set.
 	void drawSprites(RoomGraphics &g) const override {
 		g.drawSprite("DOORCLSD.PIX", 111, 66);
+		if (_gs2->beggarDoor == 2 && _gs2->beggarDoorErased)
+			g.fillRect(121, 79, 66, 82, 0);
+		//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+		//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+		//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+		//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+		//AI like the original composer (rooms 16/17 inherit their group).
 		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
@@ -3730,6 +3815,34 @@ public:
 		return false;
 	}
 
+	bool open(int x, int y, CommandResult &r) override {
+		//AI Open chain rule R16 (cond lm 0xb350, action lm 0xb3b8): chest
+		//AI rect x(10,200) y(50,150) strict, NO state guard -> 3-frame
+		//AI CHEST1/2/3.PIX animation @(44,92), each frame followed by a
+		//AI 2000-iteration busy-wait (counter DS:0x2b8e vs limit DS:0x2b92),
+		//AI the whole 3-frame sequence repeated 3x (outer counter DS:0x2f4a
+		//AI vs 3.0, lm 0xb472-0xb482), then room=66 (death scene, lm
+		//AI 0xb485-0xb48b) + post-command hub jump lm 0xafc (turn
+		//AI increment). The frames come from the loader buffers: A =
+		//AI CHEST1.PIX (room==67 load lm 0x2c6b, desc@DS:0x2486), B =
+		//AI CHEST2.PIX (lm 0x2f0b, desc@DS:0x25e2), 0x19be area =
+		//AI CHEST3.PIX (region A lm 0x3775-0x3799, desc@DS:0x272c, loaded
+		//AI but not drawn by the composer). Opening the chest is death;
+		//AI the game-2 death query itself is a pre-existing engine gap
+		//AI (applyPostAction's death check is game-1 only).
+		if (Common::Rect(10, 50, 200, 150).contains(x, y)) {
+			setAnimSeq(r.anim, {
+				{ "CHEST1.PIX", 44, 92, 2000 },
+				{ "CHEST2.PIX", 44, 92, 2000 },
+				{ "CHEST3.PIX", 44, 92, 2000 },
+			}, 3);
+			r.targetRoom = 66;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
 };
 
 //AI ----- room 68 — Island -----
@@ -4332,6 +4445,20 @@ public:
 		return false;
 	}
 
+	bool open(int x, int y, CommandResult &r) override {
+		//AI Open chain rule R8 (cond lm 0xafaa, action lm 0xb00c): house
+		//AI door rect x(50,200) y(20,151) strict, door90b==0 -> door90b=1 +
+		//AI delay + composer redraw jump lm 0x31f4 (no turn increment).
+		//AI The redraw draws DOORISLN.PIX @(128,90) via the door90b==1
+		//AI overlay below.
+		if (Common::Rect(50, 20, 200, 151).contains(x, y) && _gs2->door90b == 0) {
+			_gs2->door90b = 1;
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
 	//AI Composer overlay (region A lm 0x3451-0x3485): room 90 && door90b == 1
 	//AI draws buffer-A DOORISLN.PIX (loader lm 0x2ccd-0x2cdb) at (128,90),
 	//AI mode 3. Matches the door90b note in gamestate2.h.
@@ -4491,6 +4618,28 @@ public:
 		return false;
 	}
 
+	bool open(int x, int y, CommandResult &r) override {
+		//AI Open chain rule R6 (cond lm 0xaec6, action lm 0xaf28): LEFT
+		//AI door rect x(10,100) y(20,151) strict, door92Right==0 ->
+		//AI door92Right=1 + delay + composer redraw jump lm 0x31f4 (no
+		//AI turn increment). Note the original's var/screen-side crossing:
+		//AI the LEFT rect sets door92Right (draws D92A.PIX @(19,53)).
+		if (Common::Rect(10, 20, 100, 151).contains(x, y) && _gs2->door92Right == 0) {
+			_gs2->door92Right = 1;
+			r.graphicsReload = true;
+			return true;
+		}
+		//AI Rule R7 (cond lm 0xaf38, action lm 0xaf9a): RIGHT door rect
+		//AI x(200,290) y(20,151) strict, door92Left==0 -> door92Left=1
+		//AI (draws D92B.PIX @(243,55)).
+		if (Common::Rect(200, 20, 290, 151).contains(x, y) && _gs2->door92Left == 0) {
+			_gs2->door92Left = 1;
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
 	//AI Composer overlays (region A lm 0x33d7-0x3448): room 92 door overlays.
 	//AI door92Right == 1 draws buffer-A D92A.PIX (loader lm 0x2cfb-0x2d09) at
 	//AI (19,53); door92Left == 1 draws buffer-B D92B.PIX (loader lm 0x2fb2-0x2fc0)
@@ -4582,6 +4731,22 @@ public:
 		return false;
 	}
 
+	bool open(int x, int y, CommandResult &r) override {
+		//AI Open chain rule R9 (cond lm 0xb01c, action lm 0xb07e): fridge
+		//AI rect x(200,290) y(20,151) strict, door94Fridge==0 ->
+		//AI door94Fridge=1 + one-shot PUT of buffer-A FRIDG.PIX @(192,59)
+		//AI (lm 0xb086-0xb099) + delay + main-loop jump lm 0x4f05 (NO
+		//AI redraw, no turn increment). The engine's unconditional
+		//AI post-command redraw covers the one-shot PUT via the
+		//AI door94Fridge==1 overlay in drawSprites.
+		if (Common::Rect(200, 20, 290, 151).contains(x, y) && _gs2->door94Fridge == 0) {
+			_gs2->door94Fridge = 1;
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
 	//AI Composer overlays (region A lm 0x3360-0x33ce): room 94 draws the
 	//AI buffer-B kitchen file at (74,46) by kitchenSwitch: == 0 KITCHEN1.PIX
 	//AI (loader lm 0x2fc9-0x2fed), == 1 KITCHEN2.PIX (loader lm 0x2ff6-0x301d).
@@ -4662,6 +4827,18 @@ public:
 		if (Common::Rect(190, 50, 230, 70).contains(x, y) && _gs2->rum == 0) {
 			_gs2->rum = 1;
 			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool open(int x, int y, CommandResult &r) override {
+		//AI Open chain rule R14 (cond lm 0xb225, action lm 0xb279): dresser
+		//AI rect x(180,290) y(50,150) strict, NO state guard -> snooping
+		//AI message (desc@DS:0x31bc) + print-setup CALLSUB lm 0xdd44 + wait
+		//AI + main-loop jump lm 0x4f05 (no turn increment, no reload).
+		if (Common::Rect(180, 50, 290, 150).contains(x, y)) {
+			r.message = Command::kOpen2Snooping;
 			return true;
 		}
 		return false;
@@ -4879,6 +5056,20 @@ public:
 		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->coffin == 1) {
 			r.targetRoom = 201;
 			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool open(int x, int y, CommandResult &r) override {
+		//AI Open chain rule R12 (cond lm 0xb139, action lm 0xb19d): coffin
+		//AI rect x(50,180) y(30,150) strict, coffin==0 -> coffin=1 + one-shot
+		//AI PUT of buffer-A VAMP1.PIX @(56,70) (lm 0xb19d-0xb1b0) + delay +
+		//AI main-loop jump lm 0x4f05 (no redraw, no turn increment). The
+		//AI engine redraw covers the PUT via the coffin==1 overlay below.
+		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->coffin == 0) {
+			_gs2->coffin = 1;
+			r.graphicsReload = true;
 			return true;
 		}
 		return false;

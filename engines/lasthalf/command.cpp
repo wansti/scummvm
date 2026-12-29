@@ -119,6 +119,18 @@ const char Command::kTakeMsgAlreadyHave2[] = "If it's in your inventory, you alr
 const char Command::kTakeMsgBounds2[] = "You can't use the TAKE command outside of the view screen!";
 const char Command::kSpeakPrompt[] = "Enter your sentence:";
 
+//AI Game-2 open-command texts, byte-exact from the LASTHALF.EXE DS image
+//AI (descriptor addresses in the trailing comments; open chain lm
+//AI 0xac50-0xb494). Verbatim including the original spacing.
+const char Command::kOpen2DoorLocked[] = "The door is locked!";	//AI DS:0x3150/0x3168 (two copies)
+const char Command::kOpen2Snooping[] = "It's not polite to go snooping around someone elses things!";	//AI DS:0x31bc
+const char Command::kOpen2BookPromptOpen[] = "To which page would you like to open the book? (1-500): ";	//AI DS:0x31fc
+const char Command::kOpen2BookPromptTurn[] = "To which page would you like turn to? (1-500): ";	//AI DS:0x3184
+const char Command::kOpen2BookDollar[] = "There is a dollar on this page and a riddle which reads: This page once found   should long be forgotten, when opened again the dollar is rotten.";	//AI DS:0x3238
+const char Command::kOpen2BookPageOne[] = "The words FRANK'S BOOK are written on page one.";	//AI DS:0x32d2
+const char Command::kOpen2BookPagePrefix[] = "Page ";	//AI DS:0x3306
+const char Command::kOpen2BookPageSuffix[] = " of this book contains scribbles unfamiliar to you.";	//AI DS:0x3310
+
 
 static bool examineGlobal(GameState &state, int x, int y, ExamineResult &r) {
 	//AI Boundary check: game 1's examine.exe rejects clicks outside the view
@@ -334,11 +346,67 @@ static bool openGlobal(GameState &state, int x, int y, CommandResult &r) {
 	return false;
 }
 
+//AI Game-2 open handler chain (LASTHALF.EXE lm 0xac50-0xb494), mirrored in
+//AI the original order as far as the room/global split allows: book==2 page
+//AI prompt (lm 0xae72) -> room rules (rooms 49/92/90/94/200/100/67, in their
+//AI class open() overrides) -> coconut (lm 0xb0a4) -> book==4/6 page prompt
+//AI (lm 0xb0bd) -> rum (lm 0xb1c4) -> fallback (lm 0xb3a4). The room rules
+//AI sit between the global rules in the original chain; their rects never
+//AI overlap the global rules' inventory-slot rects, except for the coconut
+//AI rule (lm 0xb0a4), which has NO room/rect guard at all in the original
+//AI (direct je/jmp, verified) - see its note below.
+static void runOpen2(GameState2 &gs2, Room *room, int x, int y, CommandResult &r) {
+	//AI lm 0xae72: closed book (book==2) + book inventory slot rect
+	//AI x(330,380) y(30,60) strict -> page prompt, "open the book" text
+	//AI (desc@DS:0x31fc, out-of-line block lm 0xb290). Original chain
+	//AI position 5, before the room-92/90/94 door rules; the book slot rect
+	//AI (x>330) overlaps no room-rule rect, so evaluating it first here is
+	//AI behavior-identical.
+	if (gs2.book == 2 && x > 330 && x < 380 && y > 30 && y < 60) {
+		r.bookPagePrompt = 1;
+		return;
+	}
+
+	if (room && room->open(x, y, r))
+		return;
+
+	//AI lm 0xb0a4: coconut==2 (whole, in inventory) -> coconut=3 (pending
+	//AI draw; the inventory slot promotion settles it to 4 = broken in half)
+	//AI + loader jump lm 0x2aa7. QUIRK: the original rule has NO room or
+	//AI cursor-rect guard - any OPEN click anywhere opens the coconut.
+	//AI Chain-position deviation: the original sits between the room-94
+	//AI fridge rule (lm 0xb01c) and this book rule (lm 0xb0bd); emitted here
+	//AI after ALL room rules, so in rooms 200/100/67 a whole coconut no
+	//AI longer preempts the room rule (original: the coconut wins there).
+	//AI Every other chain position matches the original.
+	if (gs2.coconut == 2) {
+		gs2.coconut = 3;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI lm 0xb0bd: open book (book==4 or 6) + same book slot rect -> page
+	//AI prompt, "turn to" text (desc@DS:0x3184, action lm 0xb11f).
+	if ((gs2.book == 4 || gs2.book == 6) && x > 330 && x < 380 && y > 30 && y < 60) {
+		r.bookPagePrompt = 2;
+		return;
+	}
+
+	//AI lm 0xb1c4: closed rum bottle (rum==2) + rum slot rect x(330,350)
+	//AI y(60,80) strict -> rum=3 (pending; settles to 4 = open) + loader
+	//AI jump lm 0x2aa7.
+	if (gs2.rum == 2 && x > 330 && x < 350 && y > 60 && y < 80) {
+		gs2.rum = 3;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI lm 0xb3a4 fallback: desc@DS:0x3348, printed with wait + main-loop
+	//AI jump lm 0x4f05 (no turn increment).
+	r.message = "You can't open that!";
+}
+
 void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	//AI Game-2 dispatch: openGlobal (game-1 field access) and the game-1
-	//AI fallback text are skipped for game 2; game 2's open handler chain
-	//AI (lm 0xac50+) is not yet extracted and no game-2 room overrides
-	//AI open() yet.
 	r.message = nullptr;
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
@@ -349,9 +417,19 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 	r.graphicsCounter = false;
 	r.clearMessage = false;
 	r.chainExamine = false;
+	//AI bookPagePrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.bookPagePrompt = 0;
+
+	//AI Game 2: the full original chain (see runOpen2). The downcast is
+	//AI safe: the gameID check guarantees the dynamic type.
+	if (state.gameID == 2) {
+		runOpen2(static_cast<GameState2 &>(state), room, x, y, r);
+		return;
+	}
 
 	//AI Game-1 only: openGlobal downcasts to GameState1.
-	if (state.gameID == 1 && openGlobal(state, x, y, r))
+	if (openGlobal(state, x, y, r))
 		return;
 
 	if (room && room->open(x, y, r))
@@ -359,9 +437,58 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 
 	// No rule matched: original fallback, back
 	// to the main loop (no turn increment).
-	//AI Game-1 fallback text only (see above).
-	if (state.gameID == 1)
-		r.message = "You can't open that!";
+	//AI Same text in both games (game 2: desc@DS:0x3348, printed at lm
+	//AI 0xb3ac), so the gameID gate is gone.
+	r.message = "You can't open that!";
+}
+
+//AI Game-2 book page prompt submit (open chain out-of-line block lm
+//AI 0xb290-0xb34d). Validates the entered page (1-500, lm 0xb2a7; invalid
+//AI re-prompts via lm 0xb290 with the "open the book" text - original quirk:
+//AI the re-prompt text differs from the "turn to" entry text), then compares
+//AI against the magic page number (lm 0xb2c8): hit -> dollar+riddle print
+//AI (desc@DS:0x3238), book=5 (pending, settles to 6 = dollar revealed),
+//AI bookPageNumber=501 sentinel (lm 0xb2e7-0xb2f6); page 1 -> FRANK'S BOOK
+//AI print (desc@DS:0x32d2), book=3 (pending, settles to 4); any other page ->
+//AI "Page <n> of this book contains scribbles..." (desc@DS:0x3306/0x3310,
+//AI QB number format " %d "), book=3. All paths jump to the loader
+//AI (lm 0x2aa7). Sets r.bookPagePrompt=1 when the page is invalid (the
+//AI engine re-prompts; value 1 = the kind-1 re-prompt text, matching the
+//AI original quirk).
+void Command::runOpenBookPage(GameState &state, int page, CommandResult &r) {
+	r.message = nullptr;
+	r.voiceFile = nullptr;
+	r.targetRoom = -1;
+	r.incrementTurn = false;
+	r.graphicsReload = false;
+	r.graphicsCounter = false;
+	r.clearMessage = false;
+	r.chainExamine = false;
+	r.bookPagePrompt = 0;
+
+	if (state.gameID != 2)
+		return;
+	GameState2 &gs2 = static_cast<GameState2 &>(state);
+
+	if (page < 1 || page > 500) {
+		r.bookPagePrompt = 1;
+		return;
+	}
+
+	if (page == gs2.bookPageNumber) {
+		r.message = kOpen2BookDollar;
+		gs2.book = 5;
+		gs2.bookPageNumber = 501;
+	} else if (page == 1) {
+		r.message = kOpen2BookPageOne;
+		gs2.book = 3;
+	} else {
+		//AI QB number format (cf. the speak page hint): leading space for
+		//AI non-negative values plus a trailing space.
+		r.messageStr = Common::String(kOpen2BookPagePrefix) + Common::String::format(" %d ", page) + kOpen2BookPageSuffix;
+		gs2.book = 3;
+	}
+	r.graphicsReload = true;
 }
 
 // Global close rules:

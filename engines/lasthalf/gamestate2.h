@@ -58,7 +58,8 @@ public:
 	int32 door90b = 0;	//AI DS:0x1990 - room 90 second door var (distinct from
 	//AI door90): go rules guard on ==0 ("You can't walk through the door!")
 	//AI and ==1 (move to room 91); ==1 also draws the room-90 overlay at
-	//AI (128,90). Set by the open/close handlers (not yet extracted).
+	//AI (128,90). Set by the open handler (lm 0xafaa, extracted) and the
+	//AI close handler (lm 0xb494+, not yet extracted).
 	int32 door92Left = 0;	//AI DS:0x198c - room 92 (hall) left door
 	int32 door92Right = 0;	//AI DS:0x1988 - room 92 (hall) right door
 	int32 door94Fridge = 0;	//AI DS:0x1994 - room 94 (kitchen) refrigerator door
@@ -67,6 +68,17 @@ public:
 	//AI allows the move to room 50 and resets the var to 0. The open handler
 	//AI (lm 0xac50 chain) sets it 1->2; the EXAM2.EXE beggar puzzle also
 	//AI writes it (full value map not yet extracted).
+	//AI Engine-side addition (no original DS var): the room-49 open rules
+	//AI (lm 0xac50/0xace6) erase the closed door with a filled black rect
+	//AI (121,79)-(186,160) inclusive because the original's post-command
+	//AI reload (jmp 0x2aa7) does not repaint the view area; the engine
+	//AI redraw model needs this visit-scoped flag, read by
+	//AI Room2_49::drawSprites and cleared on room change
+	//AI (LasthalfEngine::enterRoom). On room re-entry the original's
+	//AI composer redraws DOORCLSD.PIX unconditionally (its guard is
+	//AI room==49 only, lm 0x368b), so the closed door reappears while
+	//AI beggarDoor==2 - replicated by clearing this flag on room change.
+	int32 beggarDoorErased = 0;
 
 	//AI ----- Characters and events -----
 	int32 girlState = 0;	//AI DS:0x18f2 - girl state 1-5 (inventory examines:
@@ -100,8 +112,10 @@ public:
 	//AI Sprite files + draw positions live in the kInventorySlots table
 	//AI (gamestate2.cpp), machine-extracted from LASTHALF.EXE.
 	int32 book = 0;	//AI DS:0x18aa - 0 = in the bookcase (room 0),
-	//AI 2 = closed in inventory, 4 = open at page 1,
-	//AI 6 = open at page 2 (reveals money)
+	//AI 2 = closed in inventory, 4 = open at a normal page (BOOKOPN.PIX),
+	//AI 6 = open at the magic page with the dollar (BOOKDOL.PIX).
+	//AI 3/5 = pending draws set by the open handler page prompt (lm
+	//AI 0xb31b/0xb344 resp. 0xb2e7), settling to 4/6 via the slot quirk.
 	int32 keyColor = 0;	//AI DS:0x1902 - key color 1/2 (the "This key is red."
 	//AI examine fires for both 1 and 2)
 	int32 boltCutters = 0;	//AI DS:0x18ea - 0 = on the shelf (room 51),
@@ -112,9 +126,11 @@ public:
 	int32 stake = 0;	//AI DS:0x1960 - 0 = present (room 4), 2 = in inventory
 	int32 flute = 0;	//AI DS:0x195c - 2 = in inventory (purple flute)
 	int32 rum = 0;	//AI DS:0x1974 - 0 = present (room 100), 2 = closed in
-	//AI inventory, 4 = open
+	//AI inventory, 4 = open; 3 = pending open set by the open handler
+	//AI (lm 0xb21a), settling to 4 via the slot quirk
 	int32 coconut = 0;	//AI DS:0x1970 - 2 = whole, 4 = broken in half,
-	//AI 6 = tropical rum drink
+	//AI 6 = tropical rum drink; 3 = pending open set by the open handler
+	//AI (lm 0xb0b2, NO room/rect guard in the original), settling to 4
 	int32 map = 0;	//AI DS:0x18ee - !=0 map in inventory (room 18 shows the
 	//AI MAP.PIX overlay)
 
