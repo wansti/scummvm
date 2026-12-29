@@ -129,8 +129,19 @@ public:
 	//AI 1 = opened (creature), 2 = dead vampire
 	int32 sacrificeStand = 0;	//AI DS:0x1984 - room 69 sacrifice stand
 	//AI (semantics not yet mapped)
-	int32 room0Effect = 0;	//AI DS:0x18fa - ==1 triggers an extra effect in
-	//AI room 0 (RT3E_74)
+	//AI DS:0x18fa - turn counter (MBF float in the original): +1.0 per
+	//AI successful command in the common post-command tail (lm 0x0aff,
+	//AI reached via jmp 0xafc from 133 command-rule sites; failed commands
+	//AI jump to lm 0x4f05 directly, no increment). Readers: program entry
+	//AI lm 0x40 (==0 = fresh game), lm 0x4664 (room==0 AND turn==1 ->
+	//AI one-time RT3E_74 effect), lm 0x4e35 (turn==1000.0 -> timed event
+	//AI DS:0x2b28=3.0); also read by EXAM2.EXE (chained EXEs share the DS
+	//AI layout). Previously mapped only as "room0Effect" for the room-0 use.
+	int32 turnCounter = 0;
+	//AI DS:0x1950 - second counter incremented alongside turnCounter in the
+	//AI same post-command tail (lm 0x0b0d); no reader found yet (write-only
+	//AI so far).
+	int32 turnCounter2 = 0;
 	int32 passageFlag = 0;	//AI DS:0x199c - ==1 enables the room 15<->16 and
 	//AI room 17->7 maze transitions (value 2 also observed, effect unknown);
 	//AI the go prelude also reads it for room 2
@@ -167,13 +178,77 @@ public:
 	int32 ghostX = 0;
 	int32 ghostY = 0;
 
+	//AI ----- Speak-command state (handler chain lm 0xcf81-0xd641) -----
+	//AI DS:0x3aa2 - room-65 fortune teller prophecy flag: 0 = not yet
+	//AI spoken, 1 = prophecy given (the second visit prints
+	//AI "'I can see no more...'"); other values fall through to the later
+	//AI rules. Set to 1 by the speak rule (lm 0xd19f-0xd1a5).
+	int32 madamTimazSpoken = 0;
+	//AI DS:0x2b96 - room-52 creature event flag: the speak rule requires
+	//AI ==0 (lm 0xd219); written by the main loop (lm 0x5930) when
+	//AI room==52 AND ring!=0 - writer not yet wired in the engine.
+	int32 room52RingEvent = 0;
+	//AI DS:0x18ce - magic book page number. Original new-game init
+	//AI (lm 0x09c8-0x09e4, run after the title keypress and again on every
+	//AI death restart): INT(RND(1) * 500) + 1 with RND = the BASCOM 5.60
+	//AI runtime's 24-bit LCG (see drawBookPage()). Fresh program runs
+	//AI always yield 237 (user-verified; the seed is frozen at a fixed
+	//AI value while the title waits for a keypress). Within one run the
+	//AI original RE-SEEDS the generator during gameplay (RND with a
+	//AI negative argument = RANDOMIZE; call site lm 0x8288 passes a
+	//AI variable argument), so restart pages vary (observed 22/179/35/
+	//AI 218) and are not deterministically replicable - the engine
+	//AI advances the plain LCG once per new game instead.
+	//AI Set to the 501.0 sentinel when the page is found
+	//AI (open handler lm 0xb2f0-0xb2f6). Guards the room-5 beggar's page
+	//AI hint (speak lm 0xd537: hint prints only when book!=6 AND page!=501).
+	int32 bookPageNumber = 0;
+	//AI DS:0x196c - sound output device setting (2 = SoundMaster II,
+	//AI 3 = Covox Speech Thing, 4 = PC Speaker; 0 = not configured).
+	//AI Persisted by the original in SETUP2.LST and chosen in the setup
+	//AI menu (lm 0x01ef-0x031e) - a setting, NOT a savegame var, so it is
+	//AI not in the reset/save table. Default 3 matches the shipped
+	//AI SETUP2.LST. The speak handler's SAY rules fire only for 2/3/4.
+	int32 soundDevice = 3;
+	//AI Engine-side addition (no original DS var): the room-52 speak rule
+	//AI draws CREAT2.PIX as a one-shot screen PUT (lm 0xd23a-0xd267); the
+	//AI engine redraw model needs a state flag read by
+	//AI Room2_52::drawSprites. Cleared on room change
+	//AI (LasthalfEngine::enterRoom) - the original overlay disappears on
+	//AI the next full redraw instead.
+	int32 creaturePointing = 0;
+
 	//AI Engine-side addition (no original DS var): the original asks the
 	//AI map printer question on every map click (lm 0xeef8); per user request
 	//AI the question is shown only until the first Y, then yes is assumed.
 	int32 mapPrintConfirmed = 0;
 
+	//AI ----- Random generator (engine-side mirror of the original RND) -----
+	//AI BASCOM 5.60 RND is a 24-bit LCG: seed = (seed * kRndMultiplier +
+	//AI kRndIncrement) mod 2^24, result = seed / 2^24. Constants
+	//AI machine-extracted from the live runtime interface block
+	//AI (DS:0x21c-0x227) via DOSBox-X debugger dumps and verified against
+	//AI the BRUN20.EXE handler disassembly (int 3d fn 51, file 0xb0df).
+	static const uint32 kRndMultiplier = 0x000343FD;
+	static const uint32 kRndIncrement = 0x001A9EC3;
+	//AI Seed measured live in the original at the title screen after the
+	//AI title animation (frozen while waiting for a keypress): the first
+	//AI new-game draw from it yields page 237, matching the original's
+	//AI deterministic fresh start. Persists across reset() calls like the
+	//AI original's runtime seed persists across death restarts; NOT in the
+	//AI save table yet (kSaveVersion bump pending) - after a savegame load
+	//AI it restarts from this value.
+	static const uint32 kRndInitialSeed = 0x00810045;
+	uint32 rndSeed = kRndInitialSeed;
+
+	//AI Draw the next RND value and convert it to the magic book page like
+	//AI the original new-game init (lm 0x09c8-0x09e4): INT(rnd * 500) + 1.
+	//AI Advances rndSeed by one LCG step.
+	int32 drawBookPage();
+
 	//AI ----- Not yet mapped (future work) -----
-	//AI - turn/score counters and timed events (game 1: turnCounter, scoreCount)
+	//AI - score counter and the timed events (turnCounter itself is mapped
+	//AI above; the turn==1000 event DS:0x2b28 has no known reader)
 	//AI - selectedItem for the operate command
 	//AI - further vars observed in the go prelude (DS:0x18bc, DS:0x18c0)
 

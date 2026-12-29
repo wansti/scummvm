@@ -60,7 +60,8 @@ static int32 GameState2::*const kGame2VarPtrs[] = {
 	&GameState2::v1954,
 	&GameState2::coffin,
 	&GameState2::sacrificeStand,
-	&GameState2::room0Effect,
+	&GameState2::turnCounter,	//AI DS:0x18fa (renamed from room0Effect with the speak extraction)
+	&GameState2::turnCounter2,	//AI DS:0x1950 (speak extraction)
 	&GameState2::passageFlag,
 	&GameState2::group6Flag,
 	&GameState2::room54DescSkip,
@@ -69,12 +70,40 @@ static int32 GameState2::*const kGame2VarPtrs[] = {
 	&GameState2::kitchenSwitch,	//AI added with the hit-command extraction (DS:0x2662)
 	&GameState2::ghostX,	//AI added with the hit-command extraction (DS:0x2756)
 	&GameState2::ghostY,	//AI added with the hit-command extraction (DS:0x275a)
+	&GameState2::madamTimazSpoken,	//AI added with the speak extraction (DS:0x3aa2)
+	&GameState2::room52RingEvent,	//AI added with the speak extraction (DS:0x2b96)
+	&GameState2::bookPageNumber,	//AI added with the speak extraction (DS:0x18ce)
+	&GameState2::creaturePointing,	//AI engine-side addition (room-52 CREAT2.PIX overlay, no DS var)
 	&GameState2::mapPrintConfirmed,	//AI engine-side addition (map print query, no DS var)
 };
 
 void GameState2::reset() {
 	for (int i = 0; i < ARRAYSIZE(kGame2VarPtrs); i++)
 		this->*kGame2VarPtrs[i] = 0;
+
+	//AI Magic book page stays 0 here (zeroed by the loop above): the
+	//AI original draws it only at new-game init after the title keypress
+	//AI (lm 0x09c8-0x09e4), not at program load - measured live: the page
+	//AI var reads 0.0 at the title screen. LasthalfEngine::startNewGame()
+	//AI calls drawBookPage() for game 2; both the fresh start and the
+	//AI death restart go through it, like the original's init.
+	//AI rndSeed is deliberately NOT reset here: the original's RND seed is
+	//AI runtime state that persists across death restarts within one
+	//AI program run, so each new game draws the NEXT LCG value.
+}
+
+//AI Magic book page draw - mirrors the original new-game init
+//AI (LASTHALF.EXE lm 0x09c8-0x09e4): bx=&1.0; RND; FAC *= 500.0 (DS:0x1e80);
+//AI INT(); FAC += 1.0; store to DS:0x18ce. RND itself is the BASCOM 5.60
+//AI runtime's 24-bit LCG (BRUN20.EXE int 3d fn 51 handler, file 0xb0df):
+//AI seed = (seed * 0x000343FD + 0x001A9EC3) mod 2^24, result = seed/2^24
+//AI (the handler's MBF result builder at file 0xb255 is exact for 24-bit
+//AI inputs - verified by hand-decoding the normalization).
+int32 GameState2::drawBookPage() {
+	rndSeed = (rndSeed * kRndMultiplier + kRndIncrement) & 0xFFFFFF;
+	//AI INT(rnd * 500) with rnd = rndSeed / 2^24 exactly, i.e.
+	//AI floor(rndSeed * 500 / 2^24); 64-bit math avoids overflow.
+	return (int32)(((uint64)rndSeed * 500) >> 24) + 1;
 }
 
 //AI Savegame serialization

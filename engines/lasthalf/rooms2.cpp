@@ -2840,6 +2840,15 @@ public:
 		return false;
 	}
 
+	//AI lm 0xd23a-0xd267: the room-52 speak rule BLOADs CREAT2.PIX as a
+	//AI one-shot screen PUT at (52,116); the engine redraw model draws it
+	//AI from this flag instead (set by the speak chain in command.cpp,
+	//AI cleared by LasthalfEngine::enterRoom when leaving room 52).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->creaturePointing)
+			g.drawSprite("CREAT2.PIX", 52, 116);
+	}
+
 };
 
 //AI ----- room 53 — Room -----

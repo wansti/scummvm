@@ -66,6 +66,15 @@ struct ExamineResult {
 // Room command methods and the Command dispatchers).
 struct CommandResult {
 	const char *message;   // message to display, nullptr = none
+	//AI Dynamic message text built at runtime (e.g. the game-2 beggar's
+	//AI page hint containing the magic page number, or the multi-line
+	//AI room-65 prophecy); empty = none. The speak submit path checks it
+	//AI after message.
+	Common::String messageStr;
+	//AI Voice sample to play after the message (game-2 SAY rules, V2 file
+	//AI name); nullptr = none. Set only by runSpeak; initialized to
+	//AI nullptr in every run* init block.
+	const char *voiceFile;
 	int targetRoom;        // room to move to, -1 = no move
 	bool incrementTurn;    // whether the executed command increments the turn counter
 	bool graphicsReload;   // whether the executed command requires a redraw (also increase graphics counter)

@@ -221,6 +221,9 @@ void Command::runExamine(GameState &state, Room *room, int x, int y, ExamineResu
 
 void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r) {
 	r.message = nullptr;
+	//AI voiceFile initialized in every run* block: only the speak submit
+	//AI path reads it, but no result field is left uninitialized.
+	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
 	r.graphicsReload = false;
@@ -268,6 +271,9 @@ void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r
 
 void Command::runTake(GameState &state, Room *room, int x, int y, CommandResult &r) {
 	r.message = nullptr;
+	//AI voiceFile initialized in every run* block: only the speak submit
+	//AI path reads it, but no result field is left uninitialized.
+	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
 	r.graphicsReload = false;
@@ -334,6 +340,9 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 	//AI (lm 0xac50+) is not yet extracted and no game-2 room overrides
 	//AI open() yet.
 	r.message = nullptr;
+	//AI voiceFile initialized in every run* block: only the speak submit
+	//AI path reads it, but no result field is left uninitialized.
+	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
 	r.graphicsReload = false;
@@ -384,6 +393,9 @@ void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult
 	//AI (lm 0xb494+) is not yet extracted and no game-2 room overrides
 	//AI close() yet.
 	r.message = nullptr;
+	//AI voiceFile initialized in every run* block: only the speak submit
+	//AI path reads it, but no result field is left uninitialized.
+	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
 	r.graphicsReload = false;
@@ -418,6 +430,9 @@ static bool hitGlobal(int x, int y, CommandResult &r) {
 
 void Command::runHit(GameState &state, Room *room, int x, int y, CommandResult &r) {
 	r.message = nullptr;
+	//AI voiceFile initialized in every run* block: only the speak submit
+	//AI path reads it, but no result field is left uninitialized.
+	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
 	r.graphicsReload = false;
@@ -448,7 +463,11 @@ void Command::runHit(GameState &state, Room *room, int x, int y, CommandResult &
 // the view screen — outside, the boundary message is shown and no
 // sentence prompt follows. Returns true when the message was set.
 bool Command::speakBoundary(int x, int y, CommandResult &r) {
-	// lm0xe866
+	//AI lm0xe866 (game 1); game 2's boundary check (lm 0xcf81-0xcfc1)
+	//AI uses the same rect and the same message text (desc@DS:0x39e4),
+	//AI so the gameID gate in processSpeak is gone. Accepted deviation:
+	//AI the original bounds are strict (x>1 && x<300 etc.), the engine
+	//AI Rect is half-open (project convention, 1px lower-edge difference).
 	if (!Common::Rect(1, 20, 300, 180).contains(x, y)) {
 		r.message = "That command can only be used within the view screen.";
 		return true;
@@ -458,6 +477,9 @@ bool Command::speakBoundary(int x, int y, CommandResult &r) {
 
 // Silence check: an empty or single-space sentence is
 // "(Silence is spoken.)" — evaluated before the room rules.
+//AI Shared by both games: game 2's silence rule (lm 0xcfef-0xd01f)
+//AI compares against the same empty (DS:0x1ada) and single-space
+//AI (DS:0x2c0a) descriptors and prints the same text (DS:0x3a3a).
 static bool speakGlobal(const Common::String &sentence, CommandResult &r) {
 	if ((sentence.empty() || sentence == " ")) {
 		r.message = "(Silence is spoken.)";
@@ -466,8 +488,160 @@ static bool speakGlobal(const Common::String &sentence, CommandResult &r) {
 	return false;
 }
 
+//AI ----- game-2 speak handler texts -----
+//AI Byte-exact from the LASTHALF.EXE DS image (string descriptor addresses
+//AI in the trailing comments). Verbatim including the original double
+//AI spaces. Extracted from the DS image by extract_speak_strings.py.
+static const char kSpeak2Prophecy1[] = "'I see an island...Yes, a place called Ghost Island... You must go there...";	//AI DS:0x3aa6
+static const char kSpeak2Prophecy2[] = "A boat will take you, money he asks, but give him none, tell him Timaz...";	//AI DS:0x3af6
+static const char kSpeak2Prophecy3[] = "He will run...";	//AI DS:0x3b44
+static const char kSpeak2Prophecy4[] = "But first you must present the ring to the Wall of Heads.'";	//AI DS:0x3b56
+static const char kSpeak2ProphecyAgain[] = "'I can see no more...'";	//AI DS:0x3b94
+static const char kSpeak2Creature[] = "The creature speaks as he points to a doorway, 'A game of 21 is played in that  room, bring back the RING!'";	//AI DS:0x3bae
+static const char kSpeak2BeggarFool[] = "'Fool! Go away!' Mutters the old man. 'I talk to only those who know my name!'";	//AI DS:0x3d02
+static const char kSpeak2PageHint[] = "Hello my friend! Open my book to page ";	//AI DS:0x3e06
+static const char kSpeak2Pirate[] = "Ahoy Mate! Where's me Bottle of Rum?";	//AI DS:0x3cda
+static const char kSpeak2Room74[] = "'Go away! I have no time to kill you now. We ship off soon!' Cries the ghost    pirate.";	//AI DS:0x3ef4
+static const char kSpeak2Fallback[] = "Your words go on un-noticed.";	//AI DS:0x3f50, same text as game 1's fallback
+
+//AI QB LEFT$(s,n) / RIGHT$(s,n) word matches (RT3D_11/RT3D_12 feeding the
+//AI length-exact string compare RT3F_98): a sentence shorter than n never
+//AI matches, and the compare is case-sensitive.
+static bool speak2StartsWith(const Common::String &s, const char *word) {
+	return s.hasPrefix(word);
+}
+
+static bool speak2EndsWith(const Common::String &s, const char *word) {
+	return s.hasSuffix(word);
+}
+
+//AI Game-2 speak rule chain (LASTHALF.EXE lm 0xcf81-0xd641), mirrored in
+//AI the original order: timaz -> room 65 -> room 52 -> FRANK -> FRANK? ->
+//AI room 102 -> room 5 fool -> fallbacks. Every rule returns to the main
+//AI loop (lm 0x4f05, NO turn increment) EXCEPT the timaz teleport, which
+//AI jumps to the post-command tail (lm 0xafc = turn increment).
+//AI The chain is global in the original: the room gates AND only into the
+//AI FIRST word variant of the timaz/FRANK blocks (QB precedence quirk -
+//AI the gate result sits in cx, which the compare RT3F_98 preserves, so
+//AI variants 2-8 are ORed unconditionally and fire in ANY room; verified
+//AI at byte level). Room-class speak() overrides therefore cannot
+//AI replicate the behavior, so the whole chain lives here.
+static void runSpeak2(GameState2 &gs2, const Common::String &sentence, CommandResult &r) {
+	//AI lm 0xd022-0xd11d: "timaz" teleport to room 75 (Ghost Island).
+	//AI Variant 1 (LEFT5=="TIMAZ") is gated on room==71; variants 2-8 are
+	//AI not (quirk above). Mixed case is not accepted. Only a sentence
+	//AI STARTING with uppercase TIMAZ and ending with something else is
+	//AI actually room-gated - every other natural form has an ungated
+	//AI matching variant.
+	if ((gs2.currentRoom == 71 && speak2StartsWith(sentence, "TIMAZ"))
+		|| speak2StartsWith(sentence, "timaz")
+		|| speak2EndsWith(sentence, "timaz")
+		|| speak2EndsWith(sentence, "TIMAZ")
+		|| speak2EndsWith(sentence, "timaz.")
+		|| speak2EndsWith(sentence, "TIMAZ.")
+		|| speak2EndsWith(sentence, "timaz!")
+		|| speak2EndsWith(sentence, "TIMAZ!")) {
+		//AI lm 0xd115-0xd11d: room = 75.0, then jmp 0xafc (turn++).
+		r.targetRoom = 75;
+		r.incrementTurn = true;
+		return;
+	}
+
+	//AI lm 0xd120-0xd1f4: room-65 fortune teller. First visit (flag==0):
+	//AI the 4 prophecy lines with a sparkle animation between them (lm
+	//AI 0xd436 subroutine, NOT replicated; the lines are joined with \n
+	//AI here) and flag=1. Second visit (flag==1): the short reply. Other
+	//AI flag values fall through to the later rules. The original also
+	//AI ANDs sentence!="" into both rules - redundant here because
+	//AI speakGlobal already returned for ""/" ".
+	if (gs2.currentRoom == 65) {
+		if (gs2.madamTimazSpoken == 0) {
+			r.messageStr = Common::String(kSpeak2Prophecy1) + "\n" + kSpeak2Prophecy2 + "\n" + kSpeak2Prophecy3 + "\n" + kSpeak2Prophecy4;
+			gs2.madamTimazSpoken = 1;
+			return;
+		}
+		if (gs2.madamTimazSpoken == 1) {
+			r.message = kSpeak2ProphecyAgain;
+			return;
+		}
+	}
+
+	//AI lm 0xd1f7-0xd26a: room-52 creature (requires room52RingEvent==0;
+	//AI its main-loop writer lm 0x5930 for room==52 AND ring!=0 is not
+	//AI yet wired). Prints the hint and BLOADs CREAT2.PIX as a one-shot
+	//AI PUT at (52,116); the engine sets the overlay flag read by
+	//AI Room2_52::drawSprites instead (cleared on room change - the
+	//AI original overlay vanishes on the next full redraw). The original
+	//AI handler sets NO flag.
+	if (gs2.currentRoom == 52 && gs2.room52RingEvent == 0) {
+		r.message = kSpeak2Creature;
+		gs2.creaturePointing = 1;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI lm 0xd26d-0xd35b: room-5 beggar name block, same quirk as timaz:
+	//AI the room==5 gate ANDs only into variant 1 (LEFT5=="FRANK").
+	bool frank = (gs2.currentRoom == 5 && speak2StartsWith(sentence, "FRANK"))
+		|| speak2StartsWith(sentence, "frank")
+		|| speak2EndsWith(sentence, "FRANK")
+		|| speak2EndsWith(sentence, "frank")
+		|| speak2EndsWith(sentence, "FRANK.")
+		|| speak2EndsWith(sentence, "frank.")
+		|| speak2EndsWith(sentence, "FRANK!")
+		|| speak2EndsWith(sentence, "frank!");
+	//AI lm 0xd360-0xd3ab: "FRANK?" block. Variant 1 (RIGHT6=="FRANK?")
+	//AI is room==5-gated; variant 2 (RIGHT5 vs the 6-character "frank?")
+	//AI is DEAD CODE in the original (RT3F_98 is length-exact, 5 != 6) -
+	//AI omitted here.
+	bool frankQuery = gs2.currentRoom == 5 && speak2EndsWith(sentence, "FRANK?");
+	if (frank || frankQuery) {
+		//AI lm 0xd537-0xd5ab: the page hint prints only when book!=6 AND
+		//AI page!=501; the voice plays regardless of the hint. QB number
+		//AI format (RT3F_107): leading space for non-negative values plus
+		//AI a trailing space, hence the double space after "page".
+		if (gs2.book != 6 && gs2.bookPageNumber != 501)
+			r.messageStr = Common::String(kSpeak2PageHint) + Common::String::format(" %d ", gs2.bookPageNumber);
+		//AI SAY BEGGER2.V2 by sound device (lm 0xd56f-0xd5a8): devices
+		//AI 2/3/4 select the hardware routing variant of the SAME file;
+		//AI any other value plays nothing.
+		if (gs2.soundDevice >= 2 && gs2.soundDevice <= 4)
+			r.voiceFile = "BEGGER2.V2";
+		return;
+	}
+
+	//AI lm 0xd3ae-0xd407: room-102 pirate (a real branch, no quirk; no
+	//AI sentence condition). SAY PIRATE.V2 by device, then the message.
+	if (gs2.currentRoom == 102) {
+		if (gs2.soundDevice >= 2 && gs2.soundDevice <= 4)
+			r.voiceFile = "PIRATE.V2";
+		r.message = kSpeak2Pirate;
+		return;
+	}
+
+	//AI lm 0xd40a-0xd519: room-5 fool (reached when room!=102 and no
+	//AI FRANK variant matched): any sentence gets the rebuff plus
+	//AI SAY BEGGER.V2 by device.
+	if (gs2.currentRoom == 5) {
+		r.message = kSpeak2BeggarFool;
+		if (gs2.soundDevice >= 2 && gs2.soundDevice <= 4)
+			r.voiceFile = "BEGGER.V2";
+		return;
+	}
+
+	//AI lm 0xd615-0xd641: fallbacks - room 74 ghost pirate, else the
+	//AI generic text (identical to game 1's fallback).
+	if (gs2.currentRoom == 74)
+		r.message = kSpeak2Room74;
+	else
+		r.message = kSpeak2Fallback;
+}
+
 void Command::runSpeak(GameState &state, Room *room, int x, int y, const Common::String &sentence, CommandResult &r) {
 	r.message = nullptr;
+	//AI voiceFile initialized in every run* block: only the speak submit
+	//AI path reads it, but no result field is left uninitialized.
+	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
 	r.graphicsReload = false;
@@ -475,21 +649,27 @@ void Command::runSpeak(GameState &state, Room *room, int x, int y, const Common:
 	r.clearMessage = false;
 	r.chainExamine = false;
 
-	//AI Game-1 only: the silence check and the fallback are game-1 texts;
-	//AI game 2's speak handler (lm 0xcf81+) is not yet extracted and no
-	//AI game-2 room overrides speak() yet.
-	if (state.gameID == 1 && speakGlobal(sentence, r))
+	//AI Silence check shared by both games (identical texts, see
+	//AI speakGlobal), so the gameID gate is gone.
+	if (speakGlobal(sentence, r))
 		return;
+
+	//AI Game 2: the full original chain (global, see runSpeak2). The
+	//AI downcast is safe: the gameID check guarantees the dynamic type.
+	if (state.gameID == 2) {
+		runSpeak2(static_cast<GameState2 &>(state), sentence, r);
+		return;
+	}
 
 	if (room && room->speak(x, y, sentence, r))
 		return;
 
 	// No rule matched: original fallback, back
 	// to the main loop (no turn increment).
-	if (state.gameID == 1)
-		r.message = "Your words go on un-noticed.";
+	//AI Game 1 only here: game 2's generic fallback (desc@DS:0x3f50) is
+	//AI the same text but is emitted inside runSpeak2's chain.
+	r.message = "Your words go on un-noticed.";
 }
-
 // ----- operate command -----
 // Two-phase command: phase 1 selects an inventory item by clicking its
 // panel slot (selectedItem = item ID, prompt printed); phase 2 uses the
@@ -584,6 +764,9 @@ static void operateTail(GameState &state, CommandResult &r) {
 
 void Command::runOperate(GameState &state, Room *room, int x, int y, CommandResult &r) {
 	r.message = nullptr;
+	//AI voiceFile initialized in every run* block: only the speak submit
+	//AI path reads it, but no result field is left uninitialized.
+	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
 	r.graphicsReload = false;

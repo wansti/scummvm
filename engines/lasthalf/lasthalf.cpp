@@ -374,6 +374,12 @@ void LasthalfEngine::enterRoom(int roomId) {
 		gs2.ghostX = 100;
 		gs2.ghostY = 100;
 	}
+
+	//AI Game-2 room-52 CREAT2.PIX speak overlay (engine-side flag, see
+	//AI gamestate2.h): cleared when leaving room 52. Deviation from the
+	//AI original, whose one-shot PUT disappears on the next full redraw.
+	if (gameID() == 2 && roomId != 52)
+		static_cast<GameState2 &>(*_state).creaturePointing = 0;
 }
 
 void LasthalfEngine::updateDisplay() {
@@ -657,6 +663,13 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 			Command::runSpeak(*_state, getRoom(_state->currentRoom), _speakX, _speakY, _speakSentence, res);
 
 			if (res.message) showMessage(res.message);
+			//AI Dynamic message (game-2 beggar page hint / room-65 prophecy).
+			else if (!res.messageStr.empty()) showMessage(res.messageStr);
+
+			//AI Game-2 SAY rules: the voice sample plays after the message
+			//AI (original: SAY before/after print depending on the rule).
+			if (res.voiceFile)
+				_sound.say(res.voiceFile);
 
 			if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
@@ -885,10 +898,21 @@ void LasthalfEngine::submitAccessCode() {
 }
 
 void LasthalfEngine::applyPostAction(const CommandResult &res) {
+	//AI Game-2 branch: the original's common post-command tail (lm 0x0afc)
+	//AI increments the turn counters (DS:0x18fa at lm 0x0aff, DS:0x1950 at
+	//AI lm 0x0b0d) for every successful command. The rest of the tail
+	//AI (status line refresh, loader dispatch, timed events) is pending.
+	if (gameID() == 2) {
+		if (res.incrementTurn) {
+			GameState2 &gs2 = static_cast<GameState2 &>(*_state);
+			gs2.turnCounter += 1;
+			gs2.turnCounter2 += 1;
+		}
+		return;
+	}
+
 	//AI Game-1 only: the turn counter, plant/ghost/score logic, death checks,
 	//AI the ending trigger and the timed events all read GameState1 fields.
-	//AI Game 2's post-action logic (its own turn/timed-event system) is not
-	//AI yet extracted, so nothing runs for game 2 meanwhile.
 	if (gameID() != 1)
 		return;
 
@@ -1037,6 +1061,17 @@ void LasthalfEngine::startNewGame() {
 	//AI first panel draw shows TORCHLIT.PIX and promotes the var to 4.
 	if (gameID() == 2)
 		static_cast<GameState2 &>(*_state).torch = 3;
+	//AI Magic book page (game 2): the original draws it at new-game init
+	//AI after the title keypress (lm 0x09c8-0x09e4); both the fresh start
+	//AI and the death restart re-run that init and both reach here. The
+	//AI first draw from kRndInitialSeed yields 237 like the original's
+	//AI deterministic fresh start; later new games advance the LCG (the
+	//AI original re-seeds during gameplay, so its restart pages vary and
+	//AI are not deterministically replicable - see gamestate2.h).
+	if (gameID() == 2) {
+		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
+		gs2.bookPageNumber = gs2.drawBookPage();
+	}
 	_armedCommand = kCmdNone;
 	//AI _bookPage reset moved into GameState1::reset() (sentinel -1).
 	_speakInput = false;
@@ -1180,11 +1215,10 @@ void LasthalfEngine::processHit() {
 void LasthalfEngine::processSpeak() {
 	CommandResult res;
 	// Command is not executed if the cursor is outside the view screen
-	//AI speakBoundary is game-1 logic (view-screen rect + game-1 message);
-	//AI game 2's speak handler chain (lm 0xcf81+) is not yet extracted, so
-	//AI the boundary check is skipped for game 2 and the prompt below uses
-	//AI game 1's prompt text meanwhile.
-	if (gameID() == 1 && Command::speakBoundary(_state->cursorX, _state->cursorY, res)) {
+	//AI speakBoundary is shared by both games now: game 2's boundary check
+	//AI (lm 0xcf81-0xcfc1) uses the same rect and message text, so the
+	//AI gameID gate is gone.
+	if (Command::speakBoundary(_state->cursorX, _state->cursorY, res)) {
 		showMessage(res.message);
 		_needRedraw = true;
 		return;
