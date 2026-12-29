@@ -422,15 +422,15 @@ void LasthalfEngine::drawInventory() {
 	// 0 (not held), 1 (picked up) and 2 (drawn) and the draw function increments
 	// from 1 to 2 after pickup. It's not required here but retained for correctness
 	// in case it has any side effects.
-	for (int i = 0; i < GameState::kNumInventorySlots; i++) {
-		const GameState::InventorySlot &slot = GameState::kInventorySlots[i];
+	for (int i = 0; i < GameState1::kNumInventorySlots; i++) {
+		const GameState1::InventorySlot &slot = GameState1::kInventorySlots[i];
 		int state = _gameState.*slot.var;
 		if (state <= 0)
 			// item not held
 			continue;
 
 		int visual = (state & 1) ? state + 1 : state;
-		const GameState::InventorySlotState *best = nullptr;
+		const GameState1::InventorySlotState *best = nullptr;
 		for (int j = 0; j < slot.numStates; j++) {
 			if (slot.states[j].state > visual)
 				break;

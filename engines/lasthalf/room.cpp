@@ -32,7 +32,8 @@ void RoomGraphics::drawAnimation(const char *fileB, const char *fileA, int x, in
 
 void RoomGraphics::drawAnimation(const char *fileB, const char *fileA, int xB, int yB, int xA, int yA) {
 	// animations consist of two frames alternating (except ghost)
-	if (_gs->animCounter >= 100) {
+	//AI _gs is base-typed (both games); the frame counters are game-1 fields.
+	if (static_cast<GameState1 *>(_gs)->animCounter >= 100) {
 		if (fileB)
 			drawSprite(fileB, xB, yB);
 	} else {
@@ -42,7 +43,8 @@ void RoomGraphics::drawAnimation(const char *fileB, const char *fileA, int xB, i
 }
 
 void RoomGraphics::drawSlide(const char *file, int y) {
-	const int c = _gs->slideCounter;
+	//AI game-1 counter field, see drawAnimation above.
+	const int c = static_cast<GameState1 *>(_gs)->slideCounter;
 	const int x = (c <= 49) ? 150 - c : c + 52;
 	drawSprite(file, x, y);
 }

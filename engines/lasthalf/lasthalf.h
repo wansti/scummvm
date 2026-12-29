@@ -77,7 +77,9 @@ public:
 	OSystem *getSystem() const { return _system; }
 	PixImage *getPix(const Common::String &filename);
 	// Game state access for subsystems
-	GameState &gameState() { return _gameState; }
+	//AI Concrete game-1 type; upcasts to the GameState base where a
+	//AI polymorphic pointer is expected (e.g. RoomGraphics::setGameState).
+	GameState1 &gameState() { return _gameState; }
 
 	// Screen management
 	void setScreen(GameScreen screen);
@@ -89,7 +91,9 @@ public:
 private:
 	const LasthalfGameDescription *_gameDescription;
 
-	GameState _gameState;
+	//AI GameState1: the game-1 concrete state (was GameState before the
+	//AI interface refactor moved the game-1 fields into GameState1).
+	GameState1 _gameState;
 	Sound _sound;
 
 	// Room registry: owned by the engine, built at construction.

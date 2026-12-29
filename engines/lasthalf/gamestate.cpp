@@ -27,178 +27,181 @@
 namespace Lasthalf {
 
 	
-static int32 GameState::*const kGameVarPtrs[] = {
-	&GameState::currentRoom,	
-	&GameState::cursorX,	
-	&GameState::cursorY,	
-	&GameState::turnCounter,	
-	&GameState::scoreCount,	
-	&GameState::commandMode,	
-	&GameState::doorFront,	
-	&GameState::doorEntranceHall,	
-	&GameState::door40FrontL,	
-	&GameState::door40BackL,	
-	&GameState::door40BackR,	
-	&GameState::door40FrontR,	
-	&GameState::door14Right,	
-	&GameState::door14Back,	
-	&GameState::doorGarden,	
-	&GameState::doorGuestHouse,	
-	&GameState::doorAttic,	
-	&GameState::coffinLid,	
-	&GameState::bedroomSelect,	
-	&GameState::bathroomSelect,	
-	&GameState::studySelect,	
-	&GameState::girlState,	
-	&GameState::magicWordsSpoken,	
-	&GameState::girlSaved,	
-	&GameState::dog,	
-	&GameState::caretaker,	
-	&GameState::caretakerBeheaded,	
-	&GameState::caretakerSpeakCounter,	
-	&GameState::twins,	
-	&GameState::axe,	
-	&GameState::box,	
-	&GameState::key,	
-	&GameState::matches,	
-	&GameState::candle,	
-	&GameState::towel,	
-	&GameState::dropper,	
-	&GameState::wateringCan,	
-	&GameState::book,	
-	&GameState::bone,	
-	&GameState::shovel,	
-	&GameState::blossom,	
-	&GameState::inventoryChanged,	
-	&GameState::room39PlatterCover,	
-	&GameState::room35KeyVisible,	
-	&GameState::room46DrawerA,	
-	&GameState::room46DrawerB,	
-	&GameState::room35WaterValve,	
-	&GameState::room44Valve,	
-	&GameState::room63Valve,	
-	&GameState::room35Cabinets,	
-	&GameState::room52Drawer1,	
-	&GameState::room52Drawer2,	
-	&GameState::room52Drawer3,	
-	&GameState::room71Panel,	
-	&GameState::room49Candle,	
-	&GameState::room52PlantWatered,	
-	&GameState::room52Plant,	
-	&GameState::room52Painting,	
-	&GameState::room49Ttube,	
-	&GameState::room34Fire,	
-	&GameState::room55Grave,	
-	&GameState::room46Mirror,	
-	&GameState::room49Trap,	
-	&GameState::selectedItem,	
-	&GameState::animCounter,	
-	&GameState::slideCounter,	
-	&GameState::plantGrowCounter,	
-	&GameState::dogFedCounter,	
-	&GameState::delayCounter,	
-	&GameState::hitLoopCounter,	
-	&GameState::girlClosetFlag,	
-	&GameState::fileCabinetExamine,	
-	&GameState::examineInvFlag,	
+//AI Pointer-to-member table over all game-1 variables, used by reset() and
+//AI saveLoad(). Entries for the fields hoisted to the GameState base
+//AI (currentRoom/cursorX/cursorY) downcast the member pointer explicitly.
+static int32 GameState1::*const kGameVarPtrs[] = {
+	static_cast<int32 GameState1::*>(&GameState::currentRoom),	//AI hoisted to the GameState base
+	static_cast<int32 GameState1::*>(&GameState::cursorX),	//AI hoisted to the GameState base
+	static_cast<int32 GameState1::*>(&GameState::cursorY),	//AI hoisted to the GameState base
+	&GameState1::turnCounter,	
+	&GameState1::scoreCount,	
+	&GameState1::commandMode,	
+	&GameState1::doorFront,	
+	&GameState1::doorEntranceHall,	
+	&GameState1::door40FrontL,	
+	&GameState1::door40BackL,	
+	&GameState1::door40BackR,	
+	&GameState1::door40FrontR,	
+	&GameState1::door14Right,	
+	&GameState1::door14Back,	
+	&GameState1::doorGarden,	
+	&GameState1::doorGuestHouse,	
+	&GameState1::doorAttic,	
+	&GameState1::coffinLid,	
+	&GameState1::bedroomSelect,	
+	&GameState1::bathroomSelect,	
+	&GameState1::studySelect,	
+	&GameState1::girlState,	
+	&GameState1::magicWordsSpoken,	
+	&GameState1::girlSaved,	
+	&GameState1::dog,	
+	&GameState1::caretaker,	
+	&GameState1::caretakerBeheaded,	
+	&GameState1::caretakerSpeakCounter,	
+	&GameState1::twins,	
+	&GameState1::axe,	
+	&GameState1::box,	
+	&GameState1::key,	
+	&GameState1::matches,	
+	&GameState1::candle,	
+	&GameState1::towel,	
+	&GameState1::dropper,	
+	&GameState1::wateringCan,	
+	&GameState1::book,	
+	&GameState1::bone,	
+	&GameState1::shovel,	
+	&GameState1::blossom,	
+	&GameState1::inventoryChanged,	
+	&GameState1::room39PlatterCover,	
+	&GameState1::room35KeyVisible,	
+	&GameState1::room46DrawerA,	
+	&GameState1::room46DrawerB,	
+	&GameState1::room35WaterValve,	
+	&GameState1::room44Valve,	
+	&GameState1::room63Valve,	
+	&GameState1::room35Cabinets,	
+	&GameState1::room52Drawer1,	
+	&GameState1::room52Drawer2,	
+	&GameState1::room52Drawer3,	
+	&GameState1::room71Panel,	
+	&GameState1::room49Candle,	
+	&GameState1::room52PlantWatered,	
+	&GameState1::room52Plant,	
+	&GameState1::room52Painting,	
+	&GameState1::room49Ttube,	
+	&GameState1::room34Fire,	
+	&GameState1::room55Grave,	
+	&GameState1::room46Mirror,	
+	&GameState1::room49Trap,	
+	&GameState1::selectedItem,	
+	&GameState1::animCounter,	
+	&GameState1::slideCounter,	
+	&GameState1::plantGrowCounter,	
+	&GameState1::dogFedCounter,	
+	&GameState1::delayCounter,	
+	&GameState1::hitLoopCounter,	
+	&GameState1::girlClosetFlag,	
+	&GameState1::fileCabinetExamine,	
+	&GameState1::examineInvFlag,	
 };
 
 static const int kNumGameVars = 73;
 
-void GameState::reset() {
+void GameState1::reset() {
 	for (int i = 0; i < kNumGameVars; i++)
 		this->*kGameVarPtrs[i] = 0;
 }
 
 // Savegame serialization
-void GameState::saveLoad(Common::Serializer &ser) {
+void GameState1::saveLoad(Common::Serializer &ser) {
 	for (int i = 0; i < kNumGameVars; i++)
 		ser.syncAsSint32LE(this->*kGameVarPtrs[i]);
 }
 
 // ----- inventory slot table -----
 
-// AXE (id 1) — GameState::axe
-static const GameState::InventorySlotState kAxeStates[] = {
+// AXE (id 1) — GameState1::axe
+static const GameState1::InventorySlotState kAxeStates[] = {
 	{ 2, "AXE.PIX", 343, 50 },
 };
 
-// KEY (id 3) — GameState::key
-static const GameState::InventorySlotState kKeyStates[] = {
+// KEY (id 3) — GameState1::key
+static const GameState1::InventorySlotState kKeyStates[] = {
 	{ 2, "KEY.PIX", 320, 70 },
 };
 
-// BOX (id 2) — GameState::box
-static const GameState::InventorySlotState kBoxStates[] = {
+// BOX (id 2) — GameState1::box
+static const GameState1::InventorySlotState kBoxStates[] = {
 	{ 2, "BOX.PIX", 330, 30 },
 };
 
-// MBOX (id 4) — GameState::matches
-static const GameState::InventorySlotState kMatchesStates[] = {
+// MBOX (id 4) — GameState1::matches
+static const GameState1::InventorySlotState kMatchesStates[] = {
 	{ 2, "MBOX.PIX", 385, 30 },
 	{ 4, "MBOXOPEN.PIX", 385, 31 },
 };
 
-// CAN (id 10) — GameState::wateringCan
-static const GameState::InventorySlotState kWateringCanStates[] = {
+// CAN (id 10) — GameState1::wateringCan
+static const GameState1::InventorySlotState kWateringCanStates[] = {
 	{ 2, "CAN.PIX", 359, 85 },
 	{ 4, "FILLCAN.PIX", 359, 85 },
 };
 
-// CANDLE (id 5) — GameState::candle
-static const GameState::InventorySlotState kCandleStates[] = {
+// CANDLE (id 5) — GameState1::candle
+static const GameState1::InventorySlotState kCandleStates[] = {
 	{ 2, "CANDLE.PIX", 340, 80 },
 	{ 4, "LITCAN.PIX", 340, 80 },
 };
 
-// TOWEL (id 6) — GameState::towel
-static const GameState::InventorySlotState kTowelStates[] = {
+// TOWEL (id 6) — GameState1::towel
+static const GameState1::InventorySlotState kTowelStates[] = {
 	{ 2, "TOWEL2.PIX", 394, 71 },
 };
 
-// DROPPER (id 7) — GameState::dropper
-static const GameState::InventorySlotState kDropperStates[] = {
+// DROPPER (id 7) — GameState1::dropper
+static const GameState1::InventorySlotState kDropperStates[] = {
 	{ 2, "DROP.PIX", 420, 100 },
 	{ 4, "DROPRED.PIX", 420, 100 },
 	{ 6, "DROPGRN.PIX", 420, 100 },
 };
 
-// POD (id 13) — GameState::blossom
-static const GameState::InventorySlotState kBlossomStates[] = {
+// POD (id 13) — GameState1::blossom
+static const GameState1::InventorySlotState kBlossomStates[] = {
 	{ 2, "POD.PIX", 310, 30 },
 };
 
-// SHOVEL (id 12) — GameState::shovel
-static const GameState::InventorySlotState kShovelStates[] = {
+// SHOVEL (id 12) — GameState1::shovel
+static const GameState1::InventorySlotState kShovelStates[] = {
 	{ 2, "SHOVEL.PIX", 411, 30 },
 };
 
-// BOOK (id 15) — GameState::book
-static const GameState::InventorySlotState kBookStates[] = {
+// BOOK (id 15) — GameState1::book
+static const GameState1::InventorySlotState kBookStates[] = {
 	{ 2, "BKCLOSE.PIX", 305, 96 },
 	{ 4, "BKOPEN.PIX", 305, 96 },
 };
 
-// BONE (id 14) — GameState::bone
-static const GameState::InventorySlotState kBoneStates[] = {
+// BONE (id 14) — GameState1::bone
+static const GameState1::InventorySlotState kBoneStates[] = {
 	{ 2, "BONE.PIX", 435, 25 },
 };
 
 // FIXME: Kinda ugly
-const GameState::InventorySlot GameState::kInventorySlots[] = {
-	{ &GameState::axe, ARRAYSIZE(kAxeStates), kAxeStates },  // AXE
-	{ &GameState::key, ARRAYSIZE(kKeyStates), kKeyStates },  // KEY
-	{ &GameState::box, ARRAYSIZE(kBoxStates), kBoxStates },  // BOX
-	{ &GameState::matches, ARRAYSIZE(kMatchesStates), kMatchesStates },  // MBOX
-	{ &GameState::wateringCan, ARRAYSIZE(kWateringCanStates), kWateringCanStates },  // CAN
-	{ &GameState::candle, ARRAYSIZE(kCandleStates), kCandleStates },  // CANDLE
-	{ &GameState::towel, ARRAYSIZE(kTowelStates), kTowelStates },  // TOWEL
-	{ &GameState::dropper, ARRAYSIZE(kDropperStates), kDropperStates },  // DROPPER
-	{ &GameState::blossom, ARRAYSIZE(kBlossomStates), kBlossomStates },  // POD
-	{ &GameState::shovel, ARRAYSIZE(kShovelStates), kShovelStates },  // SHOVEL
-	{ &GameState::book, ARRAYSIZE(kBookStates), kBookStates },  // BOOK
-	{ &GameState::bone, ARRAYSIZE(kBoneStates), kBoneStates },  // BONE
+const GameState1::InventorySlot GameState1::kInventorySlots[] = {
+	{ &GameState1::axe, ARRAYSIZE(kAxeStates), kAxeStates },  // AXE
+	{ &GameState1::key, ARRAYSIZE(kKeyStates), kKeyStates },  // KEY
+	{ &GameState1::box, ARRAYSIZE(kBoxStates), kBoxStates },  // BOX
+	{ &GameState1::matches, ARRAYSIZE(kMatchesStates), kMatchesStates },  // MBOX
+	{ &GameState1::wateringCan, ARRAYSIZE(kWateringCanStates), kWateringCanStates },  // CAN
+	{ &GameState1::candle, ARRAYSIZE(kCandleStates), kCandleStates },  // CANDLE
+	{ &GameState1::towel, ARRAYSIZE(kTowelStates), kTowelStates },  // TOWEL
+	{ &GameState1::dropper, ARRAYSIZE(kDropperStates), kDropperStates },  // DROPPER
+	{ &GameState1::blossom, ARRAYSIZE(kBlossomStates), kBlossomStates },  // POD
+	{ &GameState1::shovel, ARRAYSIZE(kShovelStates), kShovelStates },  // SHOVEL
+	{ &GameState1::book, ARRAYSIZE(kBookStates), kBookStates },  // BOOK
+	{ &GameState1::bone, ARRAYSIZE(kBoneStates), kBoneStates },  // BONE
 };
-const int GameState::kNumInventorySlots = ARRAYSIZE(GameState::kInventorySlots);
+const int GameState1::kNumInventorySlots = ARRAYSIZE(GameState1::kInventorySlots);
 
 } // End of namespace Lasthalf

@@ -29,10 +29,6 @@
 
 namespace Lasthalf {
 
-// Point of interest — shorthand macro to make examine commands more readable
-#define POI(x1, y1, x2, y2, text) \
-	if (Common::Rect(x1, y1, x2, y2).contains(x, y)) { r.reply = text; return true; }
-
 // ----- room 0 — Front Yard -----
 class Room0 : public Room {
 public:
@@ -3175,13 +3171,13 @@ public:
 // One heap-allocated instance per room class, created by the engine and
 // registered under its room ID.
 template <typename T>
-static Room *makeRoom(GameState *gs, Sound *sound) {
+static Room *makeRoom(GameState1 *gs, Sound *sound) {
 	Room *r = new T();
 	r->setContext(gs, sound);
 	return r;
 }
 
-Common::HashMap<int, Room *> buildRoomRegistry(GameState *gs, Sound *sound) {
+Common::HashMap<int, Room *> buildRoomRegistry(GameState1 *gs, Sound *sound) {
 	Common::HashMap<int, Room *> m;
 	m.setVal(0, makeRoom<Room0>(gs, sound));
 	m.setVal(1, makeRoom<Room1>(gs, sound));

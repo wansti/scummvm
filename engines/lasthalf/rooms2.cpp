@@ -1,0 +1,4097 @@
+/* ScummVM - Graphic Adventure Engine
+ *
+ * ScummVM is the legal property of its developers, whose names
+ * are too numerous to list here. Please refer to the COPYRIGHT
+ * file distributed with this source distribution.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#include "common/hashmap.h"
+
+#include "lasthalf/room.h"
+
+#include "lasthalf/gamestate2.h"
+#include "lasthalf/command.h"
+#include "lasthalf/sound.h"
+
+namespace Lasthalf {
+
+//AI Rooms of "The Last Half of Darkness II" (gameID 2), analogous to the
+//AI game-1 rooms in rooms.cpp.
+//AI 
+//AI All static room data below (background PIX file, name, description) was
+//AI machine-extracted from the original LASTHALF.EXE (compiled from PART2.BAS)
+//AI by static analysis of the room loader chain (lm 0x219d), the room-name
+//AI chain (lm 0x0b73) and the description dispatch inside the screen-redraw
+//AI routine (lm 0x45ff-0x4e49). Descriptions are the original TEXT2.DAT lines
+//AI (1-based line numbers noted per room), verbatim including the original
+//AI spacing. Background assignments were cross-checked by rendering the PIX
+//AI files against the description texts.
+//AI 
+//AI examine() room hotspots are machine-extracted from EXAM2.EXE (the original
+//AI chains to it for the examine command): 99 entries across 36 rooms, emitted
+//AI below in original code order (the original is a linear IF chain, so the
+//AI first matching POI wins). Rects use the original's exclusive bounds as
+//AI POI(low, low, high, high) - same accepted 1px lower-edge deviation as
+//AI game 1 (ScummVM Rect::contains is half-open). Entries guarded by game-state
+//AI variables are active and read GameState2 (gamestate2.h) through _gs2.
+//AI One entry (room 100, the picture) has an empty rect in the original and
+//AI never fires; it is commented out. The 17 inventory-item examine entries
+//AI (no room guard, cursor x > 300) are extracted but not emitted here - they
+//AI belong to the command.cpp-side global examine dispatcher (game 1:
+//AI examineGlobal()).
+//AI 
+//AI Game-2 rooms derive directly from Room (the intermediate Room2Base was
+//AI folded into Room in the GameState interface refactor); the GameState2
+//AI context lives in Room::_gs2, set via setContext2(). GameState2 derives
+//AI from the common GameState base (gamestate.h), a sibling of GameState1.
+//AI 
+//AI Exit markers (exitGlyphs ctor arg) are machine-extracted from the
+//AI panel-drawing code in LASTHALF.EXE (lm 0x3ddd-0x4401): 49 marker draws,
+//AI each an 11x11 box with top-left at the draw point - the blit signature
+//AI (RT3E_137 + RT3E_88 bx=0x1884 dx=0xff04) is identical to game 1's
+//AI VRAM-verified exit glyphs, so rects are emitted as Rect(x, y, x+11, y+11)
+//AI like rooms.cpp. Markers guarded by the background-group var are emitted
+//AI in every room whose loader sets that group (per-room notes mark them
+//AI "group guard"). Caveats for engine wiring:
+//AI - Global skip guard (lm 0x3dd8): ALL markers are hidden while the torch
+//AI   var (DS:0x197c) == 2 (unlit torch carried) in rooms 1-48. Room's
+//AI   drawExitGlyphs is unconditional, so this needs a game-2 override.
+//AI - State-conditional marker (lm 0x43f2): trapEvent (DS:0x214e) == 1 adds
+//AI   a marker at (315,140) in any room (set by the group-5 trap event).
+//AI   Not emitted in room classes (needs conditional drawing).
+//AI - Rooms 16/17 have no loader block; their group (and thus group-guarded
+//AI   markers) is inherited from the previous room - no static rects emitted.
+//AI - Rooms without any marker draw: 53, 54, 56, 59, 66, 73, 95, 103-105,
+//AI   201-203 (death/event rooms; room 59's only go rule is the death move
+//AI   to room 66, see its class).
+//AI 
+//AI go() rules are machine-extracted from the go-handler IF chain in
+//AI LASTHALF.EXE (lm 0x7f75-0xac4d). The command dispatcher (lm 0x6d25) enters
+//AI the chain for command code 2 (Go) and also for ANY command when the click
+//AI lands in the exit-box rect x300-450/y120-210. Rules are tried in address
+//AI order (first match wins) and are emitted per room in that order; each rule
+//AI carries its lm address in a comment. Movement model of the original:
+//AI rules either write the target room directly and jump to the room hub
+//AI (lm 0xafc), or set the passageFlag var (DS:0x199c) and jump to the hub,
+//AI where a maze table (lm 0x0e57-0x2197) maps (room, passageFlag) to the
+//AI final target room. passageFlag is read ONLY by that maze table, so all
+//AI passageFlag writes are resolved statically at generation time and are not
+//AI emitted (GameState2.passageFlag remains for savegame compatibility);
+//AI maze-redirected moves (rooms 60/63) are noted per rule. Rects use the
+//AI original's exclusive bounds as Rect(low, low, high, high) - same accepted
+//AI 1px lower-edge deviation as examine()/game 1.
+//AI 
+//AI go-handler caveats for engine wiring:
+//AI - Handler entry rule (lm 0x7f75, emitted first in group-4 rooms): the dog
+//AI   event has NO cursor rect - it fires on any GO command while
+//AI   dogEventStage==2 && torch==4, before the original's cursor-bounds check.
+//AI - Handler-level fallbacks (not per-room; belong to the future command.cpp
+//AI   game-2 dispatcher): click outside the view screen (x10-290/y20-180) and
+//AI   exit box (x300-440/y120-220) -> "You cannot use the GO command outside
+//AI   of the view screen or exit box!" (lm 0xabeb); torch==1 or 2 -> "You must
+//AI   feel around for the exits in the EXIT BOX!" (lm 0xac23); otherwise ->
+//AI   "Refer to the exit map for all possible exits!" (lm 0xac47).
+//AI - Trap rule (lm 0x81e4, not emitted): guard is trapEvent==1 && (view rect
+//AI   x10-150/y20-100 || marker rect x310-350/y139-151); it branches on the
+//AI   v2fac var (DS:0x2fac), which is only ever written 0 (game reset), so
+//AI   both branches are dead - the rule plays an effect and falls through.
+//AI - Room 52's two click rules set v1954=1 and chain to BJ.EXE (blackjack
+//AI   minigame); commented out in the class, need engine support.
+//AI - Rooms 22/25 zombie rule: the original plays a 3-frame ZOMBIE1/2/3.PIX
+//AI   animation at (86,59) before the message; only the message is emitted.
+//AI - Rooms 16/17 inherit their background group (no loader block), so their
+//AI   group-guarded rules are emitted with runtime backgroundGroup checks.
+//AI - Hub (lm 0xafc) side effects on every pass, for the room-enter wiring:
+//AI   arriving at rooms 23/26 resets axeFellow=0; a stale group==5 clears
+//AI   DS:0x18bc/DS:0x18c0; targets 0/1/>49 set group=0 and skip the maze table.
+//AI - Open question: the maze table has (15,2)->16, but no go rule sets
+//AI   passageFlag=2 in room 15 (group 5 only sets 1) - room 16's entry is
+//AI   likely a mid-region (open/operate) rule that jumps to the hub with a
+//AI   stale passageFlag=2 (arriving from room 14). Mid-region handlers are
+//AI   not yet extracted.
+//AI 
+//AI NOT yet extracted (future work, see per-room notes):
+//AI - take()/open()/close()/hit()/speak()/operate() handlers
+//AI   (the original implements these as large IF chains in LASTHALF.EXE:
+//AI   take lm 0x7204-0x7f75, open lm 0xac50+, close lm 0xb494+, further
+//AI   chains at lm 0xb84c/0xcf81/0xd644 per the command dispatcher)
+//AI - door hotspots
+//AI - drawSprites() positions and the game-state conditions guarding the
+//AI   sprite overlays listed in the per-room comments (the original guards
+//AI   them with room compares plus inventory/state variables at fixed DS
+//AI   addresses, e.g. DS:0x18ee map, DS:0x18ea bolt cutters, DS:0x197c torch)
+//AI - death() triggers (rooms whose description is a death text are noted)
+//AI 
+//AI Rooms 16, 17 and 53 have a nullptr pix: the original has no background
+//AI loader block for them, so they inherit the previous room's background
+//AI (and description group). The engine must replicate that inheritance when
+//AI this file is wired in.
+//AI 
+//AI Room 54 references CAVE3.PIX, which is the one data file of the 152
+//AI referenced by LASTHALF.EXE that is missing from the current game
+//AI directory - the original load fails silently and the previous background
+//AI remains. Worth checking the original disk.
+//AI 
+//AI The original also uses a sentinel "room 500" (never a real room): it
+//AI loads HAND2.PIX into a sprite buffer for the inventory/hand view.
+//AI 
+//AI State variables referenced in the per-room notes live at fixed DS addresses
+//AI in the original; they are mapped to GameState2 fields in gamestate2.h
+//AI (DS address noted per field).
+
+//AI ----- room 0 — Strange Room  -----
+//AI Overlays: LIGHTING.PIX, LIGHTN2.PIX (room-0 guards). Opening room; state var DS:0x18fa==1
+//AI triggers an extra effect (RT3E_74).
+//AI Exit markers: lm 0x3dfc (11x11 boxes, see header)
+class Room2_0 : public Room {
+public:
+	Room2_0() : Room(
+		2,
+		0,
+		"Strange Room ",
+		"ROM000.PIX",
+		"The surroundings around you are unfamiliar as the last thing you remember is a  beautiful girl "
+		"taking you through a stone doorway into darkness. You must of    blacked out; because somehow "
+		"you ended up here.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		if (_gs2->book == 0) POI(200, 120, 250, 160, "There is a book inside the bookcase.")
+		POI(100, 20, 220, 120, "Lightning illuminates the sky.")
+		POI(20, 20, 100, 120, "A strange painting decors this room.")
+		POI(200, 50, 250, 120, "A plant rests on the cabinet.")
+		POI(150, 160, 200, 180, "A ladder leads downward through an open hole.")
+		POI(246, 56, 280, 180, "This doorway seems to be boarded up for some unknown reason.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8018
+		if (Common::Rect(100, 120, 200, 180).contains(x, y)) {
+			r.targetRoom = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x81d4
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 1 — Passage -----
+//AI Corridor with wooden ladder (ROM001.PIX).
+//AI Exit markers: lm 0x3e47 (11x11 boxes, see header)
+class Room2_1 : public Room {
+public:
+	Room2_1() : Room(
+		2,
+		1,
+		"Passage",
+		"ROM001.PIX",
+		"You are located below the house in a dungeon-like corridor where there is a woodladder here "
+		"leading up into darkness. It is made from oak; but doesn't look     too sturdy.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(150, 20, 200, 160, "Nothing special about the wood ladder.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x83dc
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 0;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8443
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 2;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 2 — Passage -----
+//AI Background group 2. ROM202.PIX shows the red-lit passage to the left.
+//AI Exit markers: lm 0x3eb7, lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_2 : public Room {
+public:
+	Room2_2() : Room(
+		2,
+		2,
+		"Passage",
+		"ROM202.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 160, 326, 171),
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(1, 46, 55, 180, "There is a strange red illumination coming from this doorway.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x84ad
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(310, 155, 330, 180).contains(x, y)) {
+			r.targetRoom = 200;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8517
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(1, 30, 120, 180).contains(x, y)) {
+			r.targetRoom = 200;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (2,1) -> 1;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (2,2) -> 3;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 3;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 3 — Passage -----
+//AI Group 4. Primary: line 5, printed inline with a GIRL.V2 scream when state var DS:0x18f6==0
+//AI (initial). Variants: line 6 when var 0x18e2==0, line 7 (caretaker's dog with the HEAD)
+//AI when var 0x18e2==1 and var 0x18e6!=3. Overlays: HOLE1.PIX always; HOLE2.PIX only when
+//AI group!=5. A random event in group-4 rooms can load DOG.PIX as the background and set var
+//AI 0x18e2=1 (dog-with-head state, description line 7).
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_3 : public Room {
+public:
+	Room2_3() : Room(
+		2,
+		3,
+		"Passage",
+		"ROM004.PIX",
+		"This passage ends directly in front of you and splits into two directions       leading both "
+		"left and right. You can notice a faint sound behind the wall. It   sounds  as if someone is "
+		"calling out for help...",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		if (_gs2->girlState == 0 && _gs2->room3Wall == 1) POI(118, 88, 207, 171, "There is a chained little girl in there!")
+		if (_gs2->girlState == 0 && _gs2->room3Wall == 0) POI(50, 20, 250, 180, "There is a strange sound coming from within the wall.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (3,1) -> 2;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 2;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (3,2) -> 4;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 4;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (3,3) -> 5;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 5;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 4 — Passage -----
+//AI Group 3. Overlay: STAKE.PIX.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_4 : public Room {
+public:
+	Room2_4() : Room(
+		2,
+		4,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		if (_gs2->stake == 0) POI(30, 100, 200, 160, "It looks like a wooden stake.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (4,1) -> 3;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 3;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (4,2) -> 6;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 6;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 5 — Passage -----
+//AI Group 3. Overlay: BEGGAR.PIX.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_5 : public Room {
+public:
+	Room2_5() : Room(
+		2,
+		5,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(170, 70, 290, 180, "The beggar sits, holding out a tin can.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (5,1) -> 3;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 3;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (5,2) -> 7;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 7;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 6 — Passage -----
+//AI Group 2.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_6 : public Room {
+public:
+	Room2_6() : Room(
+		2,
+		6,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (6,1) -> 4;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 4;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (6,2) -> 8;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 8;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 7 — Passage -----
+//AI Group 6 (DUNGEON.PIX: dark archway + torch overlay). Overlays: PILE1.PIX/PILE2.PIX (state-
+//AI conditional). Loader also sets DS:0x20ee=1.0.
+//AI Exit markers: lm 0x3e47 (group guard), lm 0x3e93 (11x11 boxes, see header)
+class Room2_7 : public Room {
+public:
+	Room2_7() : Room(
+		2,
+		7,
+		"Passage",
+		"DUNGEON.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(340, 150, 351, 161),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8893
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(339, 149, 351, 161).contains(x, y)) {
+			r.targetRoom = 60;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x890e
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(20, 50, 140, 181).contains(x, y)) {
+			r.targetRoom = 60;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (7,1) -> 5;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 5;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (7,2) -> 18;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 18;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 8 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event (var 0x18e2==1, var
+//AI 0x18e6!=3).
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_8 : public Room {
+public:
+	Room2_8() : Room(
+		2,
+		8,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (8,1) -> 6;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 6;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (8,2) -> 9;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 9;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (8,3) -> 10;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 10;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 9 — Passage -----
+//AI Group 5 (dead-end wall).
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_9 : public Room {
+public:
+	Room2_9() : Room(
+		2,
+		9,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (9,1) -> 8;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 8;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 10 — Passage -----
+//AI Group 3.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_10 : public Room {
+public:
+	Room2_10() : Room(
+		2,
+		10,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (10,1) -> 8;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 8;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (10,2) -> 11;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 11;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 11 — Passage -----
+//AI Group 2.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_11 : public Room {
+public:
+	Room2_11() : Room(
+		2,
+		11,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (11,1) -> 10;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 10;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (11,2) -> 12;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 12;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 12 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event.
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_12 : public Room {
+public:
+	Room2_12() : Room(
+		2,
+		12,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (12,1) -> 11;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 11;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (12,2) -> 13;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 13;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (12,3) -> 14;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 14;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 13 — Passage -----
+//AI Group 5.
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_13 : public Room {
+public:
+	Room2_13() : Room(
+		2,
+		13,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (13,1) -> 12;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 12;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 14 — Passage -----
+//AI Group 2.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_14 : public Room {
+public:
+	Room2_14() : Room(
+		2,
+		14,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (14,1) -> 12;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 12;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (14,2) -> 15;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 15;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 15 — Passage -----
+//AI Group 5. Go: marker (350,195) -> room 14 (maze (15,1)); the maze table also has (15,2)->16
+//AI but no go rule sets passageFlag=2 here - room 16's entry is an open question (see header).
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_15 : public Room {
+public:
+	Room2_15() : Room(
+		2,
+		15,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (15,1) -> 14;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 14;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 16 — Passage -----
+//AI No background loader block in the original: the previous room's background and group are
+//AI inherited (go handler jumps to the loader at lm 0x219d which has no match for room 16).
+//AI Connects to room 15. Description comes from the inherited group. Engine wiring must keep
+//AI the previous room's pix.
+class Room2_16 : public Room {
+public:
+	Room2_16() : Room(
+		2,
+		16,
+		"Passage",
+		nullptr,
+		nullptr
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75); room 16 inherits its background group,
+		//AI so the original group==4 check is emitted as a runtime check
+		if (_gs2->backgroundGroup == 4 && _gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x857f
+		//AI all groups 2-7 set passageFlag=1 on this rect (lm 0x857f-0x8b2d);
+		//AI maze table (16,1) -> 15. Room 16 inherits its group (no loader
+		//AI block), so the group guard is a runtime check. Other marker rects
+		//AI set passageFlag values with no maze entry for room 16 - the
+		//AI original reloads the same room there (no move emitted)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y) && _gs2->backgroundGroup >= 2 && _gs2->backgroundGroup <= 7) {
+			r.targetRoom = 15;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 17 — Passage -----
+//AI No background loader block: background/group inherited. Go handler: room 17 -> room 7 when
+//AI var DS:0x199c==1. Engine wiring must keep the previous room's pix.
+class Room2_17 : public Room {
+public:
+	Room2_17() : Room(
+		2,
+		17,
+		"Passage",
+		nullptr,
+		nullptr
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75); room 17 inherits its background group,
+		//AI so the original group==4 check is emitted as a runtime check
+		if (_gs2->backgroundGroup == 4 && _gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x857f
+		//AI all groups 2-7 set passageFlag=1 on this rect; maze (17,1) -> 7;
+		//AI room 17 inherits its group, so the guard is a runtime check
+		if (Common::Rect(349, 194, 361, 211).contains(x, y) && _gs2->backgroundGroup >= 2 && _gs2->backgroundGroup <= 7) {
+			r.targetRoom = 7;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI groups 2 and 4 set passageFlag=2 on this rect (lm 0x85e1/0x8760);
+		//AI maze (17,2) -> 18
+		if (Common::Rect(314, 139, 325, 151).contains(x, y) && _gs2->backgroundGroup == 2 || _gs2->backgroundGroup == 4) {
+			r.targetRoom = 18;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI group 3 sets passageFlag=2 on this rect (lm 0x86a0); maze (17,2) -> 18.
+		//AI Group 4 sets passageFlag=3 here (lm 0x87c0) but the maze has no
+		//AI (17,3) entry - the original reloads the same room in that case
+		if (Common::Rect(400, 139, 420, 151).contains(x, y) && _gs2->backgroundGroup == 3) {
+			r.targetRoom = 18;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI group 6 sets passageFlag=2 on this rect (lm 0x8acd); maze (17,2) -> 18
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->backgroundGroup == 6) {
+			r.targetRoom = 18;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 18 — Passage -----
+//AI Group 2. Overlays: PILE1.PIX/PILE2.PIX (state-cond); MAP.PIX when inventory var
+//AI DS:0x18ee!=0.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_18 : public Room {
+public:
+	Room2_18() : Room(
+		2,
+		18,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(100, 145, 130, 165, "The piece of paper seems to be a map.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (18,1) -> 7;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 7;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (18,2) -> 19;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 19;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 19 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event.
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_19 : public Room {
+public:
+	Room2_19() : Room(
+		2,
+		19,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (19,1) -> 18;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 18;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (19,2) -> 20;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 20;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (19,3) -> 25;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 25;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 20 — Passage -----
+//AI Group 6.
+//AI Exit markers: lm 0x3e47 (group guard), lm 0x3e93 (11x11 boxes, see header)
+class Room2_20 : public Room {
+public:
+	Room2_20() : Room(
+		2,
+		20,
+		"Passage",
+		"DUNGEON.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(340, 150, 351, 161),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8989
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(339, 149, 351, 161).contains(x, y)) {
+			r.targetRoom = 63;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8a05
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(20, 50, 140, 181).contains(x, y)) {
+			r.targetRoom = 63;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (20,1) -> 19;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 19;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (20,2) -> 21;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 21;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 21 — Passage -----
+//AI Group 3.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_21 : public Room {
+public:
+	Room2_21() : Room(
+		2,
+		21,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (21,1) -> 20;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 20;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (21,2) -> 22;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 22;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 22 — Passage -----
+//AI Group 2. ROM203.PIX shows the axe-wielding fellow blocking the corridor. Primary: line 46
+//AI while state var DS:0x1968==0 (initial); line 3 once var 0x1968!=0. With the torch (var
+//AI DS:0x197c==1 or 2) an extra message prints after the description: 'An unknown light source
+//AI illuminates this corridor...'
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_22 : public Room {
+public:
+	Room2_22() : Room(
+		2,
+		22,
+		"Passage",
+		"ROM203.PIX",
+		"There is strange fellow here carrying a large axe. He looks as though he is     blocking your "
+		"path.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(100, 145, 130, 165, "This guy looks very strange.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8093
+		//AI original plays a 3-frame animation (ZOMBIE1/2/3.PIX at
+		//AI (86,59), lm 0x8098-0x8183) before the message, then returns
+		//AI to the main loop without a room move; animation not emitted
+		if (Common::Rect(314, 139, 330, 151).contains(x, y) && _gs2->axeFellow == 0) {
+			r.message = "It appears he's not going to let you pass.";
+			return true;
+		}
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (22,1) -> 21;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 21;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (22,2) -> 23;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 23;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 23 — Passage -----
+//AI Group 6 (ROM006.PIX: dark archway). Overlays: PILE1.PIX/PILE2.PIX (state-cond). Go prelude
+//AI resets var DS:0x1968=0 when entering rooms 23/26.
+//AI Exit markers: lm 0x3e47 (group guard) (11x11 boxes, see header)
+class Room2_23 : public Room {
+public:
+	Room2_23() : Room(
+		2,
+		23,
+		"Passage",
+		"ROM006.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (23,1) -> 22;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 22;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (23,2) -> 24;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 24;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 24 — Passage -----
+//AI Group 5.
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_24 : public Room {
+public:
+	Room2_24() : Room(
+		2,
+		24,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (24,1) -> 23;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 23;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 25 — Passage -----
+//AI Group 2. Same axe-fellow room as 22 (ROM203.PIX). Primary line 46 while var DS:0x1968==0;
+//AI line 3 after. Torch extra message as in room 22.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_25 : public Room {
+public:
+	Room2_25() : Room(
+		2,
+		25,
+		"Passage",
+		"ROM203.PIX",
+		"There is strange fellow here carrying a large axe. He looks as though he is     blocking your "
+		"path.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(100, 145, 130, 165, "This guy looks very strange.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8093
+		//AI original plays a 3-frame animation (ZOMBIE1/2/3.PIX at
+		//AI (86,59), lm 0x8098-0x8183) before the message, then returns
+		//AI to the main loop without a room move; animation not emitted
+		if (Common::Rect(314, 139, 330, 151).contains(x, y) && _gs2->axeFellow == 0) {
+			r.message = "It appears he's not going to let you pass.";
+			return true;
+		}
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (25,1) -> 19;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 19;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (25,2) -> 26;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 26;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 26 — Passage -----
+//AI Group 6. Go prelude resets var DS:0x1968=0 on entry.
+//AI Exit markers: lm 0x3e47 (group guard) (11x11 boxes, see header)
+class Room2_26 : public Room {
+public:
+	Room2_26() : Room(
+		2,
+		26,
+		"Passage",
+		"ROM006.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (26,1) -> 25;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 25;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (26,2) -> 27;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 27;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 27 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event.
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_27 : public Room {
+public:
+	Room2_27() : Room(
+		2,
+		27,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (27,1) -> 26;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 26;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (27,2) -> 28;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 28;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (27,3) -> 34;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 34;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 28 — Passage -----
+//AI Group 6.
+//AI Exit markers: lm 0x3e47 (group guard) (11x11 boxes, see header)
+class Room2_28 : public Room {
+public:
+	Room2_28() : Room(
+		2,
+		28,
+		"Passage",
+		"ROM006.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (28,1) -> 27;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 27;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (28,2) -> 29;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 29;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 29 — Passage -----
+//AI Group 2.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_29 : public Room {
+public:
+	Room2_29() : Room(
+		2,
+		29,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (29,1) -> 28;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 28;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (29,2) -> 30;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 30;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 30 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event.
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_30 : public Room {
+public:
+	Room2_30() : Room(
+		2,
+		30,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (30,1) -> 29;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 29;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (30,2) -> 31;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 31;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (30,3) -> 32;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 32;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 31 — Passage -----
+//AI Group 5.
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_31 : public Room {
+public:
+	Room2_31() : Room(
+		2,
+		31,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (31,1) -> 30;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 30;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 32 — Passage -----
+//AI Group 6.
+//AI Exit markers: lm 0x3e47 (group guard) (11x11 boxes, see header)
+class Room2_32 : public Room {
+public:
+	Room2_32() : Room(
+		2,
+		32,
+		"Passage",
+		"ROM006.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (32,1) -> 30;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 30;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (32,2) -> 33;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 33;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 33 — Passage -----
+//AI Group 5.
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_33 : public Room {
+public:
+	Room2_33() : Room(
+		2,
+		33,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (33,1) -> 32;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 32;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 34 — Passage -----
+//AI Group 6.
+//AI Exit markers: lm 0x3e47 (group guard) (11x11 boxes, see header)
+class Room2_34 : public Room {
+public:
+	Room2_34() : Room(
+		2,
+		34,
+		"Passage",
+		"ROM006.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (34,1) -> 27;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 27;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (34,2) -> 35;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 35;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 35 — Passage -----
+//AI Group 3.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_35 : public Room {
+public:
+	Room2_35() : Room(
+		2,
+		35,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (35,1) -> 34;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 34;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (35,2) -> 36;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 36;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 36 — Passage -----
+//AI Group 2.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_36 : public Room {
+public:
+	Room2_36() : Room(
+		2,
+		36,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (36,1) -> 35;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 35;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (36,2) -> 37;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 37;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 37 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event.
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_37 : public Room {
+public:
+	Room2_37() : Room(
+		2,
+		37,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (37,1) -> 36;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 36;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (37,2) -> 38;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 38;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (37,3) -> 43;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 43;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 38 — Passage -----
+//AI Group 6.
+//AI Exit markers: lm 0x3e47 (group guard) (11x11 boxes, see header)
+class Room2_38 : public Room {
+public:
+	Room2_38() : Room(
+		2,
+		38,
+		"Passage",
+		"ROM006.PIX",
+		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
+		"with a lit torch at it's entry way.",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8a6d
+		//AI original: click sets passageFlag=1 (lm 0x8a6d, group 6
+		//AI guard), then the maze table (38,1) -> 37;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 37;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8acd
+		//AI original: click sets passageFlag=2 (lm 0x8acd, group 6
+		//AI guard), then the maze table (38,2) -> 39;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 39;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 39 — Passage -----
+//AI Group 3.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_39 : public Room {
+public:
+	Room2_39() : Room(
+		2,
+		39,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (39,1) -> 38;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 38;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (39,2) -> 40;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 40;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 40 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event.
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_40 : public Room {
+public:
+	Room2_40() : Room(
+		2,
+		40,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (40,1) -> 39;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 39;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (40,2) -> 41;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 41;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (40,3) -> 42;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 42;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 41 — Passage -----
+//AI Group 5.
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_41 : public Room {
+public:
+	Room2_41() : Room(
+		2,
+		41,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (41,1) -> 40;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 40;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 42 — Passage -----
+//AI Group 5.
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_42 : public Room {
+public:
+	Room2_42() : Room(
+		2,
+		42,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (42,1) -> 40;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 40;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 43 — Passage -----
+//AI Group 2.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_43 : public Room {
+public:
+	Room2_43() : Room(
+		2,
+		43,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (43,1) -> 37;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 37;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (43,2) -> 44;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 44;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 44 — Passage -----
+//AI Group 3.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_44 : public Room {
+public:
+	Room2_44() : Room(
+		2,
+		44,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (44,1) -> 43;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 43;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (44,2) -> 45;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 45;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 45 — Passage -----
+//AI Group 4. Variant: line 7 + DOG.PIX background in the random dog event.
+//AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
+class Room2_45 : public Room {
+public:
+	Room2_45() : Room(
+		2,
+		45,
+		"Passage",
+		"ROM004.PIX",
+		"This passage travels either left or right.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x7f75
+		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
+		//AI command in a group-4 room; original also checks group==4 at
+		//AI runtime (statically true here via the loader)
+		if (_gs2->dogEventStage == 2 && _gs2->torch == 4) {
+			_gs2->dogHead = 0;
+			_gs2->dogEventStage = 0;
+			r.targetRoom = 56;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8700
+		//AI original: click sets passageFlag=1 (lm 0x8700, group 4
+		//AI guard), then the maze table (45,1) -> 44;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 44;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8760
+		//AI original: click sets passageFlag=2 (lm 0x8760, group 4
+		//AI guard), then the maze table (45,2) -> 46;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 46;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x87c0
+		//AI original: click sets passageFlag=3 (lm 0x87c0, group 4
+		//AI guard), then the maze table (45,3) -> 48;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 48;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 46 — Passage -----
+//AI Group 3.
+//AI Exit markers: lm 0x3f4e (group guard) (11x11 boxes, see header)
+class Room2_46 : public Room {
+public:
+	Room2_46() : Room(
+		2,
+		46,
+		"Passage",
+		"ROM003.PIX",
+		"This dungeon passage travels right.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8640
+		//AI original: click sets passageFlag=1 (lm 0x8640, group 3
+		//AI guard), then the maze table (46,1) -> 45;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 45;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x86a0
+		//AI original: click sets passageFlag=2 (lm 0x86a0, group 3
+		//AI guard), then the maze table (46,2) -> 47;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 47;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 47 — Passage -----
+//AI Group 5.
+//AI Exit markers: lm 0x3dfc (group guard) (11x11 boxes, see header)
+class Room2_47 : public Room {
+public:
+	Room2_47() : Room(
+		2,
+		47,
+		"Passage",
+		"ROM005.PIX",
+		"This dungeon passage ends; giving you only one option... Going Back!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8820
+		//AI original: click sets passageFlag=1 (lm 0x8820, group 5
+		//AI guard), then the maze table (47,1) -> 46;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 46;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 48 — Passage -----
+//AI Group 2.
+//AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+class Room2_48 : public Room {
+public:
+	Room2_48() : Room(
+		2,
+		48,
+		"Passage",
+		"ROM002.PIX",
+		"This dungeon passage travels left.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x857f
+		//AI original: click sets passageFlag=1 (lm 0x857f, group 2
+		//AI guard), then the maze table (48,1) -> 45;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 45;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x85e1
+		//AI original: click sets passageFlag=2 (lm 0x85e1, group 2
+		//AI guard), then the maze table (48,2) -> 49;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 49;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 49 — Passage -----
+//AI Group 7 (same ROM005.PIX dead-end wall as group 5). Line 10: a door 'mysteriously appears'
+//AI (drawn as an overlay in the original).
+//AI Exit markers: lm 0x3e47 (group guard) (11x11 boxes, see header)
+class Room2_49 : public Room {
+public:
+	Room2_49() : Room(
+		2,
+		49,
+		"Passage",
+		"ROM005.PIX",
+		"This passage ends except for a door which mysteriously appears here!",
+		{
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8b2d
+		//AI original: click sets passageFlag=1 (lm 0x8b2d, group 7
+		//AI guard), then the maze table (49,1) -> 48;
+		//AI resolved statically (passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 48;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8b9e
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->beggarDoor == 2) {
+			_gs2->beggarDoor = 0;
+			r.targetRoom = 50;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8c17
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->beggarDoor < 2) {
+			r.message = Command::kGoMsgCantWalk;
+			return true;
+		}
+		//AI lm 0x8c90
+		if (Common::Rect(100, 80, 280, 200).contains(x, y) && _gs2->beggarDoor == 2) {
+			_gs2->beggarDoor = 0;
+			r.targetRoom = 50;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8d09
+		if (Common::Rect(100, 80, 280, 200).contains(x, y) && _gs2->beggarDoor < 2) {
+			r.message = Command::kGoMsgCantWalk;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 50 — (unnamed) -----
+//AI The three-heads room (wooden structure with three heads). No room name in the original.
+//AI Exit markers: lm 0x3fcc (11x11 boxes, see header)
+class Room2_50 : public Room {
+public:
+	Room2_50() : Room(
+		2,
+		50,
+		nullptr,
+		"ROM050.PIX",
+		"This dark room contains a large wooden structure with three heads on it. Each   head looks "
+		"distinctively like the other without any particular characteristics  about it. You can notice "
+		"that the structure is slightly revealing an outside    view.",
+		{
+			Common::Rect(410, 140, 421, 151),
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(315, 140, 326, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(260, 57, 288, 168, "This doorway leads into darkness.")
+		POI(84, 61, 202, 152, "This wall is known as the Wall of Heads. A closer look reveals a small ring-    shaped compartment in each head.")
+		POI(4, 62, 50, 165, "This doorway leads into darkness.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8d73
+		if (Common::Rect(400, 139, 420, 151).contains(x, y)) {
+			r.targetRoom = 51;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8dd4
+		if (Common::Rect(200, 20, 280, 180).contains(x, y)) {
+			r.targetRoom = 51;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8e35
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 49;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8e9f
+		if (Common::Rect(314, 139, 329, 151).contains(x, y)) {
+			r.targetRoom = 65;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8efd
+		if (Common::Rect(1, 20, 50, 180).contains(x, y)) {
+			r.targetRoom = 65;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 51 — Room -----
+//AI Crate with skull and unlit candle. Overlays: PILE1.PIX/PILE2.PIX (state-cond); CUTRS.PIX
+//AI (bolt cutters) when inventory var DS:0x18ea!=0.
+//AI Exit markers: lm 0x3f18 (11x11 boxes, see header)
+class Room2_51 : public Room {
+public:
+	Room2_51() : Room(
+		2,
+		51,
+		"Room",
+		"ROM051.PIX",
+		"This dungeon room contains a wooden crate with a skull and unlit candle sitting on it's "
+		"surface. There is also a shelf and a ladder leading up into a darkness  filled with a musty "
+		"odor.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(197, 101, 228, 135, "This is a very strange looking candle.")
+		POI(166, 131, 279, 175, "There is a skull with a candle sitting on top of this crate.")
+		POI(69, 21, 162, 160, "This ladder leads up into the darkness of the attic.")
+		if (_gs2->boltCutters == 0) POI(3, 89, 48, 106, "There is a pair of bolt cutters here.")
+		if (_gs2->boltCutters != 0) POI(3, 89, 48, 106, "The shelf is bare.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x8f5e
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 50;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x8fbf
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 52;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9021
+		if (Common::Rect(20, 20, 125, 100).contains(x, y)) {
+			r.targetRoom = 52;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 52 — Room -----
+//AI Attic. Overlays: GHOUL2.PIX (room guard), CREAT1.PIX/GHOUL1.PIX (state var DS:0x18d6).
+//AI Chains to BJ.EXE (blackjack minigame).
+//AI Exit markers: lm 0x4014 (11x11 boxes, see header)
+class Room2_52 : public Room {
+public:
+	Room2_52() : Room(
+		2,
+		52,
+		"Room",
+		"ROM052.PIX",
+		"The attic is filled with an odor unfamiliar to your senses. There doorway to theright with a "
+		"small sign beside it's entrance which warns minors to stay out!",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(270, 55, 285, 180, "There is a very must odor coming from this doorway.")
+		POI(222, 69, 260, 126, "It looks like a sign.")
+		POI(144, 53, 212, 124, "This window gives a great view of a small bridge below.")
+		if (_gs2->ring == 0) POI(50, 80, 144, 155, "This creature looks friendly.")
+		if (_gs2->ring != 0) POI(50, 80, 144, 155, "These ghouls look friendly. They speak, 'Give us the ring!'")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9082
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 51;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x90e1
+		//AI click rect (410,139)-(430,151):
+		//AI original (lm 0x90e1): sets v1954=1 and chains to
+		//AI BJ.EXE (blackjack minigame, RT3E_14), then falls
+		//AI through to the next rule; needs engine support for
+		//AI the minigame - not emitted
+		//AI lm 0x9149
+		//AI click rect (200,20)-(280,180):
+		//AI original (lm 0x9149): sets v1954=1 and chains to
+		//AI BJ.EXE (blackjack minigame, RT3E_14), then falls
+		//AI through to the next rule; needs engine support for
+		//AI the minigame - not emitted
+		return false;
+	}
+
+};
+
+//AI ----- room 53 — Room -----
+//AI Named 'Room' by the name chain (range room>50 && room<54) but has no background loader
+//AI block, no description case and no room compares anywhere else in the original - likely an
+//AI unused room ID. Background would be inherited.
+class Room2_53 : public Room {
+public:
+	Room2_53() : Room(
+		2,
+		53,
+		"Room",
+		nullptr,
+		nullptr
+	) {}
+
+};
+
+//AI ----- room 54 — (unnamed) -----
+//AI Event room (ring-into-head puzzle). The original loader has a room==54 block that loads
+//AI CAVE3.PIX into the background buffer - but CAVE3.PIX is the ONE data file of 152
+//AI referenced by LASTHALF.EXE that is missing from the current game directory, so the load
+//AI fails silently and the previous background remains. Description line 17 is printed inline
+//AI with a wait and a sound effect, then the original exits to its sound-fx section.
+//AI Description skipped entirely when var DS:0x23d4==1.
+class Room2_54 : public Room {
+public:
+	Room2_54() : Room(
+		2,
+		54,
+		nullptr,
+		"CAVE3.PIX",
+		"That particular head didn't seem like it wanted a ring shoved into it's mouth!"
+	) {}
+
+};
+
+//AI ----- room 56 — (unnamed) -----
+//AI Event room (caretaker's dog attack): the loader has a room==56 block that loads DOG2.PIX
+//AI as the background. Description line 15 is the dog attack text. (DOG.PIX is a separate
+//AI random-event background for group-4 rooms, see room 3.)
+class Room2_56 : public Room {
+public:
+	Room2_56() : Room(
+		2,
+		56,
+		nullptr,
+		"DOG2.PIX",
+		"The dog quickly drops the head and starts towards you with a strange look of    revenge in it's "
+		"eyes. He begins to tear you leg off as you try to escape; but   it's no use..."
+	) {}
+
+};
+
+//AI ----- room 59 — (unnamed) -----
+//AI The trap room. Description line 16 also shown when var DS:0x214e==1 (random trap event can
+//AI trigger in any group-5 room: group==5 rolls a random check and may load ROM059.PIX + set
+//AI var 0x214e). Overlay: TRAPDOOR.PIX when group==5. Loader sets group=0.
+class Room2_59 : public Room {
+public:
+	Room2_59() : Room(
+		2,
+		59,
+		nullptr,
+		"ROM059.PIX",
+		"This room appears to be somesort of trap; revealing no doors or windows except  for a small "
+		"hole in the ceiling; it obviously challenges you to find a way out!"
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(180, 50, 280, 180, "I wouldn't recommend snooping around that pile.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x91b1
+		//AI original draws 3 animation frames at (194,98) before the
+		//AI move (lm 0x91b6+); animation not emitted
+		if (Common::Rect(10, 20, 200, 100).contains(x, y)) {
+			r.targetRoom = 66;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 60 — Dungeon -----
+//AI Exit markers: lm 0x404a (11x11 boxes, see header)
+class Room2_60 : public Room {
+public:
+	Room2_60() : Room(
+		2,
+		60,
+		"Dungeon",
+		"ROM060.PIX",
+		"This creepy dungeon places you even farther down into darkness; as the light    from above "
+		"faintly shines your path into the unknown.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(175, 64, 256, 148, "This doorway looks very scary.")
+		POI(69, 21, 162, 42, "It's looks like an exit.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x92bb
+		//AI original: MOVE 5 + passageFlag=2 (lm 0x92bb);
+		//AI the maze table redirects (5,2) -> 7
+		if (Common::Rect(50, 20, 150, 100).contains(x, y)) {
+			r.targetRoom = 7;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9325
+		//AI original: MOVE 5 + passageFlag=2 (lm 0x9325);
+		//AI the maze table redirects (5,2) -> 7
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 7;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x938c
+		if (Common::Rect(150, 20, 280, 150).contains(x, y)) {
+			r.targetRoom = 61;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x93ed
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 61;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 61 — Dungeon -----
+//AI Three doorways, bones, glass skull.
+//AI Exit markers: lm 0x4080 (11x11 boxes, see header)
+class Room2_61 : public Room {
+public:
+	Room2_61() : Room(
+		2,
+		61,
+		"Dungeon",
+		"ROM061.PIX",
+		"There are three doorways here along with a small set of bones. One doorway      clearly shows a "
+		"view of a large glass skull which sits on an oak display box.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(202, 84, 238, 131, "It's part of a hand chained to the wall.")
+		POI(200, 137, 260, 180, "This guy didn't get very far!")
+		POI(83, 63, 164, 140, "This doorway reveals a blue glass skull in the next room.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x944e
+		if (Common::Rect(1, 20, 80, 150).contains(x, y)) {
+			r.targetRoom = 60;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x94af
+		if (Common::Rect(314, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 60;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9510
+		if (Common::Rect(80, 20, 200, 150).contains(x, y)) {
+			r.targetRoom = 63;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9571
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 63;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x95d2
+		if (Common::Rect(200, 20, 300, 150).contains(x, y)) {
+			r.targetRoom = 72;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9633
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 72;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 62 — Dungeon -----
+//AI Overlays: WOMAN3.PIX (room guard), WOMAN2.PIX.
+//AI Exit markers: lm 0x40c8 (11x11 boxes, see header)
+class Room2_62 : public Room {
+public:
+	Room2_62() : Room(
+		2,
+		62,
+		"Dungeon",
+		"ROM062.PIX",
+		"This particular dungeon room reveals both an old-time rocking chair and a shelf on the far "
+		"wall. The shelf seems to contain a few odd and old-looking rare      books.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(172, 85, 271, 181, "There is a very scary woman sitting in your aunt's old rocking chair. I hope     it's not your aunt!!!")
+		POI(54, 61, 155, 93, "This shelf reveals the presence of old books.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9694
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 64;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 63 — Dungeon -----
+//AI Overlays: PHAN1.PIX, PHAN2.PIX (room guards), PHAN3.PIX.
+//AI Exit markers: lm 0x40ec (11x11 boxes, see header)
+class Room2_63 : public Room {
+public:
+	Room2_63() : Room(
+		2,
+		63,
+		"Dungeon",
+		"ROM063.PIX",
+		"This room is filled with dust and odors from centuries ago. The far wall is     decored by a "
+		"strange painting of ghouls and ghosts. A light from above shines   through a small hole onto a "
+		"large blue glass skull located in the center of thisroom.",
+		{
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(194, 20, 280, 46, "The hole in the ceiling reveals a way out of this room of horror.")
+		POI(247, 59, 287, 164, "This strange shelf-like cabinet reveals nothing but dust.")
+		POI(188, 109, 246, 178, "This magnificant glass skull looks as though it may be worth millions. But I    wouldn't suggest taking it...")
+		POI(80, 62, 172, 152, "This somewhat damaged picture gives a haunting effect to this room.")
+		POI(11, 61, 48, 170, "This doorway leads into the unknown.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x96f5
+		//AI original: MOVE 21 + passageFlag=1 (lm 0x96f5);
+		//AI the maze table redirects (21,1) -> 20
+		if (Common::Rect(190, 20, 300, 100).contains(x, y)) {
+			r.targetRoom = 20;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x975f
+		//AI original: MOVE 21 + passageFlag=1 (lm 0x975f);
+		//AI the maze table redirects (21,1) -> 20
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 20;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x97c9
+		if (Common::Rect(1, 20, 130, 151).contains(x, y)) {
+			r.targetRoom = 61;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x982a
+		if (Common::Rect(314, 139, 330, 151).contains(x, y)) {
+			r.targetRoom = 61;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 64 — Dungeon -----
+//AI Jail-like wall. Overlays: JAIL1.PIX, JAIL2.PIX (two load sites).
+//AI Exit markers: lm 0x41b8, lm 0x41e8 (11x11 boxes, see header)
+class Room2_64 : public Room {
+public:
+	Room2_64() : Room(
+		2,
+		64,
+		"Dungeon",
+		"ROM064.PIX",
+		"There is a jail-like wall here with a few of the bars bent from unknown         circumstances. "
+		"As look closer at the jail; you can notice a pair of eyes lookingin your direction.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(410, 195, 421, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(50, 67, 70, 95, "This torch illuminates the room.")
+		POI(80, 59, 243, 146, "Do you have the feeling you are being watched...")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x988b
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 72;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x98ec
+		if (Common::Rect(100, 20, 250, 151).contains(x, y)) {
+			r.targetRoom = 67;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x994d
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 67;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x99ae
+		if (Common::Rect(410, 194, 430, 211).contains(x, y)) {
+			r.targetRoom = 62;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 65 — Dungeon -----
+//AI Gypsy with crystal ball. Description printed inline followed by a GIRL2.V2 scream.
+//AI Overlays: BALL1.PIX, BALL2.PIX.
+//AI Exit markers: lm 0x417e (11x11 boxes, see header)
+class Room2_65 : public Room {
+public:
+	Room2_65() : Room(
+		2,
+		65,
+		"Dungeon",
+		"ROM065.PIX",
+		"The gypsy in this room sits looking into her crystal ball. She quickly notices  you and speaks "
+		"'Madam Timaz tells all!' The room around her is filled with      strange web curtains and "
+		"sheets; obviously used to simulate a eerie atmosphere.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(90, 90, 234, 184, "An odd woman is sitting here, in front of a crystal ball.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9dd9
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 50;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 66 — Dungeon -----
+//AI Description line 24 (creature attack) printed inline with wait + sound effect, then exit -
+//AI death scene.
+class Room2_66 : public Room {
+public:
+	Room2_66() : Room(
+		2,
+		66,
+		"Dungeon",
+		"ROM066.PIX",
+		"This creature is quite nasty when it's not sleeping as it begins to rip the meatfrom your head "
+		"with each strike."
+	) {}
+
+};
+
+//AI ----- room 67 — Dungeon -----
+//AI Large chest. Overlays: CHEST1.PIX, CHEST2.PIX, CHEST3.PIX.
+//AI Exit markers: lm 0x417e (11x11 boxes, see header)
+class Room2_67 : public Room {
+public:
+	Room2_67() : Room(
+		2,
+		67,
+		"Dungeon",
+		"ROM067.PIX",
+		"There is a large chest located in the back of this dark and musty room. This    room gives an "
+		"eerie decor as old bones are piled in the corner as shadows are   cast everywhere.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(224, 106, 281, 164, "This pile of skulls and bones may be trying to tell you something...")
+		POI(39, 106, 147, 159, "It looks like an old pirate chest.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9a0f
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 64;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 68 — Island -----
+//AI Ghost Island paradise.
+//AI Exit markers: lm 0x4362 (11x11 boxes, see header)
+class Room2_68 : public Room {
+public:
+	Room2_68() : Room(
+		2,
+		68,
+		"Island",
+		"ROM068.PIX",
+		"If this paradise wasn't called Ghost Island it could pass as great vacation spotwith beautiful "
+		"palm trees; white sandy beaches and even an extremely large ghostship.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(151, 20, 285, 180, "Looking between the cocount filled palm trees, a small path is revealed leading up to a volcano.")
+		POI(1, 20, 156, 180, "This ship looks extremely old!")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9a70
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 75;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9ad1
+		if (Common::Rect(315, 139, 325, 151).contains(x, y)) {
+			r.targetRoom = 102;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9b32
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 69;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9b93
+		if (Common::Rect(10, 20, 100, 200).contains(x, y)) {
+			r.targetRoom = 102;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9bf4
+		if (Common::Rect(100, 20, 290, 200).contains(x, y)) {
+			r.targetRoom = 69;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 69 — Island -----
+//AI Volcano path. Overlays: BLOND1.PIX, BLOND2.PIX.
+//AI Exit markers: lm 0x417e (11x11 boxes, see header)
+class Room2_69 : public Room {
+public:
+	Room2_69() : Room(
+		2,
+		69,
+		"Island",
+		"ROM069.PIX",
+		"This path leads up into a very large and hot volcano where there is a small     sacrifice area. "
+		"It seems the natives on this island still use virgins to satisfythe volcano; to avoid it's "
+		"eruption.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(218, 89, 285, 180, "These palm trees offer the finest in coconuts.")
+		if (_gs2->sacrificeStand == 0) POI(43, 39, 139, 119, "This sacrifice stand reveals a woman. She is apparently trying to get free.")
+		POI(127, 56, 234, 90, "This volcano looks like it could erupt at any time.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9c55
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 68;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 70 — Outside -----
+//AI Hooded ferryman in a boat.
+//AI Exit markers: lm 0x41b8 (11x11 boxes, see header)
+class Room2_70 : public Room {
+public:
+	Room2_70() : Room(
+		2,
+		70,
+		"Outside",
+		"ROM070.PIX",
+		"A large hooded figure stands in a small boat up ahead. He appears to be waiting for a customer "
+		"to take to Ghost Island; located in the distance.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(350, 140, 361, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(179, 99, 234, 149, "Seems like a pretty fair price.")
+		POI(44, 89, 160, 140, "The boat keeper is docked and seems to be waiting for a customer.")
+		POI(119, 53, 175, 185, "There is a small island in the distance.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9e3a
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 76;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9e9b
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 71;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 71 — Outside -----
+//AI Ferryman holds out his hand (toll).
+//AI Exit markers: lm 0x4208 (11x11 boxes, see header)
+class Room2_71 : public Room {
+public:
+	Room2_71() : Room(
+		2,
+		71,
+		"Outside",
+		"ROM071.PIX",
+		"The hooded figure holds out his hand; not saying a word! He appears to be wait- ing for a toll "
+		"for his services. I would suggest not trying to stiff him!",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(1, 20, 285, 180, "This guy looks disgusting.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9efc
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 70;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 72 — (unnamed) -----
+//AI Angry swamp creature with a large sword. Overlays: SWORD1.PIX, SWORD2.PIX. No room name in
+//AI the original.
+//AI Exit markers: lm 0x422c (11x11 boxes, see header)
+class Room2_72 : public Room {
+public:
+	Room2_72() : Room(
+		2,
+		72,
+		nullptr,
+		"ROM072.PIX",
+		"There is very angry-looking swamp creature here standing in front of you with a large sword. He "
+		"occasionally swings it about; as if he was trying to show is    fencing skills.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(124, 62, 219, 180, "This guy looks like he just stepped out of the swamp.")
+		POI(260, 60, 285, 180, "This doorway leads into the unknown.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9cb6
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 61;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9d17
+		if (Common::Rect(180, 20, 300, 181).contains(x, y)) {
+			r.targetRoom = 64;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9d78
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 64;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 73 — (unnamed) -----
+//AI Old forest bridge. Description line 30 (swamp creature kills you) printed inline with wait
+//AI + sound effect, then exit - death scene.
+class Room2_73 : public Room {
+public:
+	Room2_73() : Room(
+		2,
+		73,
+		nullptr,
+		"ROM073.PIX",
+		"Needless to say; the swamp-like creature was not amused by your efforts of      destruction "
+		"against him. He quickly slices your heart with one blow to the      chest."
+	) {}
+
+};
+
+//AI ----- room 74 — Island -----
+//AI Ghost pirate digging. Overlays: SHOVEL1.PIX, SHOVEL2.PIX.
+//AI Exit markers: lm 0x42aa (11x11 boxes, see header)
+class Room2_74 : public Room {
+public:
+	Room2_74() : Room(
+		2,
+		74,
+		"Island",
+		"ROM074.PIX",
+		"There is some sort of ghost pirate here. He appears to be digging something     up. I wouldn't "
+		"bother him; these guys don't take kindly to claim jumpers.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(119, 61, 209, 175, "This guy looks very busy... and very dangerous.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xa142
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 90;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 75 — Island -----
+//AI Ghost Island paradise description.
+//AI Exit markers: lm 0x4262 (11x11 boxes, see header)
+class Room2_75 : public Room {
+public:
+	Room2_75() : Room(
+		2,
+		75,
+		"Island",
+		"ROM075.PIX",
+		"This paradise is known as Ghost Island. Filled with tropical plants; and        beautiful palm "
+		"trees; the beaches are a perfect vacation spot for ghosts; ghoulsand pirates.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(34, 111, 92, 171, "This sign looks as though its been here a very long time.")
+		POI(91, 21, 285, 152, "These palm trees offer the finest in coconuts.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0x9f5d
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 70;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0x9fbe
+		if (Common::Rect(315, 139, 330, 151).contains(x, y)) {
+			r.targetRoom = 68;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa01f
+		if (Common::Rect(10, 20, 200, 211).contains(x, y)) {
+			r.targetRoom = 68;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa080
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 90;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa0e1
+		if (Common::Rect(200, 20, 290, 211).contains(x, y)) {
+			r.targetRoom = 90;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 76 — Outside -----
+//AI Forest bridge description.
+//AI Exit markers: lm 0x42ce (11x11 boxes, see header)
+class Room2_76 : public Room {
+public:
+	Room2_76() : Room(
+		2,
+		76,
+		"Outside",
+		"ROM076.PIX",
+		"Located in the darkness of the forest; you come upon a very old bridge which    provides a "
+		"passage over the dangerous jagged rocks below.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(350, 140, 361, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(79, 98, 220, 181, "This bridge looks very old.")
+		POI(168, 45, 191, 70, "The lantern illuminates this bridge.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xa1a3
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 50;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa204
+		if (Common::Rect(349, 139, 361, 151).contains(x, y)) {
+			r.targetRoom = 70;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa265
+		if (Common::Rect(100, 20, 250, 180).contains(x, y)) {
+			r.targetRoom = 70;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 90 — Island -----
+//AI Old beach house. Overlay: DOORISLN.PIX.
+//AI Exit markers: lm 0x4304 (11x11 boxes, see header)
+class Room2_90 : public Room {
+public:
+	Room2_90() : Room(
+		2,
+		90,
+		"Island",
+		"ROM090.PIX",
+		"There is an old beach house here which looks as though it may be haunted as you notice the "
+		"strange shadows and sounds from inside.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(350, 140, 361, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		if (_gs2->door90 == 0) POI(125, 89, 158, 119, "The door is closed.")
+		if (_gs2->door90 == 1) POI(125, 89, 158, 119, "The door is open.")
+		POI(86, 73, 236, 132, "This house looks haunted.")
+		POI(1, 20, 99, 180, "These palm trees offer the finest in coconuts.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xa2c6
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 75;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa333
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->door90b == 0) {
+			r.message = Command::kGoMsgCantWalk;
+			return true;
+		}
+		//AI lm 0xa3a9
+		if (Common::Rect(100, 50, 220, 180).contains(x, y) && _gs2->door90b == 0) {
+			r.message = Command::kGoMsgCantWalk;
+			return true;
+		}
+		//AI lm 0xa424
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->door90b == 1) {
+			r.targetRoom = 91;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa496
+		if (Common::Rect(150, 50, 220, 151).contains(x, y) && _gs2->door90b == 1) {
+			r.targetRoom = 91;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa4f7
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 74;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa558
+		if (Common::Rect(200, 20, 290, 180).contains(x, y)) {
+			r.targetRoom = 74;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 91 — Entrance Hall -----
+//AI Grand staircase + floating ghost. Overlays: GHST1.PIX, GHST2.PIX.
+//AI Exit markers: lm 0x4362 (11x11 boxes, see header)
+class Room2_91 : public Room {
+public:
+	Room2_91() : Room(
+		2,
+		91,
+		"Entrance Hall",
+		"ROM091.PIX",
+		"Located in the entrance hall; a grand staircase winds up into the unknown and a ghost-like "
+		"creature is floating throughout the room.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(247, 29, 285, 103, "This picture is completely covered with swamp weed and webs.")
+		POI(183, 103, 287, 168, "These stairs twist up into darkness.")
+		POI(27, 21, 100, 59, "This upstairs door leads into the unknown.")
+		POI(1, 64, 50, 180, "This doorway leads into the kitchen.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xa5b9
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 90;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa61a
+		if (Common::Rect(315, 139, 330, 151).contains(x, y)) {
+			r.targetRoom = 94;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa67b
+		if (Common::Rect(10, 40, 100, 160).contains(x, y)) {
+			r.targetRoom = 94;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa6dc
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			r.targetRoom = 92;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 92 — Hall -----
+//AI Hall with two doors and a window. Overlays: D92A.PIX, D92B.PIX.
+//AI Exit markers: lm 0x43aa (11x11 boxes, see header)
+class Room2_92 : public Room {
+public:
+	Room2_92() : Room(
+		2,
+		92,
+		"Hall",
+		"ROM092.PIX",
+		"This hall contains two doors and a window up ahead providing a view of the back of the house. "
+		"The floorboards and walls are covered with dust and there is a    strange musty smell coming "
+		"from one of the rooms.",
+		{
+			Common::Rect(350, 195, 361, 206),
+			Common::Rect(315, 140, 326, 151),
+			Common::Rect(410, 140, 421, 151),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		if (_gs2->door92Right == 0) POI(227, 54, 285, 180, "This door is closed.")
+		if (_gs2->door92Right == 1) POI(227, 54, 285, 180, "This doorway leads into a room.")
+		POI(116, 60, 200, 131, "This window gives a view of the backyard.")
+		if (_gs2->door92Left == 0) POI(1, 40, 70, 180, "This door is closed.")
+		if (_gs2->door92Left == 1) POI(1, 40, 70, 180, "This doorway leads into a room.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xa74e
+		if (Common::Rect(315, 139, 330, 151).contains(x, y) && _gs2->door92Right == 1) {
+			r.targetRoom = 100;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa7c2
+		if (Common::Rect(10, 20, 100, 151).contains(x, y) && _gs2->door92Right == 1) {
+			r.targetRoom = 100;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa833
+		if (Common::Rect(410, 139, 430, 151).contains(x, y) && _gs2->door92Left == 1) {
+			r.targetRoom = 101;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa8a5
+		if (Common::Rect(200, 20, 300, 151).contains(x, y) && _gs2->door92Left == 1) {
+			r.targetRoom = 101;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xa906
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 91;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 94 — Kitchen -----
+//AI Kitchen with refrigerator. Overlays: FRIDG.PIX (room guard), KITCHEN1.PIX/KITCHEN2.PIX
+//AI (state-cond).
+//AI Exit markers: lm 0x417e (11x11 boxes, see header)
+class Room2_94 : public Room {
+public:
+	Room2_94() : Room(
+		2,
+		94,
+		"Kitchen",
+		"ROM094.PIX",
+		"This must be the kitchen; with it's old-fashioned decor and appliances. Such as the "
+		"refrigerator; probably not plugged and still containing food. There is also an unusual smell "
+		"coming from a lady standing in front of the sink with her back towards you.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(251, 117, 285, 180, "It's a small table.")
+		if (_gs2->door94Fridge == 0) POI(231, 59, 285, 148, "The refrigerator door is closed.")
+		if (_gs2->door94Fridge == 1) POI(231, 59, 285, 148, "The refrigerator door is open.")
+		POI(70, 40, 148, 125, "There is a lady here standing in front of a sink.")
+		POI(10, 120, 166, 170, "It's just an average table.")
+		POI(1, 48, 37, 101, "It's a picture of a sea horse.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xa967
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 91;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 95 — (unnamed) -----
+//AI Description line 36 (lady stabs you) printed inline with wait + sound effect, then exit -
+//AI death scene.
+class Room2_95 : public Room {
+public:
+	Room2_95() : Room(
+		2,
+		95,
+		nullptr,
+		"ROM095.PIX",
+		"This lady seems unamused by uninvited dinner guests. You try to run; but your   efforts are "
+		"useless as she begins to stab your chest."
+	) {}
+
+};
+
+//AI ----- room 100 — Room -----
+//AI Spiderwebs, bed and dresser. Overlay: BOTTLE1.PIX.
+//AI Exit markers: lm 0x417e (11x11 boxes, see header)
+class Room2_100 : public Room {
+public:
+	Room2_100() : Room(
+		2,
+		100,
+		"Room",
+		"ROM100.PIX",
+		"This room is quite scary-looking with it's walls covered with spiderwebs and    dust. There is "
+		"both a bed and dresser here with odd-looking paintings on the    walls.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		if (_gs2->rum == 0) POI(191, 54, 204, 80, "There is a bottle of rum here.")
+		POI(165, 72, 254, 145, "This dresser contains nothing but dust.")
+		//AI original rect is empty - never fires in the original:
+		//AI POI(95, 147, 153, 100, "Who knows who this is a picture of.")
+		POI(12, 49, 62, 116, "This open window reveals a large pirate ship in the distance.")
+		POI(103, 103, 142, 174, "This bed looks very dusty.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xa9c8
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 92;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 101 — Room -----
+//AI Old king-size bed. Overlays: HAND1.PIX, HAND2.PIX, HAND3.PIX.
+//AI Exit markers: lm 0x417e (11x11 boxes, see header)
+class Room2_101 : public Room {
+public:
+	Room2_101() : Room(
+		2,
+		101,
+		"Room",
+		"ROM101.PIX",
+		"This place looks as though it's at least a few hundred years old. There is a    king size bed "
+		"(with who knows what underneath) and a large shelf-like dresser   beside it.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(227, 52, 272, 124, "This open window allows a slight breeze to blow in.")
+		POI(136, 48, 196, 103, "This picture is quite dusty.")
+		POI(105, 105, 285, 180, "This bed seems to habited by a strange ghost located beneath the bed. Nothing   too different...")
+		POI(33, 43, 106, 144, "This shelf-like cabinet contains nothing.")
+		POI(1, 53, 33, 94, "Some sort of strange picture.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xaa29
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 92;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 102 — Island -----
+//AI Wooden plank guarded by the ghost pirate first mate.
+//AI Exit markers: lm 0x417e (11x11 boxes, see header)
+class Room2_102 : public Room {
+public:
+	Room2_102() : Room(
+		2,
+		102,
+		"Island",
+		"ROM102.PIX",
+		"The wooden plank is heavily guarded by a strange fellow. He looks as if he wouldbe best "
+		"described as a ghost pirate; first mate perhaps. There is a large pirateship revealed behind "
+		"him with sounds of the ocean in the distance.",
+		{
+			Common::Rect(350, 195, 361, 206),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(1, 20, 285, 180, "The ghost is guarding the front of this very large pirate ship.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xaa8a
+		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
+			r.targetRoom = 68;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 103 — (unnamed) -----
+//AI Description line 40 (ghost woman catches thief) printed inline with wait + sound effect -
+//AI death scene.
+class Room2_103 : public Room {
+public:
+	Room2_103() : Room(
+		2,
+		103,
+		nullptr,
+		"ROM103.PIX",
+		"'You are fool to steal from me!!!' Cries the mysterious ghost woman. She appearsnot to take "
+		"kindly to thieves as she slowly begins to dismember you body limb   from limb."
+	) {}
+
+};
+
+//AI ----- room 104 — (unnamed) -----
+//AI Description line 41 ('FOOL!' ghost tears your heart out) printed inline with wait + sound
+//AI effect - death scene.
+class Room2_104 : public Room {
+public:
+	Room2_104() : Room(
+		2,
+		104,
+		nullptr,
+		"ROM104.PIX",
+		"'FOOL!' Cries the ghost. 'I've got you now!!! And that he does... As the phantomtears your "
+		"heart from your body the sounds of horror echo throughout the sky."
+	) {}
+
+};
+
+//AI ----- room 105 — (unnamed) -----
+//AI Description line 43 (volcano punishes you) printed inline with wait + sound effect - death
+//AI scene.
+class Room2_105 : public Room {
+public:
+	Room2_105() : Room(
+		2,
+		105,
+		nullptr,
+		"ROM105.PIX",
+		"It would appear the volcano is not pleased with your efforts to take it's virginaway from this "
+		"area. Fire and lava begin to shoot into the sky as well as large boulders. One of which seems "
+		"to fly towards your head; killing you instantly."
+	) {}
+
+};
+
+//AI ----- room 200 — (unnamed) -----
+//AI Coffin room with lit candles. Overlays: VAMP1.PIX, VAMP2.PIX (room guards), VAMP3.PIX
+//AI (state-cond).
+//AI Exit markers: lm 0x3edb (11x11 boxes, see header)
+class Room2_200 : public Room {
+public:
+	Room2_200() : Room(
+		2,
+		200,
+		nullptr,
+		"ROM200.PIX",
+		"This room is filled with lit candles which illuminate the walls with a glow     of red. Large "
+		"coffins decor this room of horror as cobwebs hang from the        ceiling. Something tells your "
+		"senses this might not be the best place to go     snooping.",
+		{
+			Common::Rect(410, 160, 421, 171),
+		}
+	) {}
+
+	bool examine(int x, int y, ExamineResult &r) override {
+		POI(232, 73, 285, 180, "The doorway leads back into the corridor.")
+		POI(118, 150, 247, 180, "There is a coffin lid sitting on an opened coffin.")
+		if (_gs2->coffin == 0) POI(65, 69, 116, 163, "This coffin is closed.")
+		if (_gs2->coffin == 1) POI(65, 69, 116, 163, "This coffin has been opened, revealing a strange creature inside.")
+		if (_gs2->coffin == 2) POI(65, 69, 116, 163, "This opened coffin reveals a dead vampire.")
+		POI(2, 101, 84, 127, "There are many lit candles sitting on this box.")
+		POI(5, 66, 40, 89, "There are a couple of lit candles here.")
+		return false;
+	}
+
+	bool go(int x, int y, CommandResult &r) override {
+		//AI lm 0xaaeb
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(405, 155, 430, 180).contains(x, y)) {
+			r.targetRoom = 2;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI lm 0xab56
+		//AI original also sets passageFlag=0 (subsumed by the
+		//AI static maze resolution; passageFlag is only read by the maze table)
+		if (Common::Rect(200, 55, 290, 180).contains(x, y)) {
+			r.targetRoom = 2;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+};
+
+//AI ----- room 201 — (unnamed) -----
+//AI Description line 45 (axe fellow grabs you) printed inline with wait + sound effect - death
+//AI scene.
+class Room2_201 : public Room {
+public:
+	Room2_201() : Room(
+		2,
+		201,
+		nullptr,
+		"ROM201.PIX",
+		"Obviously this guy doesn't like being waken during a good nightmare. As you movequickly towards "
+		"the door; he grabs you and begins to bite your neck..."
+	) {}
+
+};
+
+//AI ----- room 202 — (unnamed) -----
+//AI Shares ROM202.PIX with room 2. No name and no description case in the original (late-game
+//AI room).
+class Room2_202 : public Room {
+public:
+	Room2_202() : Room(
+		2,
+		202,
+		nullptr,
+		"ROM202.PIX",
+		nullptr
+	) {}
+
+};
+
+//AI ----- room 203 — (unnamed) -----
+//AI Shares ROM203.PIX with rooms 22/25. No name and no description case in the original (late-
+//AI game room).
+class Room2_203 : public Room {
+public:
+	Room2_203() : Room(
+		2,
+		203,
+		nullptr,
+		"ROM203.PIX",
+		nullptr
+	) {}
+
+};
+
+//AI One heap-allocated instance per room class, created by the engine and
+//AI registered under its room ID. Mirrors buildRoomRegistry() for game 1.
+template <typename T>
+static Room *makeRoom2(GameState2 *gs, Sound *sound) {
+	Room *r = new T();
+	r->setContext2(gs, sound);
+	return r;
+}
+
+Common::HashMap<int, Room *> buildRoomRegistry2(GameState2 *gs, Sound *sound) {
+	Common::HashMap<int, Room *> m;
+	m.setVal(0, makeRoom2<Room2_0>(gs, sound));
+	m.setVal(1, makeRoom2<Room2_1>(gs, sound));
+	m.setVal(2, makeRoom2<Room2_2>(gs, sound));
+	m.setVal(3, makeRoom2<Room2_3>(gs, sound));
+	m.setVal(4, makeRoom2<Room2_4>(gs, sound));
+	m.setVal(5, makeRoom2<Room2_5>(gs, sound));
+	m.setVal(6, makeRoom2<Room2_6>(gs, sound));
+	m.setVal(7, makeRoom2<Room2_7>(gs, sound));
+	m.setVal(8, makeRoom2<Room2_8>(gs, sound));
+	m.setVal(9, makeRoom2<Room2_9>(gs, sound));
+	m.setVal(10, makeRoom2<Room2_10>(gs, sound));
+	m.setVal(11, makeRoom2<Room2_11>(gs, sound));
+	m.setVal(12, makeRoom2<Room2_12>(gs, sound));
+	m.setVal(13, makeRoom2<Room2_13>(gs, sound));
+	m.setVal(14, makeRoom2<Room2_14>(gs, sound));
+	m.setVal(15, makeRoom2<Room2_15>(gs, sound));
+	m.setVal(16, makeRoom2<Room2_16>(gs, sound));
+	m.setVal(17, makeRoom2<Room2_17>(gs, sound));
+	m.setVal(18, makeRoom2<Room2_18>(gs, sound));
+	m.setVal(19, makeRoom2<Room2_19>(gs, sound));
+	m.setVal(20, makeRoom2<Room2_20>(gs, sound));
+	m.setVal(21, makeRoom2<Room2_21>(gs, sound));
+	m.setVal(22, makeRoom2<Room2_22>(gs, sound));
+	m.setVal(23, makeRoom2<Room2_23>(gs, sound));
+	m.setVal(24, makeRoom2<Room2_24>(gs, sound));
+	m.setVal(25, makeRoom2<Room2_25>(gs, sound));
+	m.setVal(26, makeRoom2<Room2_26>(gs, sound));
+	m.setVal(27, makeRoom2<Room2_27>(gs, sound));
+	m.setVal(28, makeRoom2<Room2_28>(gs, sound));
+	m.setVal(29, makeRoom2<Room2_29>(gs, sound));
+	m.setVal(30, makeRoom2<Room2_30>(gs, sound));
+	m.setVal(31, makeRoom2<Room2_31>(gs, sound));
+	m.setVal(32, makeRoom2<Room2_32>(gs, sound));
+	m.setVal(33, makeRoom2<Room2_33>(gs, sound));
+	m.setVal(34, makeRoom2<Room2_34>(gs, sound));
+	m.setVal(35, makeRoom2<Room2_35>(gs, sound));
+	m.setVal(36, makeRoom2<Room2_36>(gs, sound));
+	m.setVal(37, makeRoom2<Room2_37>(gs, sound));
+	m.setVal(38, makeRoom2<Room2_38>(gs, sound));
+	m.setVal(39, makeRoom2<Room2_39>(gs, sound));
+	m.setVal(40, makeRoom2<Room2_40>(gs, sound));
+	m.setVal(41, makeRoom2<Room2_41>(gs, sound));
+	m.setVal(42, makeRoom2<Room2_42>(gs, sound));
+	m.setVal(43, makeRoom2<Room2_43>(gs, sound));
+	m.setVal(44, makeRoom2<Room2_44>(gs, sound));
+	m.setVal(45, makeRoom2<Room2_45>(gs, sound));
+	m.setVal(46, makeRoom2<Room2_46>(gs, sound));
+	m.setVal(47, makeRoom2<Room2_47>(gs, sound));
+	m.setVal(48, makeRoom2<Room2_48>(gs, sound));
+	m.setVal(49, makeRoom2<Room2_49>(gs, sound));
+	m.setVal(50, makeRoom2<Room2_50>(gs, sound));
+	m.setVal(51, makeRoom2<Room2_51>(gs, sound));
+	m.setVal(52, makeRoom2<Room2_52>(gs, sound));
+	m.setVal(53, makeRoom2<Room2_53>(gs, sound));
+	m.setVal(54, makeRoom2<Room2_54>(gs, sound));
+	m.setVal(56, makeRoom2<Room2_56>(gs, sound));
+	m.setVal(59, makeRoom2<Room2_59>(gs, sound));
+	m.setVal(60, makeRoom2<Room2_60>(gs, sound));
+	m.setVal(61, makeRoom2<Room2_61>(gs, sound));
+	m.setVal(62, makeRoom2<Room2_62>(gs, sound));
+	m.setVal(63, makeRoom2<Room2_63>(gs, sound));
+	m.setVal(64, makeRoom2<Room2_64>(gs, sound));
+	m.setVal(65, makeRoom2<Room2_65>(gs, sound));
+	m.setVal(66, makeRoom2<Room2_66>(gs, sound));
+	m.setVal(67, makeRoom2<Room2_67>(gs, sound));
+	m.setVal(68, makeRoom2<Room2_68>(gs, sound));
+	m.setVal(69, makeRoom2<Room2_69>(gs, sound));
+	m.setVal(70, makeRoom2<Room2_70>(gs, sound));
+	m.setVal(71, makeRoom2<Room2_71>(gs, sound));
+	m.setVal(72, makeRoom2<Room2_72>(gs, sound));
+	m.setVal(73, makeRoom2<Room2_73>(gs, sound));
+	m.setVal(74, makeRoom2<Room2_74>(gs, sound));
+	m.setVal(75, makeRoom2<Room2_75>(gs, sound));
+	m.setVal(76, makeRoom2<Room2_76>(gs, sound));
+	m.setVal(90, makeRoom2<Room2_90>(gs, sound));
+	m.setVal(91, makeRoom2<Room2_91>(gs, sound));
+	m.setVal(92, makeRoom2<Room2_92>(gs, sound));
+	m.setVal(94, makeRoom2<Room2_94>(gs, sound));
+	m.setVal(95, makeRoom2<Room2_95>(gs, sound));
+	m.setVal(100, makeRoom2<Room2_100>(gs, sound));
+	m.setVal(101, makeRoom2<Room2_101>(gs, sound));
+	m.setVal(102, makeRoom2<Room2_102>(gs, sound));
+	m.setVal(103, makeRoom2<Room2_103>(gs, sound));
+	m.setVal(104, makeRoom2<Room2_104>(gs, sound));
+	m.setVal(105, makeRoom2<Room2_105>(gs, sound));
+	m.setVal(200, makeRoom2<Room2_200>(gs, sound));
+	m.setVal(201, makeRoom2<Room2_201>(gs, sound));
+	m.setVal(202, makeRoom2<Room2_202>(gs, sound));
+	m.setVal(203, makeRoom2<Room2_203>(gs, sound));
+	return m;
+}
+
+
+} // End of namespace Lasthalf
+

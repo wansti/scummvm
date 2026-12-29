@@ -35,7 +35,13 @@
 namespace Lasthalf {
 
 class GameState;
+class GameState1;
+class GameState2;
 class Sound;
+
+// Point of interest — shorthand macro to make examine commands more readable
+#define POI(x1, y1, x2, y2, text) \
+	if (Common::Rect(x1, y1, x2, y2).contains(x, y)) { r.reply = text; return true; }
 
 // Forward declaration for drawing functiond (so room.h does not depend on graphics.h)
 class RoomGraphics {
@@ -55,6 +61,8 @@ public:
 
 	// Engine game state, set by the implementing graphics manager at
 	// construction; the animation helpers above read the frame counters.
+	//AI Base-typed so both games' states can be passed; the game-1 animation
+	//AI helpers in room.cpp downcast to GameState1 for the counter fields.
 	void setGameState(GameState *gs) { _gs = gs; }
 
 protected:
@@ -71,7 +79,10 @@ protected:
  * filled at construction; each room has exactly one description text.
  * Room-specific command execution lives in the
  * examine()/go()/take()/open()/close()/hit()/speak()/operate() overrides;
- * game state is read and written through the static GameState class.
+ * game state is read and written through the GameState1 (game 1) resp.
+ * GameState2 (game 2) context pointers below. Both games' rooms derive
+ * directly from this class (the former intermediate Room2Base was folded
+ * into Room in the GameState interface refactor).
  */
 class Room {
 public:
@@ -119,7 +130,11 @@ public:
 
 	// Engine context, set once by the engine when it builds its room
 	// registry. All game-state and sound access goes through these.
-	void setContext(GameState *gs, Sound *sound) { _gs = gs; _sound = sound; }
+	//AI Game 1 rooms use _gs (GameState1); game 2 rooms use _gs2 (GameState2)
+	//AI — the former Room2Base members folded into Room so both games'
+	//AI rooms derive directly from this class.
+	void setContext(GameState1 *gs, Sound *sound) { _gs = gs; _sound = sound; }
+	void setContext2(GameState2 *gs, Sound *sound) { _gs2 = gs; _sound = sound; }
 
 protected:
 	Room(int gameID, int id, const char *name, const char *pix,
@@ -127,8 +142,10 @@ protected:
 	     std::initializer_list<Common::Rect> exitGlyphs = {},
 	     std::initializer_list<Common::Rect> doorRects = {});
 
-	// Engine context (see setContext)
-	GameState *_gs = nullptr;
+	// Engine context (see setContext/setContext2); exactly one of _gs/_gs2
+	// is non-null per game (Room::getGameID() says which).
+	GameState1 *_gs = nullptr;
+	GameState2 *_gs2 = nullptr;
 	Sound *_sound = nullptr;
 
 	// This room's exit marker boxes
@@ -151,7 +168,11 @@ private:
 // Builds the room registry: one heap-allocated instance per room class,
 // each given the engine context. The engine owns the returned map and
 // the room instances
-Common::HashMap<int, Room *> buildRoomRegistry(GameState *gs, Sound *sound);
+Common::HashMap<int, Room *> buildRoomRegistry(GameState1 *gs, Sound *sound);
+
+// Game 2 (The Last Half of Darkness II) variant, defined in rooms2.cpp.
+// Same ownership rules as buildRoomRegistry().
+Common::HashMap<int, Room *> buildRoomRegistry2(GameState2 *gs, Sound *sound);
 
 } // End of namespace Lasthalf
 

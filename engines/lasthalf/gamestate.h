@@ -29,15 +29,48 @@ namespace Common { class Serializer; }
 namespace Lasthalf {
 
 /**
- * GameState — all mutable game state, held as instance members.
- * Also manages the inventory.
+ * GameState — common base class for the mutable game state of both
+ * Lasthalf games. Holds the state both games share (identity, current
+ * room, cursor position) and the polymorphic reset/saveLoad interface.
+ * Per-game state lives in the subclasses: GameState1 (below, this file)
+ * and GameState2 (gamestate2.h). Command::run* and the *Global helpers
+ * take GameState& and can read gameID off whichever game's state is
+ * passed to them.
  */
+//AI Base class introduced in the GameState interface refactor: the old
+//AI game-1 GameState class became GameState1, and this base takes over
+//AI the GameState name so existing signatures (Command::run*,
+//AI Room::setContext, RoomGraphics::setGameState, buildRoomRegistry)
+//AI keep working unchanged for both games.
 class GameState {
 public:
+	//AI Identity is fixed at construction (1 = LHoD I, 2 = LHoD II) and is
+	//AI deliberately not part of any reset/saveLoad variable table, so
+	//AI reset() and saveLoad() never touch it. Mirrors Room::_gameID.
+	explicit GameState(int id) : gameID(id) {}
+	virtual ~GameState() {}
+
+	int32 gameID;	//AI engine-side identity, not an original game variable
+	int32 currentRoom = 0;	// current room ID (same semantics in both games)
+	int32 cursorX = 0;	    // cursor X (screen pixels; game 1 clamps to [2,600])
+	int32 cursorY = 0;	    // cursor Y (screen pixels; game 1 clamps to [2,330])
+
+	//AI Per-game implementations live in GameState1 and GameState2.
+	virtual void reset() = 0;
+	virtual void saveLoad(Common::Serializer &ser) = 0;
+};
+
+/**
+ * GameState1 — all mutable game state of "The Last Half of Darkness"
+ * (gameID 1), held as instance members. Also manages the inventory.
+ * Derives from the common GameState base, which holds the shared fields
+ * (gameID, currentRoom, cursorX, cursorY).
+ */
+class GameState1 : public GameState {
+public:
+	GameState1() : GameState(1) {}
+
 	// ----- Flow / identity -----
-	int32 currentRoom = 0;	// current room ID
-	int32 cursorX = 0;	    // cursor X (screen pixels, clamped to [2,600])
-	int32 cursorY = 0;	    // cursor Y (screen pixels, clamped to [2,330])
 	int32 turnCounter = 0;	// turn counter (one per action, drives the timed events at turns 40/100/150/1000)
 	int32 scoreCount = 0;	// score counter = number of dollar bills drawn
 	int32 commandMode = 0;	// command mode: 0=examine, 1=load game, 2=computer access-code dialog (set by the room-49 operate rule)
@@ -141,7 +174,7 @@ public:
 	};
 
 	struct InventorySlot {
-		int32 GameState::*var;           // pointer-to-member: this instance's slot variable
+		int32 GameState1::*var;          //AI pointer-to-member: this instance's slot variable
 		int numStates;
 		const InventorySlotState *states;  // ascending by state
 	};
@@ -150,11 +183,12 @@ public:
 	static const InventorySlot kInventorySlots[];
 	static const int kNumInventorySlots;
 
-	// New game: zero all variables, then apply the original non-zero inits
-	void reset();
+	//AI New game: zero all variables (kGameVarPtrs table in gamestate.cpp;
+	//AI the shared base-class fields are included via casted entries)
+	void reset() override;
 
-	// Savegame serialization for ScummVM framework
-	void saveLoad(Common::Serializer &ser);
+	//AI Savegame serialization for ScummVM framework
+	void saveLoad(Common::Serializer &ser) override;
 
 	// increment the turn counter
 	void incrementTurn() { turnCounter++; }
