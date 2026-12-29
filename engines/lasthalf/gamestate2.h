@@ -203,6 +203,20 @@ public:
 	//AI (open handler lm 0xb2f0-0xb2f6). Guards the room-5 beggar's page
 	//AI hint (speak lm 0xd537: hint prints only when book!=6 AND page!=501).
 	int32 bookPageNumber = 0;
+	//AI DS:0x2b7e - room-62 variant roll. The original main loop rolls
+	//AI INT(RND(1)*20)+1 into this var on every pass while room==62 (lm
+	//AI 0x56a8-0x56c4) and draws WOMAN2.PIX @(173,76) on roll==1 resp.
+	//AI WOMAN3.PIX @(235,93) on roll==2 (both also requiring womanEvent==0,
+	//AI lm 0x56cb-0x572a / 0x5733-0x57a3) - a per-frame flicker apparition.
+	//AI The engine rolls once per room-62 entry instead (LasthalfEngine::
+	//AI enterRoom), a stable approximation; the flicker is a deferred
+	//AI animation quirk. Rolled via drawRoll(20).
+	int32 roll62 = 0;
+	//AI DS:0x2b7a - room-72 variant roll, same mechanism (roll lm
+	//AI 0x55b8-0x55dc): roll==1 draws buffer-A SWORD1.PIX @(137,71),
+	//AI roll==2 draws buffer-B SWORD2.PIX @(137,71) (lm 0x55f6-0x5615 /
+	//AI 0x5635-0x5697). Rolled once per room-72 entry via drawRoll(20).
+	int32 roll72 = 0;
 	//AI DS:0x196c - sound output device setting (2 = SoundMaster II,
 	//AI 3 = Covox Speech Thing, 4 = PC Speaker; 0 = not configured).
 	//AI Persisted by the original in SETUP2.LST and chosen in the setup
@@ -222,6 +236,29 @@ public:
 	//AI map printer question on every map click (lm 0xeef8); per user request
 	//AI the question is shown only until the first Y, then yes is assumed.
 	int32 mapPrintConfirmed = 0;
+
+	//AI Engine-side addition (no original DS var): the room-3 hit rule plays
+	//AI a 3-frame HOLE1/2/3.PIX animation (LASTHALF.EXE lm 0xd9b0-0xda58)
+	//AI whose last frame (HOLE3.PIX @(106,92)) persists on screen until the
+	//AI next full redraw in the original; the engine redraw model needs this
+	//AI flag, read by Room2_3::drawSprites and cleared on room change
+	//AI (LasthalfEngine::enterRoom). Visit-scoped, NOT room3Wall-guarded:
+	//AI the original composer draws no hole on room re-entry (room3Wall only
+	//AI gates rules), so the hole vanishes on re-entry there too.
+	int32 hole3Visible = 0;
+
+	//AI Engine-side addition (no original DS var): same pattern for the
+	//AI rooms 22/25 axe-fellow go rule's ZOMBIE1/2/3.PIX animation (lm
+	//AI 0x8098-0x8183); the last frame (ZOMBIE3.PIX @(86,59)) persists until
+	//AI room change. Read by Room2_22/Room2_25::drawSprites.
+	int32 zombieVisible = 0;
+
+	//AI Engine-side addition (no original DS var): same pattern for the
+	//AI room-62 take rule's WOMAN1.PIX one-shot @(170,79) (lm 0x75a2-0x75ec);
+	//AI persists until room change. Read by Room2_62::drawSprites.
+	//AI Visit-scoped (not womanEvent-guarded): the original composer draws
+	//AI no woman on re-entry once womanEvent==1.
+	int32 woman1Visible = 0;
 
 	//AI ----- Random generator (engine-side mirror of the original RND) -----
 	//AI BASCOM 5.60 RND is a 24-bit LCG: seed = (seed * kRndMultiplier +
@@ -245,6 +282,10 @@ public:
 	//AI the original new-game init (lm 0x09c8-0x09e4): INT(rnd * 500) + 1.
 	//AI Advances rndSeed by one LCG step.
 	int32 drawBookPage();
+	//AI Generalized roll: INT(rnd * n) + 1 like the original's RND rolls
+	//AI (book page n=500 lm 0x09c8-0x09e4; room-62/72 variant rolls n=20,
+	//AI lm 0x56a8-0x56c4 / 0x55b8-0x55dc). Advances rndSeed by one LCG step.
+	int32 drawRoll(int32 n);
 
 	//AI ----- Not yet mapped (future work) -----
 	//AI - score counter and the timed events (turnCounter itself is mapped

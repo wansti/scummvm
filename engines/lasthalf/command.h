@@ -25,6 +25,8 @@
 #include "common/scummsys.h"
 #include "common/str.h"
 
+#include <initializer_list>
+
 namespace Lasthalf {
 
 class GameState;
@@ -52,6 +54,41 @@ enum ExamineSpecial {
 	kExSpecialMapPrint,
 };
 
+//AI One frame of a transient command-handler animation sequence (game-2
+//AI one-shot draws in the LASTHALF.EXE command chains, e.g. the room-63
+//AI take phantom flicker lm 0x7723-0x77d4). waitIter is the original
+//AI busy-wait after the frame, in delay-loop iterations (MBF counter
+//AI incremented by 1.0 until it passes a limit; 0 = no wait). The engine
+//AI approximates the wait with delayMillis (LasthalfEngine::playAnim).
+struct AnimFrame {
+	const char *file;
+	int x;
+	int y;
+	int waitIter;
+};
+
+//AI Transient animation sequence played blocking before the rest of a
+//AI command result is applied (the original draws each frame, busy-waits,
+//AI then applies the state change/room move/message). numFrames = 0 means
+//AI no animation; repeat plays the whole frame list that many times (the
+//AI room-65 sparkle subroutine lm 0xd436 loops its 2-frame pair 5x).
+struct AnimSeq {
+	int numFrames = 0;
+	int repeat = 1;
+	AnimFrame frames[4];
+};
+
+//AI Fills an AnimSeq from a brace list (at most 4 frames; extras dropped).
+inline void setAnimSeq(AnimSeq &a, std::initializer_list<AnimFrame> frames, int repeat = 1) {
+	a.numFrames = 0;
+	for (const AnimFrame &f : frames) {
+		if (a.numFrames >= 4)
+			break;
+		a.frames[a.numFrames++] = f;
+	}
+	a.repeat = repeat;
+}
+
 struct ExamineResult {
 	const char *reply;       // message text (nullptr = no message)
 	ExamineSpecial special;  // special case to execute, if any
@@ -60,6 +97,11 @@ struct ExamineResult {
 	//AI lm 0x6e98: rooms 94/91/59 move to 95/104/66); handled in
 	//AI processExamine. Game 1 never sets it.
 	int targetRoom;
+	//AI Transient animation sequence (game-2 in-game examine pre-rule
+	//AI one-shot draws, e.g. the room-59 pile flicker lm 0x7056-0x7107);
+	//AI played in processExamine before the reply/room move. Empty by
+	//AI default (NSDMI), so no run*/room method needs to init it.
+	AnimSeq anim;
 };
 
 // Outcome of a go/take/open/close/hit/speak/operate command evaluation (the
@@ -81,6 +123,12 @@ struct CommandResult {
 	bool graphicsCounter;  // whether the executed command increments the turn counter
 	bool clearMessage;     // clear message window
 	bool chainExamine;     // special case where the operate command chains an examine at the same cursor position
+	//AI Transient animation sequence (game-2 command-handler one-shot
+	//AI draws, e.g. the room-63 take phantom flicker); played at the top
+	//AI of LasthalfEngine::applyPostAction, before the result's state
+	//AI effects and the wrapper's redraw. Empty by default (NSDMI), so no
+	//AI run* init block needs to touch it.
+	AnimSeq anim;
 };
 
 // Command — static class consolidating all command dispatchers of the original game

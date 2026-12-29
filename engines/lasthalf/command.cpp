@@ -548,19 +548,34 @@ static void runSpeak2(GameState2 &gs2, const Common::String &sentence, CommandRe
 	}
 
 	//AI lm 0xd120-0xd1f4: room-65 fortune teller. First visit (flag==0):
-	//AI the 4 prophecy lines with a sparkle animation between them (lm
-	//AI 0xd436 subroutine, NOT replicated; the lines are joined with \n
-	//AI here) and flag=1. Second visit (flag==1): the short reply. Other
+	//AI the 4 prophecy lines with a sparkle animation before each line and
+	//AI flag=1. Second visit (flag==1): one sparkle + the short reply. Other
 	//AI flag values fall through to the later rules. The original also
 	//AI ANDs sentence!="" into both rules - redundant here because
 	//AI speakGlobal already returned for ""/" ".
+	//AI Sparkle subroutine (lm 0xd436-0xd4ce): BALL1.PIX @(146,107) via
+	//AI buffer A + BALL2.PIX @(148,111) via buffer B, busy-wait of 2000
+	//AI iterations (counter DS:0x2b8e vs limit DS:0x2b92) after each frame,
+	//AI the 2-frame pair repeated 5x (outer counter DS:0x2f4a vs
+	//AI DS:0x1ed0=5.0). DEVIATION (first visit): the original interleaves
+	//AI one sparkle before EACH of the 4 lines (calls at lm 0xd155/0xd166/
+	//AI 0xd177/0xd18e); the engine plays one sparkle before the joined
+	//AI message. The second visit matches the original exactly.
 	if (gs2.currentRoom == 65) {
 		if (gs2.madamTimazSpoken == 0) {
+			setAnimSeq(r.anim, {
+				{ "BALL1.PIX", 146, 107, 2000 },
+				{ "BALL2.PIX", 148, 111, 2000 },
+			}, 5);
 			r.messageStr = Common::String(kSpeak2Prophecy1) + "\n" + kSpeak2Prophecy2 + "\n" + kSpeak2Prophecy3 + "\n" + kSpeak2Prophecy4;
 			gs2.madamTimazSpoken = 1;
 			return;
 		}
 		if (gs2.madamTimazSpoken == 1) {
+			setAnimSeq(r.anim, {
+				{ "BALL1.PIX", 146, 107, 2000 },
+				{ "BALL2.PIX", 148, 111, 2000 },
+			}, 5);
 			r.message = kSpeak2ProphecyAgain;
 			return;
 		}

@@ -152,9 +152,10 @@ namespace Lasthalf {
 //AI   it is emitted once as takeMazeKey() below and called from each maze
 //AI   room's take(). The original also sets the write-only flag DS:0x192e
 //AI   (no readers anywhere in the listing) - not emitted.
-//AI - Room 62's woman event needs the new GameState2 field womanEvent
-//AI   (DS:0x2b82); the WOMAN1.PIX overlay draw guarded by it (room draw code
-//AI   lm 0x56d4/0x574d) is not yet emitted in Room2_62::drawSprites.
+//AI - Room 62's woman event uses the GameState2 field womanEvent
+//AI   (DS:0x2b82); the WOMAN1.PIX @(170,79) take one-shot (lm 0x75a2-0x75ec)
+//AI   is emitted as an AnimSeq plus the visit-scoped woman1Visible overlay
+//AI   in Room2_62::drawSprites (see the command-handler animation note below).
 //AI
 
 //AI NOT yet extracted (future work, see per-room notes):
@@ -164,10 +165,43 @@ namespace Lasthalf {
 //AI   0xd644 per the command dispatcher; take lm 0x7204-0x7f75 is extracted,
 //AI   see the take() section above)
 //AI - door hotspots
-//AI - drawSprites() positions and the game-state conditions guarding the
-//AI   sprite overlays listed in the per-room comments (the original guards
-//AI   them with room compares plus inventory/state variables at fixed DS
-//AI   addresses, e.g. DS:0x18ee map, DS:0x18ea bolt cutters, DS:0x197c torch)
+//AI - drawSprites(): batches 1+2 emitted (static composer overlays plus the
+//AI   room-62/72 variant rolls and the room-94 fridge one-shot, each paired
+//AI   with its loader-chain guard or handler; see the per-room //AI comments
+//AI   with lm references). The overlay model was machine-extracted from
+//AI   LASTHALF.EXE: loader chain lm 0x2aa7-0x30a8 loads guarded PIX files
+//AI   into shared buffers (background 0x19be, overlay A 0x23d8, overlay B
+//AI   0x255e, inventory 0x2832, cursor 0x2b30), the redraw composer (lm
+//AI   0x320c-0x444a) and main loop (lm 0x513c-0x6491) draw them via
+//AI   RT3E_137 (position) + RT3E_88 (blit, mode 3 = PSET, mode 4 = XOR).
+//AI   Still NOT emitted:
+//AI   - per-frame flicker/counter systems (deferred animation quirks):
+//AI     room 64 counter DS:0x2b86 (JAIL1/JAIL2 @(55,77) at ==50/==100) +
+//AI     EYES.PIX scare roll DS:0x2b8a, room 52 ghoul counter DS:0x2b9a
+//AI     (GHOUL1/2/3 @(56/57,70), writes room52RingEvent lm 0x5936), room 69
+//AI     roll DS:0x2b9e (BLOND1/2 @(44,56)), room 74 roll DS:0x2baa
+//AI     (SHOVEL1/2 @(125,69), guard DS:0x2ba6), room 101 roll DS:0x2ba2
+//AI     (HAND1/2/3 @(158,136)), torch flicker counter DS:0x2b6e
+//AI     (TORCH1/2 @(67,91) at ==10/==20), global random event DS:0x2b6e
+//AI   - DS:0x26de (room 94 composer FRIDG block @(183,59)) and DS:0x26e2
+//AI     (room 101 HAND guards) are never written in LASTHALF.EXE or
+//AI     EXAM2.EXE - dead vars; the fridge's real draw is the open-handler
+//AI     one-shot now replicated via door94Fridge, room 101's static HAND2
+//AI     draw fires unconditionally in the original (guard var always 0)
+//AI   - command-handler one-shot draws in the NOT-yet-extracted chains
+//AI     (open lm 0xac50+, close lm 0xb494+, operate lm 0xb84c+, death flow
+//AI     lm 0xda5b+): CHEST1/2/3, TRAPDOOR, HEAD, FLUTE, BAGGIRL2, ZOMBIE4,
+//AI     VOLCANO1/2+VOLCANO, VAMP2, LIGHTING/LIGHTN2, GHST1/2, TORCH2 etc.
+//AI     Emitted already (AnimSeq player, LasthalfEngine::playAnim - transient
+//AI     frame sequences with busy-wait delays, played blocking before the
+//AI     result's state effects): room-59 examine/go PILE1/2/3 @(194,98),
+//AI     room-63 take PHAN1/2/3 @(181,73), room-3 hit HOLE1/2/3, rooms 22/25
+//AI     go ZOMBIE1/2/3 @(86,59), room-62 take WOMAN1 @(170,79), room-65
+//AI     speak BALL1/2 sparkle @(146,107)/(148,111). Their last frames that
+//AI     persist until room change in the original are replicated via the
+//AI     visit-scoped hole3Visible/zombieVisible/woman1Visible overlays.
+//AI   - mode-4 XOR flicker/cursor hide-restore pairs, background-restore
+//AI     erases, and the room-91 ghost per-frame animation
 //AI - death() triggers (rooms whose description is a death text are noted)
 //AI 
 //AI Rooms 16, 17 and 53 have a nullptr pix: the original has no background
@@ -271,6 +305,14 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlay (region A redraw lm 0x321b-0x3250): room 0 loads
+	//AI LASTHAF5.PIX into the 0x19be area (lm 0x323b) and draws it via arg
+	//AI block 0x1852 at (0,187), mode 3 (PSET). Unconditional in room 0.
+	void drawSprites(RoomGraphics &g) const override {
+		g.drawSprite("LASTHAF5.PIX", 0, 187);
+	}
+
 };
 
 //AI ----- room 1 — Passage -----
@@ -466,19 +508,58 @@ public:
 	}
 
 	bool hit(int x, int y, CommandResult &r) override {
-		//AI Hit chain rule 1 (cond lm 0xd69b, action lm 0xd9b0): hitting the
-		//AI wall before the girl is freed (room3Wall==0). Original plays a
-		//AI 3-frame HOLE3.PIX animation (BLOAD lm 0xd9c6, PUTs at (128,105)/
-		//AI (125,105)/(106,92) with RT3F_111 delays, lm 0xd9c9-0xda4c) - one-shot
-		//AI draws, subsumed by the redraw; the wall state change is the
-		//AI persistent effect. NOT a death (the SAY/death-tune code at lm
-		//AI 0xda5b+ is a separate region, not part of this action).
+		//AI Hit chain rule 1 (cond lm 0xd69b, action lm 0xd9b0-0xda58): hitting
+		//AI the wall before the girl is freed (room3Wall==0). Animation:
+		//AI HOLE1.PIX @(128,105) via buffer A, HOLE2.PIX @(125,105) via buffer
+		//AI B, HOLE3.PIX @(106,92) via the 0x19be buffer (BLOAD lm 0xd9c6,
+		//AI desc@DS:0x3fca), busy-waits of 100/100 iterations after the first
+		//AI two frames (counter DS:0x2f4a vs limit DS:0x1f0a=100.0), no wait
+		//AI after the last frame; then room3Wall=1.0 (lm 0xda4f). NOT a death
+		//AI (the SAY/death-tune code at lm 0xda5b+ is a separate region, not
+		//AI part of this action). The last frame persists on screen until room
+		//AI change in the original - replicated via the hole3Visible flag.
 		if (Common::Rect(20, 20, 270, 160).contains(x, y) && _gs2->room3Wall == 0) {
+			setAnimSeq(r.anim, {
+				{ "HOLE1.PIX", 128, 105, 100 },
+				{ "HOLE2.PIX", 125, 105, 100 },
+				{ "HOLE3.PIX", 106, 92, 0 },
+			});
 			_gs2->room3Wall = 1;
+			_gs2->hole3Visible = 1;
 			r.incrementTurn = true;
 			return true;
 		}
 		return false;
+	}
+
+	//AI State-dependent description (original description dispatch lm
+	//AI 0x46e1-0x4766): TEXT2.DAT line 5 (the constructor text) prints only
+	//AI while the wall is intact (group==4 && room==3 && room3Wall==0, as an
+	//AI inline print with a wait and the GIRL.V2 voice); once the wall is
+	//AI broken (room3Wall==1) the room falls through to the group-4 dog
+	//AI passages - line 6 while dogHead==0. The line-7 dog variant (dogHead==1)
+	//AI and its dogEventStage=2 side effect are a pre-existing engine-wide
+	//AI gap: all group-4 rooms hardcode line 6.
+	const char *getDescription() const override {
+		if (_gs2->room3Wall == 0)
+			return baseDescription();
+		return "This passage travels either left or right.";
+	}
+
+	//AI Room-3 wall hole overlay: the hit rule's last animation frame
+	//AI (HOLE3.PIX @(106,92)) persists until room change in the original
+	//AI (the composer draws no hole on re-entry - room3Wall only gates
+	//AI rules); visit-scoped flag cleared in LasthalfEngine::enterRoom.
+	//AI After the girl is taken (girlState!=0) the original erases her eyes
+	//AI with a filled black rect (149,108)-(172,115) inclusive (take action
+	//AI lm 0x742f-0x7449: fn132/133/134 rect draw, color 0, filled); the
+	//AI eyes sit at abs x153-167/y112-113 inside HOLE3.PIX @(106,92).
+	void drawSprites(RoomGraphics &g) const override {
+		if (!_gs2->hole3Visible)
+			return;
+		g.drawSprite("HOLE3.PIX", 106, 92);
+		if (_gs2->girlState != 0)
+			g.fillRect(149, 108, 24, 8, 0);
 	}
 };
 
@@ -537,6 +618,15 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlay (region A lm 0x35b0-0x35e1): room 4 && stake == 0
+	//AI draws buffer-B STAKE.PIX (loader lm 0x2e55-0x2e63) at (100,150), mode 3.
+	//AI stake == 0 = stake still lying in the room.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->stake == 0)
+			g.drawSprite("STAKE.PIX", 100, 150);
+	}
+
 };
 
 //AI ----- room 5 — Passage -----
@@ -581,6 +671,13 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Composer overlay (region A lm 0x35ea-0x3605): room 5 draws buffer-A
+	//AI BEGGAR.PIX (loader lm 0x2d74-0x2d82) at (180,114), mode 3.
+	//AI Unconditional in room 5 (no state guard in the original).
+	void drawSprites(RoomGraphics &g) const override {
+		g.drawSprite("BEGGAR.PIX", 180, 114);
 	}
 
 };
@@ -684,6 +781,15 @@ public:
 		return false;
 	}
 
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
+	}
+
 };
 
 //AI ----- room 8 — Passage -----
@@ -784,6 +890,17 @@ public:
 		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
 		return takeMazeKey(*_gs2, x, y, r);
 	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 10 — Passage -----
@@ -959,6 +1076,16 @@ public:
 		return false;
 	}
 
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 14 — Passage -----
@@ -1038,6 +1165,17 @@ public:
 		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
 		return takeMazeKey(*_gs2, x, y, r);
 	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 16 — Passage -----
@@ -1219,6 +1357,15 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlay (region A lm 0x3502-0x3533): room 18 && map == 0
+	//AI draws buffer-A MAP.PIX (loader lm 0x2b48-0x2b6c) at (100,150), mode 3.
+	//AI map == 0 = map still lying in the room (not yet taken).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->map == 0)
+			g.drawSprite("MAP.PIX", 100, 150);
+	}
+
 };
 
 //AI ----- room 19 — Passage -----
@@ -1340,6 +1487,15 @@ public:
 		return false;
 	}
 
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
+	}
+
 };
 
 //AI ----- room 21 — Passage -----
@@ -1389,6 +1545,20 @@ public:
 //AI DS:0x197c==1 or 2) an extra message prints after the description: 'An unknown light source
 //AI illuminates this corridor...'
 //AI Exit markers: lm 0x3f18 (group guard) (11x11 boxes, see header)
+
+//AI Rooms 22/25 axe-fellow go rule animation (cond lm 0x8093, action lm
+//AI 0x8098-0x8183): ZOMBIE1/2/3.PIX @(86,59), each frame BLOADed on the fly
+//AI into the 0x19be buffer (descs@DS:0x2f32/0x2f4e/0x2f5e), busy-waits of
+//AI 1000/1000 iterations after the first two frames (counter DS:0x2f4a vs
+//AI limit DS:0x2b2c=1000.0), no wait after the last frame, then the message.
+static void setZombieAnim(AnimSeq &a) {
+	setAnimSeq(a, {
+		{ "ZOMBIE1.PIX", 86, 59, 1000 },
+		{ "ZOMBIE2.PIX", 86, 59, 1000 },
+		{ "ZOMBIE3.PIX", 86, 59, 0 },
+	});
+}
+
 class Room2_22 : public Room {
 public:
 	Room2_22() : Room(
@@ -1410,11 +1580,13 @@ public:
 	}
 
 	bool go(int x, int y, CommandResult &r) override {
-		//AI lm 0x8093
-		//AI original plays a 3-frame animation (ZOMBIE1/2/3.PIX at
-		//AI (86,59), lm 0x8098-0x8183) before the message, then returns
-		//AI to the main loop without a room move; animation not emitted
+		//AI lm 0x8093, action lm 0x8098-0x8183: the zombie flicker
+		//AI (setZombieAnim above) plays before the message, then returns to
+		//AI the main loop without a room move. The last frame persists until
+		//AI room change in the original - replicated via zombieVisible.
 		if (Common::Rect(314, 139, 330, 151).contains(x, y) && _gs2->axeFellow == 0) {
+			setZombieAnim(r.anim);
+			_gs2->zombieVisible = 1;
 			r.message = "It appears he's not going to let you pass.";
 			return true;
 		}
@@ -1437,6 +1609,14 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Axe-fellow overlay: the go rule's last animation frame (ZOMBIE3.PIX
+	//AI @(86,59)) persists until room change in the original; visit-scoped
+	//AI flag cleared in LasthalfEngine::enterRoom.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->zombieVisible)
+			g.drawSprite("ZOMBIE3.PIX", 86, 59);
 	}
 
 };
@@ -1482,6 +1662,15 @@ public:
 		return false;
 	}
 
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
+	}
+
 };
 
 //AI ----- room 24 — Passage -----
@@ -1519,6 +1708,17 @@ public:
 		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
 		return takeMazeKey(*_gs2, x, y, r);
 	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 25 — Passage -----
@@ -1546,11 +1746,13 @@ public:
 	}
 
 	bool go(int x, int y, CommandResult &r) override {
-		//AI lm 0x8093
-		//AI original plays a 3-frame animation (ZOMBIE1/2/3.PIX at
-		//AI (86,59), lm 0x8098-0x8183) before the message, then returns
-		//AI to the main loop without a room move; animation not emitted
+		//AI lm 0x8093, action lm 0x8098-0x8183: the zombie flicker
+		//AI (setZombieAnim above) plays before the message, then returns to
+		//AI the main loop without a room move. The last frame persists until
+		//AI room change in the original - replicated via zombieVisible.
 		if (Common::Rect(314, 139, 330, 151).contains(x, y) && _gs2->axeFellow == 0) {
+			setZombieAnim(r.anim);
+			_gs2->zombieVisible = 1;
 			r.message = "It appears he's not going to let you pass.";
 			return true;
 		}
@@ -1573,6 +1775,14 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Axe-fellow overlay: the go rule's last animation frame (ZOMBIE3.PIX
+	//AI @(86,59)) persists until room change in the original; visit-scoped
+	//AI flag cleared in LasthalfEngine::enterRoom.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->zombieVisible)
+			g.drawSprite("ZOMBIE3.PIX", 86, 59);
 	}
 
 };
@@ -1615,6 +1825,15 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -1719,6 +1938,15 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -1861,6 +2089,17 @@ public:
 		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
 		return takeMazeKey(*_gs2, x, y, r);
 	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 32 — Passage -----
@@ -1903,6 +2142,15 @@ public:
 		return false;
 	}
 
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
+	}
+
 };
 
 //AI ----- room 33 — Passage -----
@@ -1932,6 +2180,16 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
 	}
 
 };
@@ -1974,6 +2232,15 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -2162,6 +2429,15 @@ public:
 		return false;
 	}
 
+	//AI Composer overlay (region A lm 0x32ac-0x32e0): backgroundGroup == 6
+	//AI && group6Flag == 1 draws buffer-A TORCH1.PIX (loader lm 0x2b18-0x2b3f)
+	//AI at (67,91), mode 3 - the torch overlay in the DUNGEON.PIX/ROM006.PIX
+	//AI rooms while group6Flag == 1. Runtime group guard like the original.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
+			g.drawSprite("TORCH1.PIX", 67, 91);
+	}
+
 };
 
 //AI ----- room 39 — Passage -----
@@ -2302,6 +2578,17 @@ public:
 		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
 		return takeMazeKey(*_gs2, x, y, r);
 	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 42 — Passage -----
@@ -2339,6 +2626,17 @@ public:
 		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
 		return takeMazeKey(*_gs2, x, y, r);
 	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 43 — Passage -----
@@ -2561,6 +2859,17 @@ public:
 		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
 		return takeMazeKey(*_gs2, x, y, r);
 	}
+
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
+	}
+
 };
 
 //AI ----- room 48 — Passage -----
@@ -2657,6 +2966,20 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Composer overlay (region A lm 0x3688-0x36bd): room 49 loads
+	//AI DOORCLSD.PIX into the 0x19be area (lm 0x36a8) and draws it via arg
+	//AI block 0x1852 at (111,66), mode 3. Unconditional in room 49.
+	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
+	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
+	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI like the original composer (rooms 16/17 inherit their group).
+	void drawSprites(RoomGraphics &g) const override {
+		g.drawSprite("DOORCLSD.PIX", 111, 66);
+		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+			g.drawSprite("RED.PIX", 180, 170);
 	}
 
 };
@@ -2788,6 +3111,15 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlay (region A lm 0x353c-0x356d): room 51 &&
+	//AI boltCutters == 0 draws buffer-A CUTRS.PIX (loader lm 0x2b75-0x2b99) at
+	//AI (13,75), mode 3. boltCutters == 0 = cutters still on the shelf.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->boltCutters == 0)
+			g.drawSprite("CUTRS.PIX", 13, 75);
+	}
+
 };
 
 //AI ----- room 52 — Room -----
@@ -2845,6 +3177,13 @@ public:
 	//AI from this flag instead (set by the speak chain in command.cpp,
 	//AI cleared by LasthalfEngine::enterRoom when leaving room 52).
 	void drawSprites(RoomGraphics &g) const override {
+		//AI Composer overlay (region A lm 0x34c8-0x34f9): room 52 (the
+		//AI original compares room against var0x19c2, the room-52 marker
+		//AI var; the room loader loads ROM052.PIX under the same compare,
+		//AI lm 0x2609-0x261d) && ring == 0 draws buffer-A CREAT1.PIX
+		//AI (loader lm 0x2ba2-0x2bc6) at (52,116), mode 3.
+		if (_gs2->ring == 0)
+			g.drawSprite("CREAT1.PIX", 52, 116);
 		if (_gs2->creaturePointing)
 			g.drawSprite("CREAT2.PIX", 52, 116);
 	}
@@ -2907,6 +3246,20 @@ public:
 //AI The trap room. Description line 16 also shown when var DS:0x214e==1 (random trap event can
 //AI trigger in any group-5 room: group==5 rolls a random check and may load ROM059.PIX + set
 //AI var 0x214e). Overlay: TRAPDOOR.PIX when group==5. Loader sets group=0.
+
+//AI Room-59 pile flicker, shared by the in-game examine pre-rule D (cond lm
+//AI 0x7002, action lm 0x7056-0x7107) and the go rule (cond lm 0x91b1, action
+//AI lm 0x91b6-0x9264): PILE1/2/3.PIX @(194,98) drawn via buffers A/B/0x19be,
+//AI busy-waits of 2000/2000/10000 iterations (counter DS:0x2b8e vs limits
+//AI DS:0x2b92=2000.0 / DS:0x2d4e=10000.0), then room=66.0 (DS:0x21f2).
+static void setPileAnim(AnimSeq &a) {
+	setAnimSeq(a, {
+		{ "PILE1.PIX", 194, 98, 2000 },
+		{ "PILE2.PIX", 194, 98, 2000 },
+		{ "PILE3.PIX", 194, 98, 10000 },
+	});
+}
+
 class Room2_59 : public Room {
 public:
 	Room2_59() : Room(
@@ -2925,8 +3278,8 @@ public:
 		//AI to room 66 (creature death scene, TEXT2.DAT line 24). Emitted
 		//AI before the EXAM2.EXE hotspot below - original order: the
 		//AI LASTHALF.EXE pre-rules run before the chain to EXAM2.EXE.
-		//AI Animation not emitted (one-shot draws).
 		if (Common::Rect(190, 50, 250, 160).contains(x, y)) {
+			setPileAnim(r.anim);
 			r.targetRoom = 66;
 			return true;
 		}
@@ -2935,10 +3288,10 @@ public:
 	}
 
 	bool go(int x, int y, CommandResult &r) override {
-		//AI lm 0x91b1
-		//AI original draws 3 animation frames at (194,98) before the
-		//AI move (lm 0x91b6+); animation not emitted
+		//AI lm 0x91b1, action lm 0x91b6-0x9264: the same pile flicker as the
+		//AI examine pre-rule (setPileAnim above), then room=66.0 (DS:0x21f2).
 		if (Common::Rect(10, 20, 200, 100).contains(x, y)) {
+			setPileAnim(r.anim);
 			r.targetRoom = 66;
 			r.incrementTurn = true;
 			return true;
@@ -3108,11 +3461,15 @@ public:
 
 
 	bool take(int x, int y, CommandResult &r) override {
-		//AI Woman/shelf event stage 1 (chain lm 0x759d, action lm 0x75a2):
-		//AI reaching towards the shelf makes the woman get up. Original also
-		//AI BLOADs WOMAN1.PIX and draws her (room draw code lm 0x56d4/0x574d
-		//AI reads womanEvent - overlay not yet emitted in drawSprites).
+		//AI Woman/shelf event stage 1 (chain lm 0x759d, action lm 0x75a2-
+		//AI 0x75ec): reaching towards the shelf makes the woman get up.
+		//AI Animation: WOMAN1.PIX @(170,79) one-shot via the 0x19be buffer
+		//AI (BLOAD lm 0x75ba, desc@DS:0x2de6), no busy-wait; then the message
+		//AI and womanEvent=1.0 (DS:0x2b82, lm 0x75e3). The draw persists until
+		//AI room change in the original - replicated via woman1Visible.
 		if (Common::Rect(10, 20, 150, 150).contains(x, y) && _gs2->womanEvent == 0) {
+			setAnimSeq(r.anim, { { "WOMAN1.PIX", 170, 79, 0 } });
+			_gs2->woman1Visible = 1;
 			r.message = "As you reach towards the shelf, the woman gets up...";
 			_gs2->womanEvent = 1;
 			r.incrementTurn = true;
@@ -3127,6 +3484,27 @@ public:
 		}
 		return false;
 	}
+
+	//AI Room-62 variant rolls (main loop lm 0x56a8-0x57a3): roll62 (DS:0x2b7e,
+	//AI rolled once per room entry in LasthalfEngine::enterRoom via drawRoll(20))
+	//AI selects the woman apparition; both draws also require womanEvent == 0
+	//AI (the take event not yet triggered). roll==1 draws WOMAN2.PIX @(173,76)
+	//AI via the 0x19be area (loaded lm 0x3706-0x3724, drawn lm 0x570a-0x5713),
+	//AI roll==2 draws buffer-B WOMAN3.PIX @(235,93) (loader lm 0x2ecc-0x2eda,
+	//AI drawn lm 0x5783-0x578c). The original re-rolls every main-loop pass
+	//AI (per-frame flicker apparition) - deferred animation quirk.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->womanEvent == 0 && _gs2->roll62 == 1)
+			g.drawSprite("WOMAN2.PIX", 173, 76);
+		if (_gs2->womanEvent == 0 && _gs2->roll62 == 2)
+			g.drawSprite("WOMAN3.PIX", 235, 93);
+		//AI Take-event overlay: the WOMAN1.PIX @(170,79) one-shot (lm 0x75c7)
+		//AI persists until room change in the original; visit-scoped flag
+		//AI cleared in LasthalfEngine::enterRoom.
+		if (_gs2->woman1Visible)
+			g.drawSprite("WOMAN1.PIX", 170, 79);
+	}
+
 };
 
 //AI ----- room 63 — Dungeon -----
@@ -3191,12 +3569,19 @@ public:
 
 
 	bool take(int x, int y, CommandResult &r) override {
-		//AI Chain lm 0x771e, action lm 0x7723: no item guard in the original
-		//AI (condition is room==63 plus the cursor rect only) - any click in
-		//AI the rect runs a 3-frame draw/wait animation and moves to room 104
-		//AI (original writes room var = 104.0 at lm 0x77cb, jmp hub). The
-		//AI animation frames are not emitted.
+		//AI Chain lm 0x771e, action lm 0x7723-0x77d4: no item guard in the
+		//AI original (condition is room==63 plus the cursor rect only) - any
+		//AI click in the rect runs the 3-frame animation and moves to room 104
+		//AI (original writes room var = 104.0 (DS:0x236a) at lm 0x77cb, jmp
+		//AI hub). Animation: PHAN1/2/3.PIX @(181,73) via buffers A/B/0x19be,
+		//AI busy-wait of 2000 iterations after every frame (counter DS:0x2b8e
+		//AI vs limit DS:0x2b92=2000.0).
 		if (Common::Rect(180, 80, 230, 150).contains(x, y)) {
+			setAnimSeq(r.anim, {
+				{ "PHAN1.PIX", 181, 73, 2000 },
+				{ "PHAN2.PIX", 181, 73, 2000 },
+				{ "PHAN3.PIX", 181, 73, 2000 },
+			});
 			r.targetRoom = 104;
 			r.incrementTurn = true;
 			return true;
@@ -3488,6 +3873,15 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlay (region A lm 0x348e-0x34bf): room 69 &&
+	//AI sacrificeStand == 0 draws buffer-A BLOND1.PIX (loader lm 0x2c88-0x2c96)
+	//AI at (44,56), mode 3.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->sacrificeStand == 0)
+			g.drawSprite("BLOND1.PIX", 44, 56);
+	}
+
 };
 
 //AI ----- room 70 — Outside -----
@@ -3623,6 +4017,20 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Room-72 variant rolls (main loop lm 0x55b8-0x5697): roll72 (DS:0x2b7a,
+	//AI rolled once per room entry in LasthalfEngine::enterRoom via drawRoll(20))
+	//AI selects the sword overlay: roll==1 draws buffer-A SWORD1.PIX
+	//AI (loader lm 0x2c9f-0x2cad) at (137,71) (drawn lm 0x560c-0x5615),
+	//AI roll==2 draws buffer-B SWORD2.PIX (loader lm 0x2f6d-0x2f7b) at
+	//AI (137,71) (drawn lm 0x5677-0x5680). The original re-rolls every pass
+	//AI (per-frame flicker) - deferred animation quirk.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->roll72 == 1)
+			g.drawSprite("SWORD1.PIX", 137, 71);
+		if (_gs2->roll72 == 2)
+			g.drawSprite("SWORD2.PIX", 137, 71);
 	}
 
 };
@@ -3923,6 +4331,15 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlay (region A lm 0x3451-0x3485): room 90 && door90b == 1
+	//AI draws buffer-A DOORISLN.PIX (loader lm 0x2ccd-0x2cdb) at (128,90),
+	//AI mode 3. Matches the door90b note in gamestate2.h.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->door90b == 1)
+			g.drawSprite("DOORISLN.PIX", 128, 90);
+	}
+
 };
 
 //AI ----- room 91 — Entrance Hall -----
@@ -4074,6 +4491,17 @@ public:
 		return false;
 	}
 
+	//AI Composer overlays (region A lm 0x33d7-0x3448): room 92 door overlays.
+	//AI door92Right == 1 draws buffer-A D92A.PIX (loader lm 0x2cfb-0x2d09) at
+	//AI (19,53); door92Left == 1 draws buffer-B D92B.PIX (loader lm 0x2fb2-0x2fc0)
+	//AI at (243,55). Both mode 3.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->door92Right == 1)
+			g.drawSprite("D92A.PIX", 19, 53);
+		if (_gs2->door92Left == 1)
+			g.drawSprite("D92B.PIX", 243, 55);
+	}
+
 };
 
 //AI ----- room 94 — Kitchen -----
@@ -4154,6 +4582,24 @@ public:
 		return false;
 	}
 
+	//AI Composer overlays (region A lm 0x3360-0x33ce): room 94 draws the
+	//AI buffer-B kitchen file at (74,46) by kitchenSwitch: == 0 KITCHEN1.PIX
+	//AI (loader lm 0x2fc9-0x2fed), == 1 KITCHEN2.PIX (loader lm 0x2ff6-0x301d).
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->kitchenSwitch == 0)
+			g.drawSprite("KITCHEN1.PIX", 74, 46);
+		if (_gs2->kitchenSwitch == 1)
+			g.drawSprite("KITCHEN2.PIX", 74, 46);
+		//AI Open-handler one-shot (lm 0xb069-0xb099): the fridge rule requires
+		//AI door94Fridge == 0, sets it to 1 and PUTs buffer-A FRIDG.PIX
+		//AI (loader lm 0x2d12-0x2d20) at (192,59); replicated here as a
+		//AI persistent state draw. The composer's own fridge block (lm
+		//AI 0x3323-0x3357, @(183,59)) guards on DS:0x26de == 1, a var never
+		//AI written in LASTHALF.EXE or EXAM2.EXE - dead code, not emitted.
+		if (_gs2->door94Fridge == 1)
+			g.drawSprite("FRIDG.PIX", 192, 59);
+	}
+
 };
 
 //AI ----- room 95 — (unnamed) -----
@@ -4220,6 +4666,15 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlay (region A lm 0x32e9-0x331a): room 100 && rum == 0
+	//AI draws buffer-A file BOTTLE1.PIX (loader lm 0x2d29-0x2d37) at
+	//AI (192,56), mode 3. rum == 0 = bottle still lying in the room.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->rum == 0)
+			g.drawSprite("BOTTLE1.PIX", 192, 56);
+	}
+
 };
 
 //AI ----- room 101 — Room -----
@@ -4291,6 +4746,13 @@ public:
 			return true;
 		}
 		return false;
+	}
+
+	//AI Composer overlay (region A redraw lm 0x326e-0x32a3): room 102 loads
+	//AI LASTHAF5.PIX into the 0x19be area (lm 0x328e) and draws it via arg
+	//AI block 0x1852 at (0,187), mode 3. Unconditional in room 102.
+	void drawSprites(RoomGraphics &g) const override {
+		g.drawSprite("LASTHAF5.PIX", 0, 187);
 	}
 
 };
@@ -4421,6 +4883,18 @@ public:
 		}
 		return false;
 	}
+
+	//AI Composer overlays (region A lm 0x360e-0x367f): room 200 coffin states.
+	//AI coffin == 2 draws buffer-B VAMP3.PIX (loader lm 0x3054-0x307b) at
+	//AI (56,70); coffin == 1 draws buffer-A VAMP1.PIX (loader lm 0x2d57-0x2d65)
+	//AI at (56,70). Both mode 3. coffin == 0 (VAMP2.PIX) draw not yet found.
+	void drawSprites(RoomGraphics &g) const override {
+		if (_gs2->coffin == 2)
+			g.drawSprite("VAMP3.PIX", 56, 70);
+		if (_gs2->coffin == 1)
+			g.drawSprite("VAMP1.PIX", 56, 70);
+	}
+
 };
 
 //AI ----- room 201 — (unnamed) -----

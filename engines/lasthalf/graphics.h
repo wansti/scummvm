@@ -104,7 +104,7 @@ public:
 	void drawChar(int x, int y, byte ch, byte color);
 	void drawText(int x, int y, const Common::String &text, byte color);
 	void drawTextWrap(int x, int y, int w, const Common::String &text, byte color);
-	void fillRect(int x, int y, int w, int h, byte color);
+	void fillRect(int x, int y, int w, int h, byte color) override;
 	void drawRect(int x, int y, int w, int h, byte color);
 
 	// Screen rendering

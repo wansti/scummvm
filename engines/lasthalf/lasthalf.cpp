@@ -87,6 +87,14 @@ static const uint32 kAnimTickMs = 2;
 // Speed of the ghost animation
 static const uint32 kGhostFrameMs = 100;
 
+//AI Game-2 command-handler animation busy-wait calibration: one original
+//AI delay-loop iteration (int3f-dispatched MBF add/store/compare) takes
+//AI roughly 50 us on period hardware, so 1000 iterations ≈ 50 ms (the
+//AI game-1 ghost above uses a flat 100 ms per frame). The engine
+//AI approximates the original busy-waits with delayMillis; retune this
+//AI constant if the sequences feel too fast/slow vs the original.
+static const int kAnimMsPer1000Iter = 50;
+
 LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gameDesc)
 	: Engine(syst),
 	  _gameDescription(gameDesc),
@@ -375,11 +383,53 @@ void LasthalfEngine::enterRoom(int roomId) {
 		gs2.ghostY = 100;
 	}
 
+	//AI Game-2 room-entry variant rolls: the original main loop re-rolls
+	//AI INT(RND(1)*20)+1 into DS:0x2b7e (room 62, lm 0x56a8-0x56c4) resp.
+	//AI DS:0x2b7a (room 72, lm 0x55b8-0x55dc) on every pass while in the
+	//AI room (a per-frame flicker); the engine rolls once per room entry
+	//AI instead - stable approximation, flicker deferred as animation quirk.
+	if (gameID() == 2 && (roomId == 62 || roomId == 72)) {
+		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
+		if (roomId == 62)
+			gs2.roll62 = gs2.drawRoll(20);
+		else
+			gs2.roll72 = gs2.drawRoll(20);
+	}
+
 	//AI Game-2 room-52 CREAT2.PIX speak overlay (engine-side flag, see
 	//AI gamestate2.h): cleared when leaving room 52. Deviation from the
 	//AI original, whose one-shot PUT disappears on the next full redraw.
 	if (gameID() == 2 && roomId != 52)
 		static_cast<GameState2 &>(*_state).creaturePointing = 0;
+
+	//AI Game-2 command-handler animation end-state overlays (engine-side
+	//AI flags, see gamestate2.h): the original's one-shot draws persist on
+	//AI screen until the next full redraw (room change); the engine redraw
+	//AI model needs state flags read by the rooms' drawSprites, cleared
+	//AI when leaving the room.
+	if (gameID() == 2 && roomId != 3)
+		static_cast<GameState2 &>(*_state).hole3Visible = 0;
+	if (gameID() == 2 && roomId != 22 && roomId != 25)
+		static_cast<GameState2 &>(*_state).zombieVisible = 0;
+	if (gameID() == 2 && roomId != 62)
+		static_cast<GameState2 &>(*_state).woman1Visible = 0;
+
+	//AI Game-2 room-entry mechanics for the room-3 wall (original room-entry
+	//AI function lm 0x0d6b-0x0d96 + description dispatch lm 0x46e1-0x47a5):
+	//AI on any room change, a broken wall whose girl was NOT taken yet
+	//AI (room3Wall==1 && girlState==0) un-breaks (room3Wall=0) - you must
+	//AI grab the girl before leaving. Entering room 3 with the wall intact
+	//AI plays the GIRL.V2 voice (SAY by soundDevice 2/3/4, descs@DS:0x2a64/
+	//AI 0x2a76/0x2a8e); the original's keypress wait after the inline line-5
+	//AI print (CALLSUB lm 0x726) is not replicated.
+	if (gameID() == 2) {
+		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
+		if (gs2.room3Wall == 1 && gs2.girlState == 0)
+			gs2.room3Wall = 0;
+		if (roomId == 3 && gs2.room3Wall == 0 &&
+		    gs2.soundDevice >= 2 && gs2.soundDevice <= 4)
+			_sound.say("GIRL.V2");
+	}
 }
 
 void LasthalfEngine::updateDisplay() {
@@ -897,12 +947,37 @@ void LasthalfEngine::submitAccessCode() {
 	_accessCode.clear();
 }
 
+//AI Blocking playback of a game-2 command-handler animation sequence,
+//AI mirroring the original's structure (LASTHALF.EXE command chains):
+//AI each frame is a POS + BLIT mode 3 followed by a busy-wait loop (MBF
+//AI counter incremented by 1.0 until it passes a limit). The original
+//AI busy-waits (freezing all input); the engine approximates the wait
+//AI with delayMillis. Called before the result's state effects are
+//AI applied, so the frames draw over the pre-command screen like the
+//AI original (showMessage/enterRoom only set state, they do not render).
+void LasthalfEngine::playAnim(const AnimSeq &anim) {
+	for (int rep = 0; rep < anim.repeat; rep++) {
+		for (int i = 0; i < anim.numFrames; i++) {
+			const AnimFrame &f = anim.frames[i];
+			_graphics->drawSprite(f.file, f.x, f.y);
+			_graphics->flushToScreen();
+			if (f.waitIter > 0)
+				_system->delayMillis(f.waitIter * kAnimMsPer1000Iter / 1000);
+		}
+	}
+}
+
 void LasthalfEngine::applyPostAction(const CommandResult &res) {
 	//AI Game-2 branch: the original's common post-command tail (lm 0x0afc)
 	//AI increments the turn counters (DS:0x18fa at lm 0x0aff, DS:0x1950 at
 	//AI lm 0x0b0d) for every successful command. The rest of the tail
 	//AI (status line refresh, loader dispatch, timed events) is pending.
 	if (gameID() == 2) {
+		//AI Game-2 command-handler animation sequences play first (the original
+		//AI draws the frames, then applies the state change/room move/message).
+		//AI No-op for game 1 and for empty sequences.
+		playAnim(res.anim);
+		
 		if (res.incrementTurn) {
 			GameState2 &gs2 = static_cast<GameState2 &>(*_state);
 			gs2.turnCounter += 1;
@@ -1103,6 +1178,11 @@ void LasthalfEngine::processExamine() {
 	//AI Active state passed through the GameState base; cursorX/cursorY and
 	//AI currentRoom are base fields shared by both games.
 	Command::runExamine(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
+
+	//AI Game-2 in-game examine pre-rule animations (room-59 pile flicker,
+	//AI LASTHALF.EXE lm 0x7056-0x7107) play before the reply/room move,
+	//AI like the original's draw-then-act handler order.
+	playAnim(res.anim);
 
 	// process special cases: reading the book and using the computer
 	//AI Game-1 specials only; game 2's runExamine never sets res.special

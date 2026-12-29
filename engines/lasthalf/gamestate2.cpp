@@ -73,8 +73,13 @@ static int32 GameState2::*const kGame2VarPtrs[] = {
 	&GameState2::madamTimazSpoken,	//AI added with the speak extraction (DS:0x3aa2)
 	&GameState2::room52RingEvent,	//AI added with the speak extraction (DS:0x2b96)
 	&GameState2::bookPageNumber,	//AI added with the speak extraction (DS:0x18ce)
+	&GameState2::roll62,	//AI added with the drawSprites batch 2 (DS:0x2b7e)
+	&GameState2::roll72,	//AI added with the drawSprites batch 2 (DS:0x2b7a)
 	&GameState2::creaturePointing,	//AI engine-side addition (room-52 CREAT2.PIX overlay, no DS var)
 	&GameState2::mapPrintConfirmed,	//AI engine-side addition (map print query, no DS var)
+	&GameState2::hole3Visible,	//AI engine-side addition (room-3 HOLE3.PIX overlay, no DS var)
+	&GameState2::zombieVisible,	//AI engine-side addition (rooms 22/25 ZOMBIE3.PIX overlay, no DS var)
+	&GameState2::woman1Visible,	//AI engine-side addition (room-62 WOMAN1.PIX overlay, no DS var)
 };
 
 void GameState2::reset() {
@@ -100,10 +105,17 @@ void GameState2::reset() {
 //AI (the handler's MBF result builder at file 0xb255 is exact for 24-bit
 //AI inputs - verified by hand-decoding the normalization).
 int32 GameState2::drawBookPage() {
+	return drawRoll(500);
+}
+
+//AI Generalized RND roll - mirrors the original's INT(RND(1) * n) + 1
+//AI sequences (book page n=500 lm 0x09c8-0x09e4; room-62/72 variant rolls
+//AI n=20 lm 0x56a8-0x56c4 / 0x55b8-0x55dc): one LCG step, then
+//AI INT(rnd * n) with rnd = rndSeed / 2^24 exactly, i.e.
+//AI floor(rndSeed * n / 2^24); 64-bit math avoids overflow.
+int32 GameState2::drawRoll(int32 n) {
 	rndSeed = (rndSeed * kRndMultiplier + kRndIncrement) & 0xFFFFFF;
-	//AI INT(rnd * 500) with rnd = rndSeed / 2^24 exactly, i.e.
-	//AI floor(rndSeed * 500 / 2^24); 64-bit math avoids overflow.
-	return (int32)(((uint64)rndSeed * 500) >> 24) + 1;
+	return (int32)(((uint64)rndSeed * (uint32)n) >> 24) + 1;
 }
 
 //AI Savegame serialization

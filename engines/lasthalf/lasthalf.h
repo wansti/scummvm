@@ -153,6 +153,11 @@ private:
 	// Execute events that happen after certain actions
 	void applyPostAction(const CommandResult &res);
 
+	//AI Blocking playback of a transient command-handler animation
+	//AI sequence (game-2 one-shot draws; see AnimSeq in command.h).
+	//AI No-op when the sequence is empty.
+	void playAnim(const AnimSeq &anim);
+
 	// Execute events that depend on the turn counter (e.g. dog, twins, girl in the attic)
 	bool runTimedEvents();
 

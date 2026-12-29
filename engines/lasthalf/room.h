@@ -53,6 +53,10 @@ public:
 	virtual void drawExitMarker(const Common::Rect &r) = 0;
 	// Draw one sprite file at absolute screen coordinates
 	virtual void drawSprite(const char *file, int x, int y) = 0;
+	//AI Filled rectangle (the original's fn132/133/134 rect draws use filled
+	//AI black rects as erases, e.g. the room-3 girl take erasing the hole
+	//AI eyes lm 0x742f-0x7449). w/h in pixels from (x,y).
+	virtual void fillRect(int x, int y, int w, int h, byte color) = 0;
 	// Draw one frame of a two-frame flicker animation
 	void drawAnimation(const char *fileB, const char *fileA, int x, int y);
 	void drawAnimation(const char *fileB, const char *fileA, int xB, int yB, int xA, int yA);
@@ -91,7 +95,11 @@ public:
 	// ----- static room information -----
 	int getID() const { return _id; }
 	const char *getName() const { return _name; }
-	const char *getDescription() const { return _description; }
+	//AI Virtual so rooms with state-dependent descriptions (game-2 room 3:
+	//AI TEXT2.DAT line 5 only while room3Wall==0, else the group-4 passage
+	//AI line 6 - original description dispatch lm 0x46e1-0x4766) can
+	//AI override it; the base returns the constructor text.
+	virtual const char *getDescription() const { return _description; }
 	const char *getPixFile() const { return _pix; }
 	int getGameID() const { return _gameID; }
 
@@ -156,6 +164,11 @@ protected:
 
 	// This room's door hotspots; some doors have separate rects for open/closed state
 	const Common::Array<Common::Rect> _doorRects;
+
+protected:
+	//AI Constructor description text, for subclasses whose getDescription()
+	//AI override switches texts by state (game-2 room 3).
+	const char *baseDescription() const { return _description; }
 
 private:
 	const int _id;			   // room id
