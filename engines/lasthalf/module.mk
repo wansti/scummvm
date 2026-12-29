@@ -3,7 +3,7 @@ MODULE := engines/lasthalf
 MODULE_OBJS := \
 	detection.o \
 	command.o \
-	gamestate.o \
+	gamestate1.o \
 	graphics.o \
 	lasthalf.o \
 	metaengine.o \

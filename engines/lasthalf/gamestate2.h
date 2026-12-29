@@ -70,8 +70,15 @@ public:
 
 	//AI ----- Characters and events -----
 	int32 girlState = 0;	//AI DS:0x18f2 - girl state 1-5 (inventory examines:
-	//AI 1-4 = little girl, 5 = girl; room-3 wall guard requires ==0)
-	int32 girlPresent = 0;	//AI DS:0x1978 - !=0 girl present (inventory examine guard)
+	//AI 1-4 = little girl, 5 = girl; room-3 wall guard requires ==0).
+	//AI Also drives the bag-girl inventory sprites: 1 = BAGGIRL.PIX @(405,55),
+	//AI 2 = BAGGIRL2.PIX @(405,52) - direct mapping, NO pending quirk (set
+	//AI explicitly by game events with one-shot draws, lm 0x73fc / 0xbef1);
+	//AI 3/4 are examine-only and 5 draws nothing (hence maxState=2 in the
+	//AI slot table).
+	int32 girlPresent = 0;	//AI DS:0x1978 - !=0 girl present (inventory examine guard);
+	//AI drives the GIRLSIT.PIX inventory sprite @(400,50): 1 = pending draw,
+	//AI 2 = shown (pending quirk, lm 0x3ce2-0x3d22 / 0xeaf5-0xeb1e)
 	int32 room3Wall = 0;	//AI DS:0x18f6 - room 3 wall: 1 = chained girl visible,
 	//AI 0 = strange sound only
 	int32 ring = 0;	//AI DS:0x18d6 - ==2 ring in inventory; also guards the
@@ -85,8 +92,13 @@ public:
 	//AI rooms 23/26
 
 	//AI ----- Inventory items (slot state machine, analogous to game 1:
-	//AI 0 = not picked up / at original location, 2 = in inventory,
-	//AI 4/6 = variants) -----
+	//AI 0 = not picked up / at original location, odd = pending draw,
+	//AI 2/4/6 = settled in inventory / variants) -----
+	//AI The pending quirk (odd state draws the next even state's sprite, then
+	//AI promotes to it) is verified for all items below EXCEPT girlState (bag
+	//AI girl), which maps states 1/2 directly to sprites with no promotion.
+	//AI Sprite files + draw positions live in the kInventorySlots table
+	//AI (gamestate2.cpp), machine-extracted from LASTHALF.EXE.
 	int32 book = 0;	//AI DS:0x18aa - 0 = in the bookcase (room 0),
 	//AI 2 = closed in inventory, 4 = open at page 1,
 	//AI 6 = open at page 2 (reveals money)
@@ -132,8 +144,17 @@ public:
 	//AI - turn/score counters and timed events (game 1: turnCounter, scoreCount)
 	//AI - selectedItem for the operate command
 	//AI - further vars observed in the go prelude (DS:0x18bc, DS:0x18c0)
-	//AI - inventory slot table (sprite pix files + draw positions), analogous
-	//AI   to GameState::kInventorySlots - needs RE of the inventory drawing code
+
+	//AI ----- inventory slot table -----
+	//AI Machine-extracted from LASTHALF.EXE: per-frame panel routine
+	//AI lm 0x39b8-0x3dab (9 mutable items, pending states only), one-shot
+	//AI acquire draws in the command handlers (red key lm 0x7f0e, bag girl
+	//AI lm 0x7424 / 0xbf22) and the savegame-load full redraw lm 0xe67b-0xeb21
+	//AI (all 12 items). Slot order follows the load-path draw order.
+	static const InventorySlot kInventorySlots[];
+
+	const InventorySlot *inventorySlots() const override;
+	int numInventorySlots() const override;
 
 	//AI New game: zero all variables (the original initializes all of them to 0)
 	void reset() override;

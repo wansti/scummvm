@@ -23,7 +23,7 @@
 
 #include "lasthalf/room.h"
 
-#include "lasthalf/gamestate.h"
+#include "lasthalf/gamestate1.h"
 #include "lasthalf/command.h"
 #include "lasthalf/sound.h"
 

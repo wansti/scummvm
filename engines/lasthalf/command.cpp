@@ -23,7 +23,7 @@
 
 #include "common/rect.h"
 
-#include "lasthalf/gamestate.h"
+#include "lasthalf/gamestate1.h"
 #include "lasthalf/room.h"
 
 namespace Lasthalf {
@@ -60,7 +60,11 @@ const char Command::kGoMsgExitMap[] = "Refer to the exit map for all possible ex
 const char Command::kSpeakPrompt[] = "Enter your sentence:";
 
 
-static bool examineGlobal(GameState1 &gs, int x, int y, ExamineResult &r) {
+static bool examineGlobal(GameState &state, int x, int y, ExamineResult &r) {
+	//AI Signature takes the GameState base like the run* entry points; the
+	//AI game-1 field accesses below downcast once here. Future game-2 dispatch
+	//AI must branch on state.gameID before calling this game-1 logic.
+	GameState1 &gs = static_cast<GameState1 &>(state);
 	// Boundary check: fires when the cursor
 	// is outside both the view screen and the inventory box — no lower y bound in original.
 	if (!((Common::Rect(300, 2, 450, 110).contains(x, y)) || (Common::Rect(1, 20, 300, 180).contains(x, y)))) {
@@ -144,17 +148,16 @@ static bool examineGlobal(GameState1 &gs, int x, int y, ExamineResult &r) {
 }
 
 void Command::runExamine(GameState &state, Room *room, int x, int y, ExamineResult &r) {
-	//AI GameState is now the common base class (interface refactor); the game-1
-	//AI field accesses in this function downcast once here. Future game-2 dispatch
-	//AI must branch on state.gameID before calling this game-1 logic.
-	GameState1 &gs = static_cast<GameState1 &>(state);
+	//AI Game-1 logic throughout (fallback text, room rules); future game-2
+	//AI dispatch must branch on state.gameID before entering here. No downcast
+	//AI needed in this function: the game-1 field access lives in examineGlobal().
 	r.reply = nullptr;
 	r.special = kExSpecialNone;
 
 	// Global entries first (boundary check, then inventory box). Equivalent to
 	// the original order because room hotspots (x < 300) and inventory
 	// hotspots (x > 300) never overlap.
-	if (examineGlobal(gs, x, y, r))
+	if (examineGlobal(state, x, y, r))
 		return;
 
 	// Room-specific entries: implemented by the current room's class
@@ -210,7 +213,11 @@ void Command::runTake(GameState &, Room *room, int x, int y, CommandResult &r) {
 // Global open rules: inventory
 // panel hotspots — the box, the matchbox and the book. Evaluated before
 // the room rules.
-static bool openGlobal(GameState1 &gs, int x, int y, CommandResult &r) {
+static bool openGlobal(GameState &state, int x, int y, CommandResult &r) {
+	//AI Signature takes the GameState base; the game-1 field accesses below
+	//AI downcast once here. Future game-2 dispatch must branch on state.gameID
+	//AI before calling this game-1 logic.
+	GameState1 &gs = static_cast<GameState1 &>(state);
 	if (Common::Rect(325, 25, 355, 55).contains(x, y) && gs.box == 2) {
 		r.message = "The box is locked!";
 		return true;
@@ -229,10 +236,9 @@ static bool openGlobal(GameState1 &gs, int x, int y, CommandResult &r) {
 }
 
 void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	//AI GameState is now the common base class (interface refactor); the game-1
-	//AI field accesses in this function downcast once here. Future game-2 dispatch
-	//AI must branch on state.gameID before calling this game-1 logic.
-	GameState1 &gs = static_cast<GameState1 &>(state);
+	//AI Game-1 logic throughout (fallback text, room rules); future game-2
+	//AI dispatch must branch on state.gameID before entering here. No downcast
+	//AI needed in this function: the game-1 field access lives in openGlobal().
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -241,7 +247,7 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 	r.clearMessage = false;
 	r.chainExamine = false;
 
-	if (openGlobal(gs, x, y, r))
+	if (openGlobal(state, x, y, r))
 		return;
 
 	if (room && room->open(x, y, r))
@@ -255,7 +261,11 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 // Global close rules:
 // inventory panel hotspots — the matchbox and the book. Evaluated
 // before the room rules
-static bool closeGlobal(GameState1 &gs, int x, int y, CommandResult &r) {
+static bool closeGlobal(GameState &state, int x, int y, CommandResult &r) {
+	//AI Signature takes the GameState base; the game-1 field accesses below
+	//AI downcast once here. Future game-2 dispatch must branch on state.gameID
+	//AI before calling this game-1 logic.
+	GameState1 &gs = static_cast<GameState1 &>(state);
 	// lm0xc83e
 	if (Common::Rect(380, 25, 410, 55).contains(x, y) && gs.matches == 4) {
 		gs.matches = 1;
@@ -272,10 +282,9 @@ static bool closeGlobal(GameState1 &gs, int x, int y, CommandResult &r) {
 }
 
 void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	//AI GameState is now the common base class (interface refactor); the game-1
-	//AI field accesses in this function downcast once here. Future game-2 dispatch
-	//AI must branch on state.gameID before calling this game-1 logic.
-	GameState1 &gs = static_cast<GameState1 &>(state);
+	//AI Game-1 logic throughout (fallback text, room rules); future game-2
+	//AI dispatch must branch on state.gameID before entering here. No downcast
+	//AI needed in this function: the game-1 field access lives in closeGlobal().
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -284,7 +293,7 @@ void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult
 	r.clearMessage = false;
 	r.chainExamine = false;
 
-	if (closeGlobal(gs, x, y, r))
+	if (closeGlobal(state, x, y, r))
 		return;
 
 	if (room && room->close(x, y, r))
@@ -449,7 +458,11 @@ static const char *const kOperateNothingHappened[19] = {
 
 // Operate handler tail, reached when no rule matched.
 // Prints the appropriate message.
-static void operateTail(GameState1 &gs, CommandResult &r) {
+static void operateTail(GameState &state, CommandResult &r) {
+	//AI Signature takes the GameState base; the game-1 field accesses below
+	//AI downcast once here. Future game-2 dispatch must branch on state.gameID
+	//AI before calling this game-1 logic.
+	GameState1 &gs = static_cast<GameState1 &>(state);
 	if (gs.selectedItem == 0) {
 		r.message = "Nothing happened!";
 		return;
@@ -460,9 +473,10 @@ static void operateTail(GameState1 &gs, CommandResult &r) {
 }
 
 void Command::runOperate(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	//AI GameState is now the common base class (interface refactor); the game-1
-	//AI field accesses in this function downcast once here. Future game-2 dispatch
-	//AI must branch on state.gameID before calling this game-1 logic.
+	//AI This function accesses game-1 fields directly (selectedItem, dropper,
+	//AI wateringCan, the carry check), so it downcasts once here; its callees
+	//AI take the GameState base. Future game-2 dispatch must branch on
+	//AI state.gameID before entering this game-1 logic.
 	GameState1 &gs = static_cast<GameState1 &>(state);
 	r.message = nullptr;
 	r.targetRoom = -1;

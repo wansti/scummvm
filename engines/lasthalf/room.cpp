@@ -20,7 +20,7 @@
  */
 
 #include "lasthalf/room.h"
-#include "lasthalf/gamestate.h"
+#include "lasthalf/gamestate1.h"
 
 namespace Lasthalf {
 

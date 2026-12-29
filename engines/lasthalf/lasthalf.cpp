@@ -390,7 +390,7 @@ void LasthalfEngine::renderGameScreen() {
 	room->drawExitGlyphs(*_graphics);
 
 	// Inventory items held in the panel box
-	drawInventory();
+	drawInventory(_gameState);
 
 	// Command list
 	_graphics->renderCommands((int)_armedCommand - 1);
@@ -416,21 +416,33 @@ void LasthalfEngine::renderGameScreen() {
 	_graphics->renderCursor(cursorPix, _cursorX, _cursorY);
 }
 
-void LasthalfEngine::drawInventory() {
+void LasthalfEngine::drawInventory(GameState &state) {
 	// Draw held items into the inventory
 	// The original engine has a quirk where item states distinguish between
 	// 0 (not held), 1 (picked up) and 2 (drawn) and the draw function increments
 	// from 1 to 2 after pickup. It's not required here but retained for correctness
 	// in case it has any side effects.
-	for (int i = 0; i < GameState1::kNumInventorySlots; i++) {
-		const GameState1::InventorySlot &slot = GameState1::kInventorySlots[i];
-		int state = _gameState.*slot.var;
-		if (state <= 0)
+	//AI Rewritten to walk the polymorphic GameState interface: each game's
+	//AI state supplies its own slot table via inventorySlots(). Verified
+	//AI against game 2's LASTHALF.EXE panel routine (lm 0x39b8-0x3dab) and
+	//AI load-path redraw (lm 0xe67b-0xeb21): same pending quirk, plus two
+	//AI slot extensions needed by game 2's bag girl (pendingQuirk=false,
+	//AI maxState=2). Game 1 behaviour is unchanged (all its slots keep
+	//AI pendingQuirk=true, maxState=0).
+	const GameState::InventorySlot *slots = state.inventorySlots();
+	const int numSlots = state.numInventorySlots();
+	for (int i = 0; i < numSlots; i++) {
+		const GameState::InventorySlot &slot = slots[i];
+		int32 cur = state.*slot.var;
+		if (cur <= 0)
 			// item not held
 			continue;
+		//AI Game 2 bag girl: states above maxState draw nothing in the original
+		if (slot.maxState > 0 && cur > slot.maxState)
+			continue;
 
-		int visual = (state & 1) ? state + 1 : state;
-		const GameState1::InventorySlotState *best = nullptr;
+		int visual = (slot.pendingQuirk && (cur & 1)) ? cur + 1 : cur;
+		const GameState::InventorySlotState *best = nullptr;
 		for (int j = 0; j < slot.numStates; j++) {
 			if (slot.states[j].state > visual)
 				break;
@@ -442,8 +454,8 @@ void LasthalfEngine::drawInventory() {
 		}
 		// Promote pending states only where the original has a pending draw
 		// for the transition (i.e. a sprite entry for the next even state).
-		if ((state & 1) && best && best->state == state + 1)
-			_gameState.*slot.var = state + 1;
+		if (slot.pendingQuirk && (cur & 1) && best && best->state == cur + 1)
+			state.*slot.var = cur + 1;
 	}
 }
 

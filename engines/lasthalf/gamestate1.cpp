@@ -19,12 +19,16 @@
  *
  */
 
-#include "lasthalf/gamestate.h"
+#include "lasthalf/gamestate1.h"
 
 #include "common/util.h"
 #include "common/serializer.h"
 
 namespace Lasthalf {
+//AI Implementation moved verbatim from gamestate.cpp, which held only
+//AI GameState1 code (the GameState base has no out-of-line members),
+//AI so gamestate.cpp was removed and module.mk now builds gamestate1.o.
+
 
 	
 //AI Pointer-to-member table over all game-1 variables, used by reset() and
@@ -122,86 +126,97 @@ void GameState1::saveLoad(Common::Serializer &ser) {
 // ----- inventory slot table -----
 
 // AXE (id 1) — GameState1::axe
-static const GameState1::InventorySlotState kAxeStates[] = {
+static const GameState::InventorySlotState kAxeStates[] = {
 	{ 2, "AXE.PIX", 343, 50 },
 };
 
 // KEY (id 3) — GameState1::key
-static const GameState1::InventorySlotState kKeyStates[] = {
+static const GameState::InventorySlotState kKeyStates[] = {
 	{ 2, "KEY.PIX", 320, 70 },
 };
 
 // BOX (id 2) — GameState1::box
-static const GameState1::InventorySlotState kBoxStates[] = {
+static const GameState::InventorySlotState kBoxStates[] = {
 	{ 2, "BOX.PIX", 330, 30 },
 };
 
 // MBOX (id 4) — GameState1::matches
-static const GameState1::InventorySlotState kMatchesStates[] = {
+static const GameState::InventorySlotState kMatchesStates[] = {
 	{ 2, "MBOX.PIX", 385, 30 },
 	{ 4, "MBOXOPEN.PIX", 385, 31 },
 };
 
 // CAN (id 10) — GameState1::wateringCan
-static const GameState1::InventorySlotState kWateringCanStates[] = {
+static const GameState::InventorySlotState kWateringCanStates[] = {
 	{ 2, "CAN.PIX", 359, 85 },
 	{ 4, "FILLCAN.PIX", 359, 85 },
 };
 
 // CANDLE (id 5) — GameState1::candle
-static const GameState1::InventorySlotState kCandleStates[] = {
+static const GameState::InventorySlotState kCandleStates[] = {
 	{ 2, "CANDLE.PIX", 340, 80 },
 	{ 4, "LITCAN.PIX", 340, 80 },
 };
 
 // TOWEL (id 6) — GameState1::towel
-static const GameState1::InventorySlotState kTowelStates[] = {
+static const GameState::InventorySlotState kTowelStates[] = {
 	{ 2, "TOWEL2.PIX", 394, 71 },
 };
 
 // DROPPER (id 7) — GameState1::dropper
-static const GameState1::InventorySlotState kDropperStates[] = {
+static const GameState::InventorySlotState kDropperStates[] = {
 	{ 2, "DROP.PIX", 420, 100 },
 	{ 4, "DROPRED.PIX", 420, 100 },
 	{ 6, "DROPGRN.PIX", 420, 100 },
 };
 
 // POD (id 13) — GameState1::blossom
-static const GameState1::InventorySlotState kBlossomStates[] = {
+static const GameState::InventorySlotState kBlossomStates[] = {
 	{ 2, "POD.PIX", 310, 30 },
 };
 
 // SHOVEL (id 12) — GameState1::shovel
-static const GameState1::InventorySlotState kShovelStates[] = {
+static const GameState::InventorySlotState kShovelStates[] = {
 	{ 2, "SHOVEL.PIX", 411, 30 },
 };
 
 // BOOK (id 15) — GameState1::book
-static const GameState1::InventorySlotState kBookStates[] = {
+static const GameState::InventorySlotState kBookStates[] = {
 	{ 2, "BKCLOSE.PIX", 305, 96 },
 	{ 4, "BKOPEN.PIX", 305, 96 },
 };
 
 // BONE (id 14) — GameState1::bone
-static const GameState1::InventorySlotState kBoneStates[] = {
+static const GameState::InventorySlotState kBoneStates[] = {
 	{ 2, "BONE.PIX", 435, 25 },
 };
 
 // FIXME: Kinda ugly
-const GameState1::InventorySlot GameState1::kInventorySlots[] = {
-	{ &GameState1::axe, ARRAYSIZE(kAxeStates), kAxeStates },  // AXE
-	{ &GameState1::key, ARRAYSIZE(kKeyStates), kKeyStates },  // KEY
-	{ &GameState1::box, ARRAYSIZE(kBoxStates), kBoxStates },  // BOX
-	{ &GameState1::matches, ARRAYSIZE(kMatchesStates), kMatchesStates },  // MBOX
-	{ &GameState1::wateringCan, ARRAYSIZE(kWateringCanStates), kWateringCanStates },  // CAN
-	{ &GameState1::candle, ARRAYSIZE(kCandleStates), kCandleStates },  // CANDLE
-	{ &GameState1::towel, ARRAYSIZE(kTowelStates), kTowelStates },  // TOWEL
-	{ &GameState1::dropper, ARRAYSIZE(kDropperStates), kDropperStates },  // DROPPER
-	{ &GameState1::blossom, ARRAYSIZE(kBlossomStates), kBlossomStates },  // POD
-	{ &GameState1::shovel, ARRAYSIZE(kShovelStates), kShovelStates },  // SHOVEL
-	{ &GameState1::book, ARRAYSIZE(kBookStates), kBookStates },  // BOOK
-	{ &GameState1::bone, ARRAYSIZE(kBoneStates), kBoneStates },  // BONE
+//AI Slot var pointers are static_cast up to the GameState base member-pointer
+//AI type (same pattern as kGameVarPtrs); all game-1 slots keep the default
+//AI pendingQuirk=true / maxState=0, so drawInventory() behaviour is unchanged.
+const GameState::InventorySlot GameState1::kInventorySlots[] = {
+	{ static_cast<int32 GameState::*>(&GameState1::axe), ARRAYSIZE(kAxeStates), kAxeStates },  // AXE
+	{ static_cast<int32 GameState::*>(&GameState1::key), ARRAYSIZE(kKeyStates), kKeyStates },  // KEY
+	{ static_cast<int32 GameState::*>(&GameState1::box), ARRAYSIZE(kBoxStates), kBoxStates },  // BOX
+	{ static_cast<int32 GameState::*>(&GameState1::matches), ARRAYSIZE(kMatchesStates), kMatchesStates },  // MBOX
+	{ static_cast<int32 GameState::*>(&GameState1::wateringCan), ARRAYSIZE(kWateringCanStates), kWateringCanStates },  // CAN
+	{ static_cast<int32 GameState::*>(&GameState1::candle), ARRAYSIZE(kCandleStates), kCandleStates },  // CANDLE
+	{ static_cast<int32 GameState::*>(&GameState1::towel), ARRAYSIZE(kTowelStates), kTowelStates },  // TOWEL
+	{ static_cast<int32 GameState::*>(&GameState1::dropper), ARRAYSIZE(kDropperStates), kDropperStates },  // DROPPER
+	{ static_cast<int32 GameState::*>(&GameState1::blossom), ARRAYSIZE(kBlossomStates), kBlossomStates },  // POD
+	{ static_cast<int32 GameState::*>(&GameState1::shovel), ARRAYSIZE(kShovelStates), kShovelStates },  // SHOVEL
+	{ static_cast<int32 GameState::*>(&GameState1::book), ARRAYSIZE(kBookStates), kBookStates },  // BOOK
+	{ static_cast<int32 GameState::*>(&GameState1::bone), ARRAYSIZE(kBoneStates), kBoneStates },  // BONE
 };
-const int GameState1::kNumInventorySlots = ARRAYSIZE(GameState1::kInventorySlots);
+
+//AI Virtual accessors for the shared LasthalfEngine::drawInventory().
+const GameState::InventorySlot *GameState1::inventorySlots() const {
+	return kInventorySlots;
+}
+
+int GameState1::numInventorySlots() const {
+	return ARRAYSIZE(kInventorySlots);
+}
 
 } // End of namespace Lasthalf

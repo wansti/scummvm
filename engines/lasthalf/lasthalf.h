@@ -33,7 +33,7 @@ namespace Common { class Serializer; }
 #include "lasthalf/pix.h"
 #include "lasthalf/graphics.h"
 #include "lasthalf/room.h"
-#include "lasthalf/gamestate.h"
+#include "lasthalf/gamestate1.h"
 #include "lasthalf/command.h"
 #include "lasthalf/sound.h"
 
@@ -77,9 +77,10 @@ public:
 	OSystem *getSystem() const { return _system; }
 	PixImage *getPix(const Common::String &filename);
 	// Game state access for subsystems
-	//AI Concrete game-1 type; upcasts to the GameState base where a
-	//AI polymorphic pointer is expected (e.g. RoomGraphics::setGameState).
-	GameState1 &gameState() { return _gameState; }
+	//AI Returns the GameState base so subsystems (RoomGraphics::setGameState,
+	//AI Command::run*) see only the shared interface; the concrete member
+	//AI below stays GameState1 until game-2 wiring adds its own state object.
+	GameState &gameState() { return _gameState; }
 
 	// Screen management
 	void setScreen(GameScreen screen);
@@ -176,7 +177,9 @@ private:
 	void renderTitleScreen();
 	void renderGameScreen();
 	void renderEndingScreen();
-	void drawInventory();
+	//AI Takes the base GameState& so the same function serves both games;
+	//AI each state's virtual inventorySlots() supplies its own slot table.
+	void drawInventory(GameState &state);
 
 	// Cursor position in screen space
 	// (Cursor position in GameState represents the game's coordinate space)
