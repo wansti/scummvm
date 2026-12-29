@@ -23,6 +23,7 @@
 #define LASTHALF_GAMESTATE_H
 
 #include "common/scummsys.h"
+#include "common/rect.h"
 
 namespace Common { class Serializer; }
 
@@ -58,6 +59,23 @@ public:
 	int32 cursorX = 0;	    // cursor X (screen pixels; game 1 clamps to [2,600])
 	int32 cursorY = 0;	    // cursor Y (screen pixels; game 1 clamps to [2,330])
 
+	//AI Hoisted from GameState1 (was an examine-specific field there) so the
+	//AI shared examine walk in Command::runExamine can read it for both games.
+	//AI ==0 required for most inventory-box examines (game 1 axe excepted);
+	//AI semantics otherwise unknown, preserved from the original engine.
+	//AI Never written by the engine (always 0), as in the original; game 2
+	//AI has no such var, inherits the always-0 default and does not
+	//AI serialize it (not in GameState2's variable table).
+	int32 examineInvFlag = 0;
+
+	//AI Examine boundary-check rects, read by Command::runExamine's shared
+	//AI examineGlobal. Game 1's examine.exe rejects clicks outside the view
+	//AI screen / inventory box (GameState1's ctor fills these); game 2's
+	//AI EXAM2.EXE has no boundary check, so GameState2 leaves both rects
+	//AI empty, which disables the check (an empty rect contains nothing).
+	Common::Rect examineViewRect;
+	Common::Rect examineInvRect;
+
 	//AI Per-game implementations live in GameState1 and GameState2.
 	virtual void reset() = 0;
 	virtual void saveLoad(Common::Serializer &ser) = 0;
@@ -75,6 +93,24 @@ public:
 		const char *pix;
 		//AI draw position: screen pixels, top-left corner
 		int x, y;
+		//AI Examine hotspot + reply for this slot state, read by the shared
+		//AI inventory walk in Command::runExamine. Empty rect / nullptr text
+		//AI = no examine reply for this state. Extracted from the originals:
+		//AI game 1 examine.exe if-chain, game 2 EXAM2.EXE lm 0x27e4-0x2e4c.
+		Common::Rect examineRect;
+		const char *examineText;
+		//AI Optional secondary examine guard: when set, the reply only fires
+		//AI while this other state var is nonzero (game 2 bag girl state 5
+		//AI also requires girlPresent != 0, EXAM2.EXE lm 0x2dbf).
+		int32 GameState::*examineGuardVar;
+
+		//AI User-provided ctor with default args so the existing 4-field
+		//AI brace initializers keep working (C++11 aggregates cannot have
+		//AI default member initializers).
+		InventorySlotState(int st, const char *p, int px, int py,
+			const Common::Rect &r = Common::Rect(), const char *text = nullptr,
+			int32 GameState::*guard = nullptr)
+			: state(st), pix(p), x(px), y(py), examineRect(r), examineText(text), examineGuardVar(guard) {}
 	};
 
 	struct InventorySlot {
@@ -94,10 +130,21 @@ public:
 		//AI above this draw nothing (game 2 bag girl: states 3/4 are
 		//AI examine-only and state 5 draws nothing in the original).
 		int maxState;
+		//AI true: this slot's examine entries fire regardless of
+		//AI examineInvFlag (game 1 axe: its examine sits outside the flag
+		//AI guard in the original examine.exe chain).
+		bool examineAlways;
+		//AI Examine priority among slots, lower wins; -1 = slot table
+		//AI position. Reproduces the original first-match-wins chain order
+		//AI where examine rects overlap; draw order is unaffected (the walk
+		//AI in Command::runExamine picks the lowest order among matches).
+		int examineOrder;
 
 		InventorySlot(int32 GameState::*v, int n, const InventorySlotState *s,
-				bool pending = true, int maxState_ = 0)
-			: var(v), numStates(n), states(s), pendingQuirk(pending), maxState(maxState_) {}
+				bool pending = true, int maxState_ = 0, bool examineAlways_ = false,
+				int examineOrder_ = -1)
+			: var(v), numStates(n), states(s), pendingQuirk(pending), maxState(maxState_),
+			  examineAlways(examineAlways_), examineOrder(examineOrder_) {}
 	};
 
 	//AI Per-game inventory tables, polled by LasthalfEngine::drawInventory().

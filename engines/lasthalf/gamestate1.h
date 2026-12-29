@@ -39,12 +39,24 @@ namespace Lasthalf {
  */
 class GameState1 : public GameState {
 public:
-	GameState1() : GameState(1) {}
+	//AI The ctor also fills the examine boundary-check rects (game 1's
+	//AI examine.exe has one; game 2's EXAM2.EXE has none, so GameState2
+	//AI leaves them empty). The message text lives in command.cpp.
+	GameState1() : GameState(1) {
+		examineViewRect = Common::Rect(1, 20, 300, 180);
+		examineInvRect = Common::Rect(300, 2, 450, 110);
+	}
 
 	// ----- Flow / identity -----
 	int32 turnCounter = 0;	// turn counter (one per action, drives the timed events at turns 40/100/150/1000)
 	int32 scoreCount = 0;	// score counter = number of dollar bills drawn
 	int32 commandMode = 0;	// command mode: 0=examine, 1=load game, 2=computer access-code dialog (set by the room-49 operate rule)
+
+	//AI ----- Book reader (room 32 laboratory book) -----
+	//AI Moved from LasthalfEngine::_bookPage. -1 = not reading (sentinel),
+	//AI 0..3 = current page. Initial value is -1, so reset() restores -1
+	//AI after zeroing the variable table.
+	int32 bookPage = -1;
 
 	// ----- Doors and passages -----
 	// For doors: 0=closed, Opening sets 1, drawing function increments to 2.
@@ -135,7 +147,9 @@ public:
 
 	// ----- examine-specific variables -----
 	int32 fileCabinetExamine = 0;	// file cabinet state
-	int32 examineInvFlag = 0;	// ==0 required for most inventory-box examines; semantics unknown, preserved from the original engine
+	//AI examineInvFlag moved up to the GameState base (gamestate.h) so the
+	//AI shared examine walk can read it; the kGameVarPtrs entry in
+	//AI gamestate1.cpp follows via a casted member pointer.
 
 	//AI ----- inventory slot table -----
 	//AI The slot structs live in the GameState base (gamestate.h) so one

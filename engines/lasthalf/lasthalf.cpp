@@ -68,6 +68,13 @@ static const char kMsgScream[] = "You hear a loud scream in the distance.";
 static const char kMsgBarkingDog[] = "You can hear a barking dog in the distance.";
 static const char kMsgPlayAgain[] = "Would you like to play again? [Y/N]";
 
+//AI QB PLAY notation of the title melody, extracted from the game
+//AI executables (game 2 LASTHALF.EXE DS:0x1dd8; game 1 lasthalf.exe
+//AI DS:0x1eaa holds the identical string). Played at the game-2 title
+//AI via Sound::playTune; the death melody (game 2 DS:0x401a, game 1
+//AI DS:0x3602, also identical) gets wired with the game-2 death flow.
+static const char kTitleTune[] = "MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A";
+
 // Savegame payload version. Bump when the serialized layout changes.
 // Backwards compatibility is not supported at this stage.
 static const uint32 kSaveVersion = 0;
@@ -83,6 +90,8 @@ static const uint32 kGhostFrameMs = 100;
 LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gameDesc)
 	: Engine(syst),
 	  _gameDescription(gameDesc),
+	  //AI Active state pointer, set in the ctor body from the game type.
+	  _state(nullptr),
 	  _graphics(nullptr),
 	  _currentScreen(kScreenTitle),
 	  _running(false),
@@ -90,16 +99,26 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 	  _cursorX(320),
 	  _cursorY(175),
 	  _armedCommand(kCmdNone),
-	  _bookPage(-1),
 	  _speakInput(false),
 	  _speakX(0),
 	  _speakY(0),
 	  _accessInput(false),
 	  _deathQuery(false),
+	  _mapPrintQuery(false),
 	  _endingTimer(0),
 	  _nextAnimTick(0) {
-	// Build the room registry
-	_rooms = buildRoomRegistry(&_gameState, &_sound);
+	//AI Select the active game state and build the matching room registry
+	//AI from the detected game type (detection.cpp sets gameType). Game 2
+	//AI uses the GameState2 object and the rooms2.cpp registry.
+	if (_gameDescription->gameType == kGameTypeLasthalf2) {
+		_state = &_gameState2;
+		//AI Registry built through _state like all other state access (the
+		//AI downcast is safe: _state was just pointed at _gameState2).
+		_rooms = buildRoomRegistry2(static_cast<GameState2 *>(_state), &_sound);
+	} else {
+		_state = &_gameState1;
+		_rooms = buildRoomRegistry(static_cast<GameState1 *>(_state), &_sound);
+	}
 }
 
 LasthalfEngine::~LasthalfEngine() {
@@ -137,14 +156,25 @@ Common::Error LasthalfEngine::run() {
 	}
 
 	// Reset game state
-	_gameState.reset();
+	//AI Resets whichever game's state is active (_state).
+	_state->reset();
 
 	// Start at title screen
 	_currentScreen = kScreenTitle;
 	_needRedraw = true;
 
 	// Play title voice (if present)
-	_sound.playLH1Sound(Sound::kVoiceWelcome);
+	if (gameID() == 2) {
+		//AI Game 2 title: PC speaker melody via QB PLAY, then the SAY.EXE
+		//AI voice INTRO.V2. Melody and voice use separate mixer handles so
+		//AI they overlap, like the original (PLAY MB runs on the timer ISR
+		//AI while SAY.EXE plays).
+		_sound.playTune(kTitleTune);
+		_sound.say("INTRO.V2");
+	} else {
+		//AI Game-1 voice file (lh1sounds.ogg).
+		_sound.playLH1Sound(Sound::kVoiceWelcome);
+	}
 
 	_running = true;
 
@@ -170,18 +200,34 @@ Common::Error LasthalfEngine::run() {
 		}
 
 		// Advance animation ticker while in game and not waiting for input
-		if (_currentScreen == kScreenGame && !_deathQuery && _bookPage < 0
+		//AI bookPage moved to GameState1 (game-1 only); the reading check
+		//AI applies to game 1 only — game 2 never reads the book.
+		if (_currentScreen == kScreenGame && !_deathQuery && !_mapPrintQuery
+			&& (gameID() != 1 || static_cast<GameState1 &>(*_state).bookPage < 0)
 			&& !_speakInput && !_accessInput && !_endingTimer) {
 			
 			const uint32 now = _system->getMillis();
 			int catchUp = 0;
 			while (now >= _nextAnimTick && catchUp++ < 50) {
 				_nextAnimTick += kAnimTickMs;
-				if (++_gameState.animCounter == 200) _gameState.animCounter = 1;
+				//AI animCounter is a GameState1 field; game 2's animation
+				//AI timing is not yet extracted, so the counter only advances
+				//AI for game 1 (the periodic redraw below is kept for both).
+				//AI Access routed through _state (downcast safe after the check).
+				if (gameID() == 1) {
+					GameState1 &gs = static_cast<GameState1 &>(*_state);
+					if (++gs.animCounter == 200)
+						gs.animCounter = 1;
+				}
 			}
 
-			// Special animation counter for the matchbox sliding animation
-			if (++_gameState.slideCounter == 100) _gameState.slideCounter = 1;
+			if (gameID() == 1) {
+				//AI Special animation counter for the matchbox sliding animation
+				//AI (GameState1 field, see above).
+				//AI Access routed through _state (downcast safe after the check).
+				GameState1 &gs = static_cast<GameState1 &>(*_state);
+				if (++gs.slideCounter == 100) gs.slideCounter = 1;
+			}
 			
 			_needRedraw = true;
 		} else {
@@ -222,7 +268,8 @@ bool LasthalfEngine::hasFeature(EngineFeature f) const {
 // header; the engine serializes the payload. 
 void LasthalfEngine::saveLoadState(Common::Serializer &ser) {
 	// Collect GameState variables
-	_gameState.saveLoad(ser);
+	//AI Serializes whichever game's state is active (polymorphic saveLoad).
+	_state->saveLoad(ser);
 
 	// Engine-level state. Enum members go through int32 temps so the same
 	// code path works in both directions: on save the temp carries the
@@ -236,7 +283,7 @@ void LasthalfEngine::saveLoadState(Common::Serializer &ser) {
 	_armedCommand = (CommandId)armed;
 	ser.syncAsSint32LE(_cursorX);
 	ser.syncAsSint32LE(_cursorY);
-	ser.syncAsSint32LE(_bookPage);
+	//AI _bookPage serialization moved into GameState1::saveLoad (var table).
 	ser.syncAsByte(_speakInput);
 	ser.syncAsSint32LE(_speakX);
 	ser.syncAsSint32LE(_speakY);
@@ -275,9 +322,16 @@ bool LasthalfEngine::canSaveGameStateCurrently(Common::U32String *msg) {
 	const char *why = nullptr;
 	if (_deathQuery)
 		why = "Cannot save during the death dialog.";
+	//AI Game-2 map print query/printout (lm 0xeef8) block saving like
+	//AI the death dialog does.
+	else if (_mapPrintQuery)
+		why = "Cannot save during the map print dialog.";
+	else if (_currentScreen == kScreenMapPrint)
+		why = "Cannot save during the map printout.";
 	else if (_endingTimer || _currentScreen == kScreenEnding)
 		why = "Cannot save during the ending.";
-	else if (_bookPage >= 0)
+	//AI bookPage is a GameState1 field (game-1 only).
+	else if (gameID() == 1 && static_cast<GameState1 &>(*_state).bookPage >= 0)
 		why = "Cannot save while reading the book.";
 	else if (_speakInput || _accessInput)
 		why = "Cannot save during text input.";
@@ -308,9 +362,18 @@ void LasthalfEngine::setScreen(GameScreen screen) {
 }
 
 void LasthalfEngine::enterRoom(int roomId) {
-	_gameState.currentRoom = roomId;
+	//AI currentRoom lives on the GameState base (shared by both games).
+	_state->currentRoom = roomId;
 	_message.clear();
 	_needRedraw = true;
+
+	//AI Game-2 room-91 entry (original room-entry code lm 0x37ec-0x37fa):
+	//AI the ghost position vars are reset to (100,100) on every entry.
+	if (gameID() == 2 && roomId == 91) {
+		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
+		gs2.ghostX = 100;
+		gs2.ghostY = 100;
+	}
 }
 
 void LasthalfEngine::updateDisplay() {
@@ -327,17 +390,29 @@ void LasthalfEngine::updateDisplay() {
 	case kScreenEnding:
 		renderEndingScreen();
 		break;
+	//AI Game-2 map printout view (lm 0xeef8)
+	case kScreenMapPrint:
+		renderMapPrintout();
+		break;
 	}
 
 	_graphics->flushToScreen();
 }
 
 void LasthalfEngine::renderTitleScreen() {
-	_graphics->renderTitle();
+	//AI Game 2 has its own extracted title screen (graphics.cpp
+	//AI renderTitle2, from LASTHALF.EXE lm 0x083e-0x0996).
+	if (gameID() == 2)
+		_graphics->renderTitle2();
+	else
+		_graphics->renderTitle();
 }
 
 void LasthalfEngine::renderEndingScreen() {
 	// A single ending screen showing an image and text
+	//AI Game-1 ending only (ROSE.PIX + letter text). Game 2's original ending
+	//AI lives in ENDP2.EXE ("You have escaped!") and is not yet implemented;
+	//AI the game-2 ending trigger is not wired either.
 	_graphics->clear(0);
 
 	PixImage *rose = getPix("ROSE.PIX");
@@ -360,17 +435,54 @@ void LasthalfEngine::renderEndingScreen() {
 	for (int i = 0; i < 11; i++) _graphics->drawText(0, 142 + 14 * i, kEndingLines[i], 15);
 }
 
+void LasthalfEngine::startMapPrint() {
+	//AI Game-2 map printout (lm 0xeef8): "Printing..." heads the printout
+	//AI screen, followed by the ASCII map and the "You may resume
+	//AI playing..." trailer (all original texts, command.cpp).
+	_message.clear();
+	_currentScreen = kScreenMapPrint;
+	_needRedraw = true;
+}
+
+void LasthalfEngine::renderMapPrintout() {
+	//AI Game-2 map printout (LASTHALF.EXE lm 0xeef8-0xf10b): the original
+	//AI prints the ASCII map to LPT1; ScummVM has no printer, so the
+	//AI printout is shown full-screen. 31 lines ("Printing..." + 29 map
+	//AI lines + trailer) at 11px leading = 341px fit the 350px screen;
+	//AI the standard 14px leading would need 434px. The X glyph occupies
+	//AI cell rows 2-10 (font.h), so 11px leading causes no pixel overlap.
+	//AI Map width: 35 chars x 8px = 280px, centered at x=180.
+	_graphics->clear(0);
+	int y = 4;
+	_graphics->drawText(180, y, Command::kMapPrintPrinting, 15);
+	y += 11;
+	for (int i = 0; i < 29; i++) {
+		_graphics->drawText(180, y, Command::kMapPrintLines[i], 15);
+		y += 11;
+	}
+	_graphics->drawText(180, y, Command::kMapPrintTrailer, 15);
+}
+
 void LasthalfEngine::renderGameScreen() {
+	//AI The frame (borders, panel frames, labels) is shared between the games:
+	//AI game 2's original uses the same border files at the same positions
+	//AI (verified lm 0x0a5f-0x0af6: LASTHAF1-4 PUT at (0,0)/(249,0)/(451,0)/
+	//AI (0,320); LASTHAF5 PUT at y=187 in the room-draw routine lm 0x3238)
+	//AI and the same panel frame rects (lm 0x4e8a-0x4edd). Only the LASTHAF4
+	//AI artwork differs ("PART II" instead of "PART I") — loaded per game dir.
 	_graphics->renderGameFrame();
 
 	// Get pointer to current room
-	const Room *room = getRoom(_gameState.currentRoom);
+	//AI currentRoom is a GameState base field.
+	const Room *room = getRoom(_state->currentRoom);
 	if (!room) {
-		warning("Room %d not found", _gameState.currentRoom);
+		warning("Room %d not found", _state->currentRoom);
 		return;
 	}
 
 	// Room name
+	//AI Game 2 prints its room name at LOCATE row 1 col 1 = pixel (0,2),
+	//AI the same position game 1 uses (lm 0x0b4b-0x0b67).
 	_graphics->renderRoomName(room->getName() ? room->getName() : "Unknown");
 
 	// Room picture
@@ -381,7 +493,12 @@ void LasthalfEngine::renderGameScreen() {
 	}
 
 	// Draw rectangle around the view screen
-	_graphics->drawRect(kRoomPicX, kRoomPicY, kRoomPicW, kRoomPicH, 15);
+	//AI Game-1 only: game 1's original draws this white frame (lm 0x1eea-
+	//AI 0x1f03); game 2's original has no equivalent rect (its room-draw
+	//AI routine lm 0x3202 PUTs the pic plus the LASTHAF5 strip at y=187),
+	//AI so the frame is skipped for game 2.
+	if (gameID() == 1)
+		_graphics->drawRect(kRoomPicX, kRoomPicY, kRoomPicW, kRoomPicH, 15);
 
 	// State-dependent sprites (items, open doors, scenery) of the current room
 	room->drawSprites(*_graphics);
@@ -390,23 +507,36 @@ void LasthalfEngine::renderGameScreen() {
 	room->drawExitGlyphs(*_graphics);
 
 	// Inventory items held in the panel box
-	drawInventory(_gameState);
+	//AI Polymorphic: each game's state supplies its own slot table.
+	drawInventory(*_state);
 
 	// Command list
+	//AI Shared: game 2's command list has identical geometry (col 60 ->
+	//AI x=472, rows 3-13 -> y=30+14k) and its padded strings place the F-key
+	//AI labels at the same pixels as game 1's right-aligned labels (verified
+	//AI against DS:0x291e-0x2a04, prints at lm 0x4481-0x45bc).
 	_graphics->renderCommands((int)_armedCommand - 1);
 
 	// Render message or room description
-	if (!_message.empty()) {
-		_graphics->renderDescription(_message);
-	} else if (room->getDescription()) {
-		_graphics->renderDescription(room->getDescription());
+	const char *desc = !_message.empty() ? _message.c_str() : room->getDescription();
+	if (desc) {
+		//AI Both games render texts with game 1's renderDescription() for now
+		//AI (user decision, pending test). Game 2's original prints at LOCATE
+		//AI row 18 col 1 -> pixel (0,240) (lm 0x4736-0x4755) and must wrap its
+		//AI 130-253-char TEXT2.DAT lines at the 80-column screen edge; the
+		//AI exact wrap behavior is not yet verified.
+		_graphics->renderDescription(desc);
 	}
 
 	// Render score counter (dollar bills) below the view screen
-	if (_gameState.scoreCount > 0) {
+	//AI Game-1 only: scoreCount is a GameState1 field; game 2's score
+	//AI display is not yet extracted.
+	if (gameID() == 1 && static_cast<GameState1 &>(*_state).scoreCount > 0) {
 		PixImage *bill = getPix("dollar.pix");
 		if (bill) {
-			for (int i = 0; i < _gameState.scoreCount; i++)
+			//AI Access routed through _state (downcast safe after the check).
+			const GameState1 &gs = static_cast<GameState1 &>(*_state);
+			for (int i = 0; i < gs.scoreCount; i++)
 				_graphics->blitPix(bill, 2 + 10 * i, 200, false);
 		}
 	}
@@ -465,6 +595,9 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	if (_endingTimer) return;
 
 	// On the title screen, any key will advance to the game
+	//AI Game 2's original waits for a non-empty key press (lm 0x0984-0x0996);
+	//AI any-key is close enough meanwhile. Game-2-specific input mapping
+	//AI (11 command buttons, exit-box clicks) is phase 2, not wired yet.
 	if (_currentScreen == kScreenTitle) {
 		setScreen(kScreenGame);
 		return;
@@ -473,6 +606,15 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	// On the ending screen, key will end the game
 	if (_currentScreen == kScreenEnding) {
 		_running = false;
+		return;
+	}
+
+	//AI Game-2 map printout view: any key returns to the game. Set
+	//AI _currentScreen directly - setScreen(kScreenGame) would call
+	//AI startNewGame() and reset the whole game.
+	if (_currentScreen == kScreenMapPrint) {
+		_currentScreen = kScreenGame;
+		_needRedraw = true;
 		return;
 	}
 
@@ -488,12 +630,31 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 		return;
 	}
 
+	//AI Game-2 map print query (lm 0xeef8): Y confirms the printer and
+	//AI remembers it (GameState2::mapPrintConfirmed, so the question is
+	//AI not asked again); N aborts back to the game. Other keys re-ask
+	//AI (original loops on invalid input, lm 0xef76).
+	if (_mapPrintQuery) {
+		if (kbd.ascii == 'y' || kbd.ascii == 'Y') {
+			_mapPrintQuery = false;
+			if (gameID() == 2)
+				static_cast<GameState2 &>(*_state).mapPrintConfirmed = 1;
+			startMapPrint();
+		} else if (kbd.ascii == 'n' || kbd.ascii == 'N') {
+			_mapPrintQuery = false;
+			_message.clear();
+			_needRedraw = true;
+		}
+		return;
+	}
+
 	// Process input for the Speak command
 	if (_speakInput) {
 		if (kbd.keycode == Common::KEYCODE_RETURN || kbd.keycode == Common::KEYCODE_KP_ENTER) {
 			_speakInput = false;
 			CommandResult res;
-			Command::runSpeak(_gameState, getRoom(_gameState.currentRoom), _speakX, _speakY, _speakSentence, res);
+			//AI Active state passed through the GameState base.
+			Command::runSpeak(*_state, getRoom(_state->currentRoom), _speakX, _speakY, _speakSentence, res);
 
 			if (res.message) showMessage(res.message);
 
@@ -538,17 +699,21 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	}
 
 	// Process input when reading the book (t to advance, q to quit)
-	if (_bookPage >= 0 && kbd.keycode != Common::KEYCODE_ESCAPE) {
+	//AI Game-1 only; page state is GameState1::bookPage (moved from
+	//AI LasthalfEngine::_bookPage).
+	if (gameID() == 1 && static_cast<GameState1 &>(*_state).bookPage >= 0 && kbd.keycode != Common::KEYCODE_ESCAPE) {
+		//AI Access routed through _state (downcast safe after the check).
+		GameState1 &gs = static_cast<GameState1 &>(*_state);
 		if (kbd.ascii == 't' || kbd.ascii == 'T') {
-			if (_bookPage < 3) {
-				_bookPage++;
+			if (gs.bookPage < 3) {
+				gs.bookPage++;
 				showBookPage();
-				if (_bookPage == 3)
+				if (gs.bookPage == 3)
 					// last page: leave reading mode
-					_bookPage = -1;
+					gs.bookPage = -1;
 			}
 		} else if (kbd.ascii == 'q' || kbd.ascii == 'Q') {
-			_bookPage = -1;
+			gs.bookPage = -1;
 		}
 		_needRedraw = true;
 		return;
@@ -584,8 +749,11 @@ void LasthalfEngine::handleMouseMove(int x, int y) {
 		_cursorX = x;
 		_cursorY = y;
 		// confine the in-game cursor to the screen borders
-		_gameState.cursorX = x < 2 ? 2 : (x > 600 ? 600 : x);
-		_gameState.cursorY = y < 2 ? 2 : (y > 330 ? 330 : y);
+		//AI cursorX/cursorY are GameState base fields. The [2,600]x[2,330]
+		//AI clamp is game 1's; game 2's original clamp is not yet verified,
+		//AI so the same clamp is applied for now.
+		_state->cursorX = x < 2 ? 2 : (x > 600 ? 600 : x);
+		_state->cursorY = y < 2 ? 2 : (y > 330 ? 330 : y);
 		_needRedraw = true;
 	}
 }
@@ -608,13 +776,27 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 		return;
 	}
 
+	//AI Game-2 map printout view: any click returns to the game (direct
+	//AI _currentScreen set - setScreen(kScreenGame) would reset the game).
+	if (_currentScreen == kScreenMapPrint) {
+		_currentScreen = kScreenGame;
+		_needRedraw = true;
+		return;
+	}
+
 	// No clicks registered while waiting for "play again?" input
 	if (_deathQuery) {
 		_needRedraw = true;
 		return;
 	}
+	//AI No clicks registered while waiting for the map print query (lm 0xeef8)
+	if (_mapPrintQuery) {
+		_needRedraw = true;
+		return;
+	}
 	// No clicks registered while reading the book
-	if (_bookPage >= 0) {
+	//AI bookPage is a GameState1 field (game-1 only).
+	if (gameID() == 1 && static_cast<GameState1 &>(*_state).bookPage >= 0) {
 		_needRedraw = true;
 		return;
 	}
@@ -626,6 +808,9 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 	}
 
 	// Clicks on the command list arm the clicked command / open the clicked dialog
+	//AI The click zone matches both games' command list geometry (verified
+	//AI for game 2 at lm 0x4481-0x45bc); game 2's original also arms via its
+	//AI own button hitboxes and exit-box clicks (phase 2, not wired yet).
 	if (x >= 460 && x < 640 && y >= 25 && y < 184) {
 		int cmdIndex = (y - 30) / 14;
 		if (cmdIndex >= 0 && cmdIndex < 8) {
@@ -647,7 +832,9 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 
 void LasthalfEngine::armCommand(CommandId cmd) {
 	// When switching away from Operate, reset the selected item
-	if (cmd != kCmdOperate) _gameState.selectedItem = 0;
+	//AI selectedItem is a GameState1 field; game 2's operate selection state
+	//AI is not yet mapped, so the reset is game-1 only.
+	if (gameID() == 1 && cmd != kCmdOperate) static_cast<GameState1 &>(*_state).selectedItem = 0;
 	// set the given command as armed
 	_armedCommand = cmd;
 	// redraw for highlighting
@@ -669,8 +856,14 @@ void LasthalfEngine::showMessage(const Common::String &msg) {
 }
 
 void LasthalfEngine::showBookPage() {
-	Common::String msg = Command::kBookReaderPages[_bookPage];
-	if (_bookPage < 3) {
+	//AI Game-1 only: page state is GameState1::bookPage; callers are
+	//AI gated on gameID() == 1, guard here as well.
+	if (gameID() != 1)
+		return;
+	//AI Access routed through _state (downcast safe after the check).
+	GameState1 &gs = static_cast<GameState1 &>(*_state);
+	Common::String msg = Command::kBookReaderPages[gs.bookPage];
+	if (gs.bookPage < 3) {
 		// Pages 1-3 wait for T/Q with the prompt
 		msg += "\n";
 		msg += Command::kBookReaderPrompt;
@@ -692,6 +885,17 @@ void LasthalfEngine::submitAccessCode() {
 }
 
 void LasthalfEngine::applyPostAction(const CommandResult &res) {
+	//AI Game-1 only: the turn counter, plant/ghost/score logic, death checks,
+	//AI the ending trigger and the timed events all read GameState1 fields.
+	//AI Game 2's post-action logic (its own turn/timed-event system) is not
+	//AI yet extracted, so nothing runs for game 2 meanwhile.
+	if (gameID() != 1)
+		return;
+
+	//AI All GameState1 field access in this function is routed through
+	//AI _state (the downcast is safe: the gameID() check above guarantees
+	//AI _state points at the GameState1 object).
+	GameState1 &gs = static_cast<GameState1 &>(*_state);
 
 	// Run through some post-action cases, increment turn counter
 	bool hubPass = res.incrementTurn;
@@ -700,16 +904,16 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 	do {
 		reenterHub = false;
 		if (hubPass) {
-			_gameState.incrementTurn();
+			gs.incrementTurn();
 			// increase counter for watered plant in room 52
-			if (_gameState.room52PlantWatered == 1)
-				_gameState.plantGrowCounter += 1;
-			if (_gameState.plantGrowCounter == 5)
-				_gameState.room52Plant = 1;
+			if (gs.room52PlantWatered == 1)
+				gs.plantGrowCounter += 1;
+			if (gs.plantGrowCounter == 5)
+				gs.room52Plant = 1;
 		}
 		if (composerPass) {
 			// draw ghost animation when platter is opened in room 39
-			if (_gameState.currentRoom == 39 && _gameState.room39PlatterCover == 1) {
+			if (gs.currentRoom == 39 && gs.room39PlatterCover == 1) {
 				static const struct {
 					const char *file;
 					int x, y;
@@ -726,22 +930,22 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 					if (i < 3)
 						_system->delayMillis(kGhostFrameMs);
 				}
-				_gameState.room39PlatterCover = 2;
+				gs.room39PlatterCover = 2;
 				_needRedraw = true;
 			}
 
 			// post-ghost state
-			if (_gameState.currentRoom == 39 && _gameState.room39PlatterCover == 3)
-				_gameState.room39PlatterCover = 2;
+			if (gs.currentRoom == 39 && gs.room39PlatterCover == 3)
+				gs.room39PlatterCover = 2;
 
 			// Some inventory actions increase the score counter
-			if (_gameState.inventoryChanged == 1) {
-				_gameState.inventoryChanged = 0;
-				_gameState.scoreCount += 1;
+			if (gs.inventoryChanged == 1) {
+				gs.inventoryChanged = 0;
+				gs.scoreCount += 1;
 			}
 
 			// check if actions in the current room resulted in death
-			Room *deathRoom = getRoom(_gameState.currentRoom);
+			Room *deathRoom = getRoom(gs.currentRoom);
 			if (deathRoom && deathRoom->death()) {
 				const char *text = deathRoom->deathText();
 				showDeathQuery(text ? text : deathRoom->getDescription());
@@ -750,7 +954,7 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 
 			// check if the ending sequence was triggered and set timer
 			// (two seconds until ending screen displays)
-			if (_gameState.currentRoom == 74 && _gameState.girlState == 4) {
+			if (gs.currentRoom == 74 && gs.girlState == 4) {
 				showMessage("'Thank You!'");
 				_endingTimer = _system->getMillis() + 2000;
 				return;
@@ -765,46 +969,56 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 }
 
 bool LasthalfEngine::runTimedEvents() {
+	//AI Game-1 only (every field read here is a GameState1 field); game 2's
+	//AI timed events are not yet extracted.
+	if (gameID() != 1)
+		return false;
+
+	//AI All GameState1 field access in this function is routed through
+	//AI _state (the downcast is safe: the gameID() check above guarantees
+	//AI _state points at the GameState1 object).
+	GameState1 &gs = static_cast<GameState1 &>(*_state);
+
 	bool reenterHub = false;
 
 	// Girl disappears from closet after discovery
-	if (_gameState.girlClosetFlag == 1) {
-		_gameState.girlClosetFlag = 0;
-		_gameState.girlState = 2;
+	if (gs.girlClosetFlag == 1) {
+		gs.girlClosetFlag = 0;
+		gs.girlState = 2;
 	}
-	if (_gameState.currentRoom == 43 && _gameState.girlState == 1)
-		_gameState.girlClosetFlag = 1;
+	if (gs.currentRoom == 43 && gs.girlState == 1)
+		gs.girlClosetFlag = 1;
 
 	// Turn 40 - Scream, girl disappears from bathroom
-	if (_gameState.turnCounter == 40 && _gameState.currentRoom != 63) {
+	if (gs.turnCounter == 40 && gs.currentRoom != 63) {
 		showMessage(kMsgScream);
 		_sound.playLH1Sound(Sound::kVoiceScream);
-		_gameState.girlState = 1;
-		_gameState.bedroomSelect = 0;
+		gs.girlState = 1;
+		gs.bedroomSelect = 0;
 	}
 	// Turn 100 - girl appears on the slab
-	if (_gameState.turnCounter == 100)
-		_gameState.girlState = 2;
+	if (gs.turnCounter == 100)
+		gs.girlState = 2;
 	// Turn 1000 — entering room 72 now results in death.
-	if (_gameState.turnCounter == 1000)
-		_gameState.girlState = 3;
+	if (gs.turnCounter == 1000)
+		gs.girlState = 3;
 	// Turn 150 - the dog appears; room 4's exit branches on dog.
-	if (_gameState.turnCounter == 150) {
+	if (gs.turnCounter == 150) {
 		showMessage(kMsgBarkingDog);
-		_gameState.dog = 1;
+		gs.dog = 1;
 	}
 	// twins occupy their bedroom up to turn 100
-	_gameState.twins = (_gameState.turnCounter <= 100) ? 1 : 0;
+	gs.twins = (gs.turnCounter <= 100) ? 1 : 0;
 	// increment studySelect (opening the secret lab, quirk of the original engine)
-	if (_gameState.studySelect == 1) {
-		_gameState.studySelect = 2;
+	if (gs.studySelect == 1) {
+		gs.studySelect = 2;
 		reenterHub = true;
 	}
 	// the fed dog disappears after 5 turns
-	if (_gameState.dog == 2)
-		_gameState.dogFedCounter += 1;
-	if (_gameState.dogFedCounter == 5)
-		_gameState.dog = 0;
+	if (gs.dog == 2)
+		gs.dogFedCounter += 1;
+	if (gs.dogFedCounter == 5)
+		gs.dog = 0;
 
 	return reenterHub;
 }
@@ -816,9 +1030,15 @@ void LasthalfEngine::showDeathQuery(const char *text) {
 
 void LasthalfEngine::startNewGame() {
 	// reset GameState and local state vars
-	_gameState.reset();
+	//AI Resets whichever game's state is active.
+	_state->reset();
+	//AI Game 2 starts with a pending-lit torch: the original sets the torch
+	//AI var (DS:0x197c) to 3.0 during the title sequence (lm 0x0846), so the
+	//AI first panel draw shows TORCHLIT.PIX and promotes the var to 4.
+	if (gameID() == 2)
+		static_cast<GameState2 &>(*_state).torch = 3;
 	_armedCommand = kCmdNone;
-	_bookPage = -1;
+	//AI _bookPage reset moved into GameState1::reset() (sentinel -1).
 	_speakInput = false;
 	_speakSentence.clear();
 	_accessInput = false;
@@ -827,8 +1047,9 @@ void LasthalfEngine::startNewGame() {
 	_endingTimer = 0;
 	_cursorX = 50;
 	_cursorY = 50;
-	_gameState.cursorX = 50;
-	_gameState.cursorY = 50;
+	//AI cursorX/cursorY are GameState base fields.
+	_state->cursorX = 50;
+	_state->cursorY = 50;
 	enterRoom(0);
 
 	CommandResult res;
@@ -844,30 +1065,61 @@ void LasthalfEngine::startNewGame() {
 
 void LasthalfEngine::processExamine() {
 	ExamineResult res;
-	Command::runExamine(_gameState, getRoom(_gameState.currentRoom), _gameState.cursorX, _gameState.cursorY, res);
+	//AI Active state passed through the GameState base; cursorX/cursorY and
+	//AI currentRoom are base fields shared by both games.
+	Command::runExamine(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
 	// process special cases: reading the book and using the computer
+	//AI Game-1 specials only; game 2's runExamine never sets res.special
+	//AI (its book/computer equivalents are not yet extracted).
 	switch (res.special) {
 	case kExSpecialBookReader:
-		_bookPage = 0;
-		showBookPage();
+		//AI Game-1 only: page state is GameState1::bookPage.
+		if (gameID() == 1) {
+			//AI Access routed through _state (downcast safe after the check).
+			static_cast<GameState1 &>(*_state).bookPage = 0;
+			showBookPage();
+		}
 		break;
 	case kExSpecialAccessCode:
 		_accessInput = true;
 		_accessCode.clear();
 		showMessage(Command::kAccessCodePrompt);
 		break;
+	//AI Game-2 map print (LASTHALF.EXE lm 0xeef8): the original asks
+	//AI "The map requires a printer! Is your printer ready? [Y/N]" on
+	//AI every map click; per user request the question appears only until
+	//AI the first Y (GameState2::mapPrintConfirmed), then yes is assumed.
+	//AI "The printer is not ready!" (desc@DS:0x465a) cannot occur here
+	//AI (no LPT1).
+	case kExSpecialMapPrint:
+		if (gameID() == 2) {
+			GameState2 &gs2 = static_cast<GameState2 &>(*_state);
+			if (gs2.mapPrintConfirmed == 0) {
+				_mapPrintQuery = true;
+				showMessage(Command::kMapPrintQuery);
+			} else {
+				startMapPrint();
+			}
+		}
+		break;
 	default:
 		if (res.reply) showMessage(res.reply);
 		break;
 	}
+	//AI Game-2 in-game examine pre-rules can move rooms (LASTHALF.EXE
+	//AI button-1 chain lm 0x6e98: rooms 94/91/59 -> 95/104/66); game 1
+	//AI never sets targetRoom (-1).
+	if (res.targetRoom >= 0)
+		enterRoom(res.targetRoom);
 	_needRedraw = true;
 }
 
 // FIXME: Avoid duplicate code
 void LasthalfEngine::processGo() {
 	CommandResult res;
-	Command::runGo(_gameState, getRoom(_gameState.currentRoom), _gameState.cursorX, _gameState.cursorY, res);
+	//AI Active state passed through the GameState base (see processExamine).
+	Command::runGo(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
 	if (res.message) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
@@ -878,7 +1130,8 @@ void LasthalfEngine::processGo() {
 
 void LasthalfEngine::processTake() {
 	CommandResult res;
-	Command::runTake(_gameState, getRoom(_gameState.currentRoom), _gameState.cursorX, _gameState.cursorY, res);
+	//AI Active state passed through the GameState base (see processExamine).
+	Command::runTake(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
 	if (res.message) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
@@ -889,7 +1142,8 @@ void LasthalfEngine::processTake() {
 
 void LasthalfEngine::processOpen() {
 	CommandResult res;
-	Command::runOpen(_gameState, getRoom(_gameState.currentRoom), _gameState.cursorX, _gameState.cursorY, res);
+	//AI Active state passed through the GameState base (see processExamine).
+	Command::runOpen(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
 	if (res.message) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
@@ -900,7 +1154,8 @@ void LasthalfEngine::processOpen() {
 
 void LasthalfEngine::processClose() {
 	CommandResult res;
-	Command::runClose(_gameState, getRoom(_gameState.currentRoom), _gameState.cursorX, _gameState.cursorY, res);
+	//AI Active state passed through the GameState base (see processExamine).
+	Command::runClose(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
 	if (res.message) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
@@ -911,7 +1166,8 @@ void LasthalfEngine::processClose() {
 
 void LasthalfEngine::processHit() {
 	CommandResult res;
-	Command::runHit(_gameState, getRoom(_gameState.currentRoom), _gameState.cursorX, _gameState.cursorY, res);
+	//AI Active state passed through the GameState base (see processExamine).
+	Command::runHit(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
 	if (res.message) showMessage(res.message);
 	else if (res.clearMessage) _message.clear();
@@ -924,7 +1180,11 @@ void LasthalfEngine::processHit() {
 void LasthalfEngine::processSpeak() {
 	CommandResult res;
 	// Command is not executed if the cursor is outside the view screen
-	if (Command::speakBoundary(_gameState.cursorX, _gameState.cursorY, res)) {
+	//AI speakBoundary is game-1 logic (view-screen rect + game-1 message);
+	//AI game 2's speak handler chain (lm 0xcf81+) is not yet extracted, so
+	//AI the boundary check is skipped for game 2 and the prompt below uses
+	//AI game 1's prompt text meanwhile.
+	if (gameID() == 1 && Command::speakBoundary(_state->cursorX, _state->cursorY, res)) {
 		showMessage(res.message);
 		_needRedraw = true;
 		return;
@@ -934,16 +1194,18 @@ void LasthalfEngine::processSpeak() {
 	// (FIXME: not sure if it's actually relevant anywhere)
 	_speakInput = true;
 	_speakSentence.clear();
-	_speakX = _gameState.cursorX;
-	_speakY = _gameState.cursorY;
+	//AI cursorX/cursorY are GameState base fields.
+	_speakX = _state->cursorX;
+	_speakY = _state->cursorY;
 	showMessage(Command::kSpeakPrompt);
 }
 
 void LasthalfEngine::processOperate() {
-	// Two-phase command: the selection state (_gameState.selectedItem)
-	// persists across clicks — see Command::runOperate.
+	//AI Two-phase command: the selection state (_gameState1.selectedItem,
+	//AI a GameState1 field) persists across clicks — see Command::runOperate.
 	CommandResult res;
-	Command::runOperate(_gameState, getRoom(_gameState.currentRoom), _gameState.cursorX, _gameState.cursorY, res);
+	//AI Active state passed through the GameState base (see processExamine).
+	Command::runOperate(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
 	// Some operate rules clear the message window
 	if (res.message) showMessage(res.message);
@@ -961,8 +1223,17 @@ void LasthalfEngine::processOperate() {
 
 void LasthalfEngine::processCommand(CommandId cmd) {
 	// Watch for state changes where a sound is played on the first change
-	const int32 doorFrontBefore = _gameState.doorFront;
-	const int32 studySelectBefore = _gameState.studySelect;
+	//AI doorFront/studySelect are GameState1 fields; the sound triggers below
+	//AI are game-1 logic (game 2's sound triggers are not yet extracted), so
+	//AI the before-values are only read for game 1.
+	int32 doorFrontBefore = 0;
+	int32 studySelectBefore = 0;
+	if (gameID() == 1) {
+		//AI Access routed through _state (downcast safe after the check).
+		const GameState1 &gs = static_cast<GameState1 &>(*_state);
+		doorFrontBefore = gs.doorFront;
+		studySelectBefore = gs.studySelect;
+	}
 
 	if (cmd == kCmdExamine)
 		processExamine();
@@ -984,10 +1255,15 @@ void LasthalfEngine::processCommand(CommandId cmd) {
 		return;
 
 	// Play sound when front door and secret lab are first opened
-	if (doorFrontBefore == 0 && _gameState.doorFront == 1)
-		_sound.playLH1Sound(Sound::kVoiceGoodEvening);
-	if (studySelectBefore == 0 && _gameState.studySelect != 0)
-		_sound.playLH1Sound(Sound::kVoiceOnlyFools);
+	//AI Game-1 only, see the before-value reads above.
+	if (gameID() == 1) {
+		//AI Access routed through _state (downcast safe after the check).
+		const GameState1 &gs = static_cast<GameState1 &>(*_state);
+		if (doorFrontBefore == 0 && gs.doorFront == 1)
+			_sound.playLH1Sound(Sound::kVoiceGoodEvening);
+		if (studySelectBefore == 0 && gs.studySelect != 0)
+			_sound.playLH1Sound(Sound::kVoiceOnlyFools);
+	}
 }
 
 PixImage *LasthalfEngine::getPix(const Common::String &filename) {

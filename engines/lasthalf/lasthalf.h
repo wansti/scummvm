@@ -34,6 +34,9 @@ namespace Common { class Serializer; }
 #include "lasthalf/graphics.h"
 #include "lasthalf/room.h"
 #include "lasthalf/gamestate1.h"
+//AI GameState2 is included here because the engine owns both concrete
+//AI state objects as members (see below).
+#include "lasthalf/gamestate2.h"
 #include "lasthalf/command.h"
 #include "lasthalf/sound.h"
 
@@ -55,7 +58,10 @@ static const int kScreenHeight = 350;
 enum GameScreen {
 	kScreenTitle,
 	kScreenGame,
-	kScreenEnding
+	kScreenEnding,
+	//AI Game-2 map printout view (lm 0xeef8; ScummVM shows the LPT1
+	//AI printout full-screen since there is no printer)
+	kScreenMapPrint
 };
 
 class LasthalfEngine : public Engine {
@@ -77,10 +83,14 @@ public:
 	OSystem *getSystem() const { return _system; }
 	PixImage *getPix(const Common::String &filename);
 	// Game state access for subsystems
-	//AI Returns the GameState base so subsystems (RoomGraphics::setGameState,
-	//AI Command::run*) see only the shared interface; the concrete member
-	//AI below stays GameState1 until game-2 wiring adds its own state object.
-	GameState &gameState() { return _gameState; }
+	//AI Returns the active game's state through the GameState base so
+	//AI subsystems (RoomGraphics::setGameState, Command::run*) see only the
+	//AI shared interface. _state points at _gameState1 or _gameState2
+	//AI depending on the detected game type (set in the ctor).
+	GameState &gameState() { return *_state; }
+	//AI Active game identity (1 = LHoD I, 2 = LHoD II), read off the active
+	//AI state; used for all game-specific branching in the engine.
+	int gameID() const { return _state->gameID; }
 
 	// Screen management
 	void setScreen(GameScreen screen);
@@ -92,9 +102,12 @@ public:
 private:
 	const LasthalfGameDescription *_gameDescription;
 
-	//AI GameState1: the game-1 concrete state (was GameState before the
-	//AI interface refactor moved the game-1 fields into GameState1).
-	GameState1 _gameState;
+	//AI Both games' concrete states are owned here; exactly one is active.
+	//AI _state (set in the ctor from the detected game type) points at the
+	//AI active one and is what gameState()/gameID() expose.
+	GameState1 _gameState1;
+	GameState2 _gameState2;
+	GameState *_state;
 	Sound _sound;
 
 	// Room registry: owned by the engine, built at construction.
@@ -148,6 +161,10 @@ private:
 	void showDeathQuery(const char *text);
 	bool _deathQuery;
 
+	//AI Game-2 map print (lm 0xeef8): Y/N query state and printout view
+	bool _mapPrintQuery;
+	void startMapPrint();
+
 	// Timer for the ending sequence
 	uint32 _endingTimer;
 
@@ -159,8 +176,9 @@ private:
 
 	// Special examine case for the book in the laboratory
 	// (requires user input to turn pages)
+	//AI Page state moved to GameState1::bookPage (game-1 only); all
+	//AI book processing in lasthalf.cpp is gated on gameID() == 1.
 	void showBookPage();
-	int _bookPage;
 
 	// Handle user input for the Speak command
 	bool _speakInput;
@@ -177,6 +195,8 @@ private:
 	void renderTitleScreen();
 	void renderGameScreen();
 	void renderEndingScreen();
+	//AI Game-2 map printout view (lm 0xeef8-0xf10b)
+	void renderMapPrintout();
 	//AI Takes the base GameState& so the same function serves both games;
 	//AI each state's virtual inventorySlots() supplies its own slot table.
 	void drawInventory(GameState &state);

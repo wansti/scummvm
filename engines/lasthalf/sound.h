@@ -23,10 +23,8 @@
 #define LASTHALF_SOUND_H
 
 #include "common/scummsys.h"
-
-#ifdef USE_VORBIS
+#include "common/str.h"
 #include "audio/mixer.h"
-#endif
 
 namespace Lasthalf {
 
@@ -63,15 +61,34 @@ public:
 	// line can be interrupted with stop().
 	void playLH1Sound(VoiceLine line);
 
+	//AI Plays a game-2 voice file in the Covox SAY "V2" format (3-bit ADPCM,
+	//AI decoded in sound.cpp). Analogous to playLH1Sound: shares the same
+	//AI handle, so stop() interrupts whichever sound is playing. Silent
+	//AI when the file is missing or has an unsupported format.
+	void say(const Common::String &filename);
+
+	//AI Plays a PC speaker melody given as QB PLAY notation (parsed and
+	//AI synthesized by PlayTune, play.cpp). Uses a dedicated music handle
+	//AI so it can overlap with voice playback, like the original where
+	//AI PLAY MB runs on the timer ISR while SAY.EXE plays. stop()
+	//AI interrupts both melody and voice.
+	void playTune(const char *notation);
+
 	// Interrupts the voice line currently playing (if any).
 	void stop();
 
 private:
+	//AI stop() interrupts both handles; these interrupt only one.
+	void stopVoice();
+	void stopMusic();
+
+	Audio::SoundHandle _currentHandle;
+	bool _handleActive = false;
+	Audio::SoundHandle _musicHandle;
+	bool _musicActive = false;
 #ifdef USE_VORBIS
 	byte *_soundData = nullptr;       // in-memory copy of lh1sounds.ogg
 	uint32 _soundSize = 0;
-	Audio::SoundHandle _currentHandle;
-	bool _handleActive = false;
 #endif
 };
 

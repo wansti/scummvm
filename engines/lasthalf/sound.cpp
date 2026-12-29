@@ -20,17 +20,21 @@
  */
 
 #include "lasthalf/sound.h"
+#include "lasthalf/play.h"
 
+#include "common/array.h"
 #include "common/file.h"
 #include "common/memstream.h"
 #include "common/path.h"
 #include "common/system.h"
 #include "common/util.h"
 
+#include "audio/decoders/raw.h"
+#include "audio/mixer.h"
+
 #ifdef USE_VORBIS
 #include "audio/audiostream.h"
 #include "audio/decoders/vorbis.h"
-#include "audio/mixer.h"
 #endif
 
 namespace Lasthalf {
@@ -108,12 +112,195 @@ void Sound::playLH1Sound(VoiceLine line) {
 }
 
 void Sound::stop() {
-#ifdef USE_VORBIS
+	stopVoice();
+	stopMusic();
+}
+
+//AI Interrupts only the voice handle (say/playLH1Sound), leaving any
+//AI melody on the music handle playing.
+void Sound::stopVoice() {
 	if (_handleActive) {
 		g_system->getMixer()->stopHandle(_currentHandle);
 		_handleActive = false;
 	}
-#endif
+}
+
+//AI Interrupts only the music handle (playTune).
+void Sound::stopMusic() {
+	if (_musicActive) {
+		g_system->getMixer()->stopHandle(_musicHandle);
+		_musicActive = false;
+	}
+}
+
+//AI --- Game-2 V2 voice playback (Covox SAY 3.33) ---
+//AI Format reverse-engineered from SAY.EXE. A V2 file has a 16-byte header
+//AI (8-byte magic FF 55 FF AA FF 55 FF AA, type byte 0x83, rate byte,
+//AI 6 reserved bytes) followed by 3-byte groups encoding 8 ADPCM codes
+//AI each (2.67 bits/sample). FF AA AA ends the stream; FF 55 55 + 16-bit
+//AI count emits a silence run of (count + 0x1b) samples of 0x80 and resets
+//AI the decoder state.
+
+//AI ADPCM step table: 49 16-bit words from SAY.EXE (DS:0x9ae). The player
+//AI clamps the table index (a byte offset, always even) to 0x60.
+static const uint16 kV2StepTable[49] = {
+	256,  279,  304,  332,  362,  395,  431,  470,  512,  558,
+	609,  664,  724,  790,  861,  939,  1024, 1117, 1218, 1328,
+	1448, 1579, 1722, 1878, 2048, 2233, 2435, 2656, 2896, 3158,
+	3444, 3756, 4096, 4467, 4871, 5312, 5793, 6317, 6889, 7512,
+	8192, 8933, 9742, 10624, 11585, 12634, 13777, 15024, 16384
+};
+
+//AI Decodes a V2 file to unsigned 8-bit mono PCM. Returns false when the
+//AI header is bad or the type is unsupported. On success *pcmOut holds a
+//AI malloc'd buffer (makeRawStream frees it with free()), *pcmSizeOut its
+//AI length in bytes and *rateOut the sample rate in Hz.
+static bool decodeV2(const byte *data, uint32 size, byte **pcmOut, uint32 *pcmSizeOut, uint32 *rateOut) {
+	static const byte kV2Magic[8] = { 0xff, 0x55, 0xff, 0xaa, 0xff, 0x55, 0xff, 0xaa };
+	if (size < 19 || memcmp(data, kV2Magic, 8) != 0)
+		return false;
+	if (data[8] != 0x83) {
+		warning("decodeV2: unsupported V2 type 0x%02x", data[8]);
+		return false;
+	}
+	uint32 rateCode = data[9] ? data[9] : 0x84;
+	//AI SAY.EXE programs PIT channel 2 with period (256 - rateCode) clocks
+	//AI at 1193180 Hz, so the sample rate is 1193180 / (256 - rateCode)
+	//AI (rate byte 132 -> ~9622 Hz).
+	*rateOut = 1193180 / (256 - rateCode);
+
+	Common::Array<byte> pcm;
+	uint32 pos = 16;
+	int32 acc = 0x8000;
+	int index = 0;  //AI byte offset into kV2StepTable (always even)
+	while (pos + 3 <= size) {
+		byte b0 = data[pos], b1 = data[pos + 1], b2 = data[pos + 2];
+		pos += 3;
+		if (b0 == 0xff) {
+			uint16 marker = (uint16)(b1 | (b2 << 8));
+			if (marker == 0xaaaa)
+				break;  //AI end marker
+			if (marker == 0x5555) {
+				//AI silence run: 16-bit count + 0x1b samples of 0x80
+				if (pos + 2 > size)
+					break;
+				uint32 count = (uint32)(data[pos] | (data[pos + 1] << 8)) + 0x1b;
+				pos += 2;
+				acc = 0x8000;
+				index = 0;
+				for (uint32 i = 0; i < count; i++)
+					pcm.push_back(0x80);
+				continue;
+			}
+			//AI any other 0xff group is normal data
+		}
+		for (int k = 0; k < 8; k++) {
+			int shift = 7 - k;
+			int code = (((b0 >> shift) & 1) << 2) | (((b1 >> shift) & 1) << 1) | ((b2 >> shift) & 1);
+			int c2 = code & 3;
+			int32 step = kV2StepTable[index >> 1];
+			int32 delta = (step >> 1) + c2 * step;
+			if (code < 4) {
+				acc += delta;
+				if (acc > 0xffff)
+					acc = 0xffff;
+			} else {
+				acc -= delta;
+				if (acc < 0)
+					acc = 0;
+			}
+			switch (c2) {
+			case 3:  index = MIN(index + 16, 0x60); break;
+			case 2:  index = MIN(index + 4, 0x60); break;
+			case 1:  index = MAX(index - 2, 0); break;
+			default: index = MAX(index - 4, 0); break;
+			}
+			int sample = (acc >> 8) + ((acc & 0xff) >= 0x80 ? 1 : 0);
+			pcm.push_back((byte)MIN(sample, 0xff));
+		}
+	}
+	if (pcm.empty())
+		return false;
+	*pcmSizeOut = pcm.size();
+	*pcmOut = (byte *)malloc(*pcmSizeOut);
+	if (!*pcmOut)
+		return false;
+	memcpy(*pcmOut, &pcm[0], *pcmSizeOut);
+	return true;
+}
+
+//AI Plays a game-2 V2 voice file. Shares the voice handle with
+//AI playLH1Sound so stop() interrupts whichever voice is playing; say()
+//AI stops any currently playing voice first (the original runs SAY.EXE
+//AI as a child process, so its voice lines never overlap either). A
+//AI melody on the music handle keeps playing.
+void Sound::say(const Common::String &filename) {
+	Common::File file;
+	//AI Game-2 data files are uppercase on disk; try the name as given,
+	//AI then uppercase, then lowercase (mirrors PixImage::loadFromFile).
+	if (!file.open(Common::Path(filename, '/'))) {
+		Common::String upper(filename);
+		upper.toUppercase();
+		if (!file.open(Common::Path(upper, '/'))) {
+			Common::String lower(filename);
+			lower.toLowercase();
+			if (!file.open(Common::Path(lower, '/'))) {
+				warning("Sound::say: cannot open %s", filename.c_str());
+				return;
+			}
+		}
+	}
+	uint32 size = file.size();
+	byte *data = (byte *)malloc(size);
+	if (!data || file.read(data, size) != size) {
+		warning("Sound::say: cannot read %s", filename.c_str());
+		free(data);
+		return;
+	}
+	file.close();
+
+	byte *pcm = nullptr;
+	uint32 pcmSize = 0, rate = 0;
+	bool ok = decodeV2(data, size, &pcm, &pcmSize, &rate);
+	free(data);
+	if (!ok) {
+		warning("Sound::say: %s is not a supported V2 file", filename.c_str());
+		return;
+	}
+
+	stopVoice();
+	//AI Ownership chain: malloc'd PCM buffer -> MemoryReadStream
+	//AI (DisposeAfterUse::YES, frees with free()) -> raw stream -> mixer
+	//AI autofree, so the buffer lives exactly as long as playback.
+	Audio::SeekableAudioStream *stream = Audio::makeRawStream(pcm, pcmSize, (int)rate, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
+	g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_currentHandle, stream);
+	_handleActive = true;
+}
+
+//AI Plays a QB PLAY melody (PC speaker tune) on the dedicated music
+//AI handle, so it can overlap with voice playback like the original.
+//AI The notation is parsed and rendered to a square wave by PlayTune
+//AI (play.cpp); the PCM buffer ownership chain is the same as in say()
+//AI (malloc -> raw stream -> mixer autofree).
+void Sound::playTune(const char *notation) {
+	PlayTune tune;
+	if (!tune.parse(notation)) {
+		warning("Sound::playTune: cannot parse tune notation");
+		return;
+	}
+	const uint32 rate = 22050;
+	uint32 size = tune.renderSize(rate);
+	if (size == 0)
+		return;
+	byte *pcm = (byte *)malloc(size);
+	if (!pcm)
+		return;
+	tune.render(pcm, rate);
+
+	stopMusic();
+	Audio::SeekableAudioStream *stream = Audio::makeRawStream(pcm, size, (int)rate, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
+	g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_musicHandle, stream);
+	_musicActive = true;
 }
 
 } // End of namespace Lasthalf

@@ -24,6 +24,7 @@
 #include "common/rect.h"
 
 #include "lasthalf/gamestate1.h"
+#include "lasthalf/gamestate2.h"
 #include "lasthalf/room.h"
 
 namespace Lasthalf {
@@ -32,6 +33,55 @@ namespace Lasthalf {
 
 const char Command::kExamineFallback[] =
 	"Try repositioning the cursor on an 'interesting' object.";
+
+//AI Game-2 no-match default, extracted from EXAM2.EXE (string descriptor
+//AI @DS:0x3154, printed when the entry chain finds no match).
+const char Command::kExamineFallback2[] =
+	"Try repositioning the arrow on an 'Interesting Object!'";
+
+//AI Map printout lines, machine-extracted verbatim from LASTHALF.EXE
+//AI descs@DS:0x4678-0x49ea (printed at lm 0xef9b-0xf0f1). Leading spaces
+//AI are significant (ASCII-art floor plan).
+const char *const Command::kMapPrintLines[29] = {
+	"       XXXXX",
+	"       X   X",
+	"XXXXXXXX   X",
+	"X          X",
+	"XXXXXX  XXXX       XXXXX",
+	"X       X          X   X",
+	"X   XXXXX          X   X",
+	"X       X          X   X   XXXXX",
+	"X   XX  XXXXXXXXXXXX   X   X   X",
+	"X   X          X       X   X   X",
+	"XXXXXXXXXX  X  X  XXXXXXXXXX   X",
+	"X ROOM      X  X  X    X       X",
+	"XXXXXXXXXXXXX  X  X    X   X   X",
+	"            X     X    X   X   X",
+	"            XXXX  X    X   X   X",
+	"               X  XXXXXX   X   X",
+	"               X           X   X",
+	"               XXXXXXXXX   XXXXX",
+	"                       X   X",
+	"                       X   X",
+	"                   XXXXX   X",
+	"                   X       X",
+	"      XXXXXXXXXXXXXX   XXXXXXX",
+	"      X         X            X",
+	"      XXXXXXX   X   XXXXXX   XXXXXX",
+	"            X       X    X        X",
+	"      XXXXXXX   XXXXX    XXXXXXXXXX",
+	"      X         X",
+	"      XXXXXXXXXXX",
+};
+
+//AI desc@DS:0x4a00 (printed at lm 0xf0fc), the printout trailer.
+const char Command::kMapPrintTrailer[] = "You may resume playing...";
+
+//AI desc@DS:0x460e (printed at lm 0xef00), the printer question.
+const char Command::kMapPrintQuery[] = "The map requires a printer! Is your printer ready? [Y/N]";
+
+//AI desc@DS:0x464a (printed at lm 0xef3e).
+const char Command::kMapPrintPrinting[] = "Printing...";
 
 const char *const Command::kBookReaderPages[4] = {
 	"BOOKMARK 1 (pg. 78): Red of liquid, heat of flame. Give a drop to become quite  tame.",
@@ -57,119 +107,119 @@ const char Command::kGoMsgAlreadyOpen[] = "The door is already open!";
 const char Command::kGoMsgReposition[] = "Reposition the cursor inside the exit box.";
 const char Command::kGoMsgBounds[] = "That command can only be used within the view screen or exit box.";
 const char Command::kGoMsgExitMap[] = "Refer to the exit map for all possible exits.";
+
+//AI Game-2 go fallback texts (LASTHALF.EXE lm 0xabf8/0xac30/0xac44). The
+//AI exit-map text differs from game 1's kGoMsgExitMap only in punctuation.
+const char Command::kGoMsgBounds2[] = "You cannot use the GO command outside of the view screen or exit box!";
+const char Command::kGoMsgFeelExits2[] = "You must feel around for the exits in the EXIT BOX!";
+const char Command::kGoMsgExitMap2[] = "Refer to the exit map for all possible exits!";
+
+//AI Game-2 take messages (LASTHALF.EXE take chain lm 0x7379 and tail lm 0x7ecf).
+const char Command::kTakeMsgAlreadyHave2[] = "If it's in your inventory, you already have it!";
+const char Command::kTakeMsgBounds2[] = "You can't use the TAKE command outside of the view screen!";
 const char Command::kSpeakPrompt[] = "Enter your sentence:";
 
 
 static bool examineGlobal(GameState &state, int x, int y, ExamineResult &r) {
-	//AI Signature takes the GameState base like the run* entry points; the
-	//AI game-1 field accesses below downcast once here. Future game-2 dispatch
-	//AI must branch on state.gameID before calling this game-1 logic.
-	GameState1 &gs = static_cast<GameState1 &>(state);
-	// Boundary check: fires when the cursor
-	// is outside both the view screen and the inventory box — no lower y bound in original.
-	if (!((Common::Rect(300, 2, 450, 110).contains(x, y)) || (Common::Rect(1, 20, 300, 180).contains(x, y)))) {
+	//AI Boundary check: game 1's examine.exe rejects clicks outside the view
+	//AI screen / inventory box. The rects come from the state (GameState1's
+	//AI ctor fills them); game 2's EXAM2.EXE has no boundary check, so its
+	//AI empty rects disable the check here. Message text kept with the other
+	//AI command texts in this file.
+	if (!state.examineViewRect.isEmpty() &&
+		!state.examineInvRect.contains(x, y) && !state.examineViewRect.contains(x, y)) {
 		r.reply = "That command can only be used within the view screen or inventory box.";
 		return true;
 	}
-	
-	if (Common::Rect(345, 45, 400, 70).contains(x, y) && gs.axe == 2) {
-		r.reply = "This axe is made from the finest steel.";
-		return true;
+
+	//AI Inventory walk over the state's slot table - data-driven replacement
+	//AI for the original hardcoded if-chains (game 1 examine.exe; game 2
+	//AI EXAM2.EXE lm 0x27e4-0x2e4c). Exact match on the raw slot var value;
+	//AI among all matching entries the lowest examineOrder wins (slot table
+	//AI position when examineOrder is -1), which reproduces the original
+	//AI first-match-wins chain order where examine rects overlap.
+	const GameState::InventorySlot *slots = state.inventorySlots();
+	const GameState::InventorySlotState *best = nullptr;
+	int bestOrder = 0;
+	for (int i = 0; i < state.numInventorySlots(); i++) {
+		const GameState::InventorySlot &slot = slots[i];
+		//AI examineInvFlag gates all inventory examines except examineAlways
+		//AI slots (game 1 axe: its examine sits outside the flag guard in
+		//AI the original chain).
+		if (state.examineInvFlag != 0 && !slot.examineAlways)
+			continue;
+		int32 cur = state.*slot.var;
+		if (cur <= 0)
+			continue;
+		for (int j = 0; j < slot.numStates; j++) {
+			const GameState::InventorySlotState &st = slot.states[j];
+			if (st.state != cur || !st.examineText)
+				continue;
+			//AI Secondary guard var (game 2 bag girl state 5 also requires
+			//AI girlPresent != 0, EXAM2.EXE lm 0x2dbf).
+			if (st.examineGuardVar && state.*(st.examineGuardVar) == 0)
+				continue;
+			if (!st.examineRect.contains(x, y))
+				continue;
+			int order = slot.examineOrder >= 0 ? slot.examineOrder : i;
+			if (!best || order < bestOrder) {
+				best = &st;
+				bestOrder = order;
+			}
+		}
 	}
-	if (gs.examineInvFlag == 0)
-	{
-		// Examining inventory items
-		if (Common::Rect(325, 25, 350, 50).contains(x, y) && gs.box == 2) {
-			r.reply = "The box is locked.";
-			return true;
-		}
-		
-		if (Common::Rect(315, 65, 325, 75).contains(x, y) && gs.key > 1) {
-			r.reply = "The key is made of solid gold.";
-			return true;
-		}
-		
-		if (Common::Rect(380, 25, 420, 55).contains(x, y) && gs.matches == 2) {
-			r.reply = "The box of matches is closed.";
-			return true;
-		}
-		
-		if (Common::Rect(380, 25, 420, 55).contains(x, y) && gs.matches == 4) {
-			r.reply = "The box of matches is open.";
-			return true;
-		}
-		
-		if (Common::Rect(390, 70, 420, 100).contains(x, y) && gs.towel == 2) {
-			r.reply = "This is a fluffy white towel.";
-			return true;
-		}
-		
-		if (Common::Rect(405, 100, 430, 110).contains(x, y) && gs.dropper == 2) {
-			r.reply = "The dropper is empty.";
-			return true;
-		}
-		
-		if (Common::Rect(405, 100, 430, 110).contains(x, y) && gs.dropper == 4) {
-			r.reply = "The dropper is filled with a red liquid.";
-			return true;
-		}
-		
-		if (Common::Rect(405, 100, 430, 110).contains(x, y) && gs.dropper == 6) {
-			r.reply = "The dropper is filled with a green liquid.";
-			return true;
-		}
-		
-		if (Common::Rect(425, 20, 450, 35).contains(x, y) && gs.bone == 2) {
-			r.reply = "It's a bone!";
-			return true;
-		}
-		
-		if (Common::Rect(405, 25, 450, 100).contains(x, y) && gs.shovel == 2) {
-			r.reply = "The shovel is covered with fresh dirt.";
-			return true;
-		}
-		
-		if (Common::Rect(300, 80, 330, 110).contains(x, y) && gs.book == 2) {
-			r.reply = "The outside of this book looks real old.";
-			return true;
-		}
-		
-		if (Common::Rect(300, 80, 600, 110).contains(x, y) && gs.book == 4) {
-			r.reply = "The book contains many spells, and hocas pocas nonsense. The second paragraph   from the bottom contains some sort of riddle.\n\nCode for girl you must save, mirror image of the GRAVE.";
-			return true;
-		}
-		
-		if (Common::Rect(300, 20, 600, 40).contains(x, y) && gs.blossom == 2) {
-			r.reply = "This is the rare Gi-Gi blossom.";
-			return true;
-		}
+	if (best) {
+		r.reply = best->examineText;
+		return true;
 	}
 	return false;
 }
 
 void Command::runExamine(GameState &state, Room *room, int x, int y, ExamineResult &r) {
-	//AI Game-1 logic throughout (fallback text, room rules); future game-2
-	//AI dispatch must branch on state.gameID before entering here. No downcast
-	//AI needed in this function: the game-1 field access lives in examineGlobal().
+	//AI Shared for both games now: examineGlobal walks whichever game's slot
+	//AI table the passed state supplies (no more GameState1 downcast), and
+	//AI the boundary check is enabled by the state's rects (game 1 only).
+	//AI Global entries still run before the room entries - equivalent to the
+	//AI original chain order because room hotspots (x < 300) and inventory
+	//AI hotspots (x > 300) never overlap in either game.
 	r.reply = nullptr;
 	r.special = kExSpecialNone;
+	//AI targetRoom init for the game-2 in-game examine pre-rules (see
+	//AI ExamineResult in command.h); game 1 never sets it.
+	r.targetRoom = -1;
 
-	// Global entries first (boundary check, then inventory box). Equivalent to
-	// the original order because room hotspots (x < 300) and inventory
-	// hotspots (x > 300) never overlap.
 	if (examineGlobal(state, x, y, r))
 		return;
 
 	// Room-specific entries: implemented by the current room's class
-	// examine() method (rooms.cpp).
+	//AI examine() method (rooms.cpp for game 1, rooms2.cpp for game 2).
 	if (room && room->examine(x, y, r))
 		return;
 
-	// No entry matched
-	r.reply = kExamineFallback;
+	//AI Game-2 map print (LASTHALF.EXE button-1 chain lm 0x710a-0x715b -> lm
+	//AI 0xeef8): with the map in inventory and shown (map==2), clicking the
+	//AI map sprite rect x(300,330) y(50,60) strict opens the printer dialog
+	//AI instead of chaining to EXAM2.EXE. Original position: after the room
+	//AI pre-rules, before the EXAM2.EXE walk; emitted here after
+	//AI room->examine() because the rect overlaps no inventory-examine or
+	//AI room-POI rect (verified), so the reordering is behavior-identical.
+	if (state.gameID == 2) {
+		GameState2 &gs2 = static_cast<GameState2 &>(state);
+		if (gs2.map == 2 && x > 300 && x < 330 && y > 50 && y < 60) {
+			r.special = kExSpecialMapPrint;
+			return;
+		}
+	}
+
+	//AI No entry matched: per-game fallback reply (game 1 examine.exe default;
+	//AI game 2 EXAM2.EXE default, extracted this session).
+	if (state.gameID == 1)
+		r.reply = kExamineFallback;
+	else
+		r.reply = kExamineFallback2;
 }
 
-void Command::runGo(GameState &, Room *room, int x, int y, CommandResult &r) {
+void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r) {
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -178,22 +228,45 @@ void Command::runGo(GameState &, Room *room, int x, int y, CommandResult &r) {
 	r.clearMessage = false;
 	r.chainExamine = false;
 
-	// Room-specific exits first. Implemented by the current room's class go() method.
+	//AI Room-specific exits first. Implemented by the current room's class go()
+	//AI method (rooms.cpp for game 1, rooms2.cpp for game 2).
 	if (room && room->go(x, y, r))
 		return;
 
-	if (y > 120 && y < 210 && x < 450 && x > 300) {
-		r.message = kGoMsgReposition;
+	//AI Game-2 fallback, extracted from the LASTHALF.EXE go handler tail
+	//AI (lm 0xab6f-0xac4d): a click outside both the view screen
+	//AI (x 10-290, y 20-180) and the exit box (x 300-440, y 120-220) gets the
+	//AI boundary message; inside, the reply depends on the torch state - an
+	//AI unlit torch (1=pending draw, 2=shown) means darkness, so the player
+	//AI must feel around in the exit box; otherwise the exit-map hint.
+	//AI Strict bounds as in the original, same comparison style as the
+	//AI game-1 tail below.
+	if (state.gameID == 2) {
+		GameState2 &gs2 = static_cast<GameState2 &>(state);
+		bool inView = x > 10 && x < 290 && y > 20 && y < 180;
+		bool inExitBox = x > 300 && x < 440 && y > 120 && y < 220;
+		if (!inView && !inExitBox) {
+			r.message = kGoMsgBounds2;
+			return;
+		}
+		r.message = (gs2.torch == 1 || gs2.torch == 2) ? kGoMsgFeelExits2 : kGoMsgExitMap2;
 		return;
 	}
-	if ((y > 1 && x > 280) || (y > 180 && x < 280 && x > 1)) {
-		r.message = kGoMsgBounds;
-		return;
+	// LH1 Fallback
+	else {
+		if (y > 120 && y < 210 && x < 450 && x > 300) {
+			r.message = kGoMsgReposition;
+			return;
+		}
+		if ((y > 1 && x > 280) || (y > 180 && x < 280 && x > 1)) {
+			r.message = kGoMsgBounds;
+			return;
+		}
+		r.message = kGoMsgExitMap;
 	}
-	r.message = kGoMsgExitMap;
 }
 
-void Command::runTake(GameState &, Room *room, int x, int y, CommandResult &r) {
+void Command::runTake(GameState &state, Room *room, int x, int y, CommandResult &r) {
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -201,12 +274,32 @@ void Command::runTake(GameState &, Room *room, int x, int y, CommandResult &r) {
 	r.graphicsCounter = false;
 	r.clearMessage = false;
 	r.chainExamine = false;
+
+	//AI Game-2 global inventory-strip rule (take chain lm 0x7379): clicking
+	//AI the inventory box with TAKE. Evaluated before the room rules;
+	//AI inventory (x > 300) and room hotspots (x < 300) never overlap, so
+	//AI the original's mid-chain position is irrelevant. Strict bounds as
+	//AI in the original.
+	if (state.gameID == 2 && x > 300 && x < 440 && y > 20 && y < 140) {
+		r.message = kTakeMsgAlreadyHave2;
+		return;
+	}
 
 	if (room && room->take(x, y, r))
 		return;
 
+	//AI Game-2 boundary (take chain tail lm 0x7eca-0x7ee0): clicks outside
+	//AI the view screen (x 20-290, y 20-180; strict bounds as in the
+	//AI original) get a dedicated message before the shared fallback.
+	if (state.gameID == 2 && !(x > 20 && x < 290 && y > 20 && y < 180)) {
+		r.message = kTakeMsgBounds2;
+		return;
+	}
+
 	// No rule matched: original fallback, back
 	// to the main loop (no turn increment).
+	//AI Same text in both games (game 2: desc@DS:0x2f16, printed at lm 0x7f61),
+	//AI so the gameID gate is gone.
 	r.message = "You can't take that!";
 }
 
@@ -215,8 +308,8 @@ void Command::runTake(GameState &, Room *room, int x, int y, CommandResult &r) {
 // the room rules.
 static bool openGlobal(GameState &state, int x, int y, CommandResult &r) {
 	//AI Signature takes the GameState base; the game-1 field accesses below
-	//AI downcast once here. Future game-2 dispatch must branch on state.gameID
-	//AI before calling this game-1 logic.
+	//AI downcast once here. Callers guard with state.gameID == 1 (runOpen),
+	//AI so a GameState2 never reaches this.
 	GameState1 &gs = static_cast<GameState1 &>(state);
 	if (Common::Rect(325, 25, 355, 55).contains(x, y) && gs.box == 2) {
 		r.message = "The box is locked!";
@@ -236,9 +329,10 @@ static bool openGlobal(GameState &state, int x, int y, CommandResult &r) {
 }
 
 void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	//AI Game-1 logic throughout (fallback text, room rules); future game-2
-	//AI dispatch must branch on state.gameID before entering here. No downcast
-	//AI needed in this function: the game-1 field access lives in openGlobal().
+	//AI Game-2 dispatch: openGlobal (game-1 field access) and the game-1
+	//AI fallback text are skipped for game 2; game 2's open handler chain
+	//AI (lm 0xac50+) is not yet extracted and no game-2 room overrides
+	//AI open() yet.
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -247,7 +341,8 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 	r.clearMessage = false;
 	r.chainExamine = false;
 
-	if (openGlobal(state, x, y, r))
+	//AI Game-1 only: openGlobal downcasts to GameState1.
+	if (state.gameID == 1 && openGlobal(state, x, y, r))
 		return;
 
 	if (room && room->open(x, y, r))
@@ -255,7 +350,9 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 
 	// No rule matched: original fallback, back
 	// to the main loop (no turn increment).
-	r.message = "You can't open that!";
+	//AI Game-1 fallback text only (see above).
+	if (state.gameID == 1)
+		r.message = "You can't open that!";
 }
 
 // Global close rules:
@@ -263,8 +360,8 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 // before the room rules
 static bool closeGlobal(GameState &state, int x, int y, CommandResult &r) {
 	//AI Signature takes the GameState base; the game-1 field accesses below
-	//AI downcast once here. Future game-2 dispatch must branch on state.gameID
-	//AI before calling this game-1 logic.
+	//AI downcast once here. Callers guard with state.gameID == 1 (runClose),
+	//AI so a GameState2 never reaches this.
 	GameState1 &gs = static_cast<GameState1 &>(state);
 	// lm0xc83e
 	if (Common::Rect(380, 25, 410, 55).contains(x, y) && gs.matches == 4) {
@@ -282,9 +379,10 @@ static bool closeGlobal(GameState &state, int x, int y, CommandResult &r) {
 }
 
 void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	//AI Game-1 logic throughout (fallback text, room rules); future game-2
-	//AI dispatch must branch on state.gameID before entering here. No downcast
-	//AI needed in this function: the game-1 field access lives in closeGlobal().
+	//AI Game-2 dispatch: closeGlobal (game-1 field access) and the game-1
+	//AI fallback text are skipped for game 2; game 2's close handler chain
+	//AI (lm 0xb494+) is not yet extracted and no game-2 room overrides
+	//AI close() yet.
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -293,7 +391,8 @@ void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult
 	r.clearMessage = false;
 	r.chainExamine = false;
 
-	if (closeGlobal(state, x, y, r))
+	//AI Game-1 only: closeGlobal downcasts to GameState1.
+	if (state.gameID == 1 && closeGlobal(state, x, y, r))
 		return;
 
 	if (room && room->close(x, y, r))
@@ -301,12 +400,15 @@ void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult
 
 	// No rule matched: original fallback, back
 	// to the main loop (no turn increment).
-	r.message = "You can't close that!";
+	//AI Game-1 fallback text only (see above).
+	if (state.gameID == 1)
+		r.message = "You can't close that!";
 }
 
 // Global hit rule: boundary check (the cursor is outside the view screen).
 static bool hitGlobal(int x, int y, CommandResult &r) {
-	// lm0xeaaa
+	// LH2 is 1,20,300,190 - everything else is the same so this deviation
+	// is acceptable.
 	if (!Common::Rect(1, 20, 300, 180).contains(x, y)) {
 		r.message = "That command can only be used within the view screen.";
 		return true;
@@ -314,7 +416,7 @@ static bool hitGlobal(int x, int y, CommandResult &r) {
 	return false;
 }
 
-void Command::runHit(GameState &, Room *room, int x, int y, CommandResult &r) {
+void Command::runHit(GameState &state, Room *room, int x, int y, CommandResult &r) {
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -326,8 +428,10 @@ void Command::runHit(GameState &, Room *room, int x, int y, CommandResult &r) {
 	if (hitGlobal(x, y, r))
 		return;
 
-	// Original engine: the message window is cleared before the room rules run,
-	// even when the matching rule prints nothing. Preserved here for completeness.
+	//AI Original engine: the message window is cleared before the room rules
+	//AI run, even when the matching rule prints nothing. Preserved here for
+	//AI completeness (re-indented into the game-1 guard).
+	// Not in game 2 but we'll accept it
 	r.clearMessage = true;
 
 	if (room && room->hit(x, y, r))
@@ -335,6 +439,8 @@ void Command::runHit(GameState &, Room *room, int x, int y, CommandResult &r) {
 
 	// No rule matched: original fallback, back
 	// to the main loop (no turn increment).
+	//AI Same text in both games (game 2: desc@DS:0x3fb2, printed at lm 0xd99c),
+	//AI so the gameID gate is gone.
 	r.message = "Nothing was damaged.";
 }
 
@@ -360,7 +466,7 @@ static bool speakGlobal(const Common::String &sentence, CommandResult &r) {
 	return false;
 }
 
-void Command::runSpeak(GameState &, Room *room, int x, int y, const Common::String &sentence, CommandResult &r) {
+void Command::runSpeak(GameState &state, Room *room, int x, int y, const Common::String &sentence, CommandResult &r) {
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -369,7 +475,10 @@ void Command::runSpeak(GameState &, Room *room, int x, int y, const Common::Stri
 	r.clearMessage = false;
 	r.chainExamine = false;
 
-	if (speakGlobal(sentence, r))
+	//AI Game-1 only: the silence check and the fallback are game-1 texts;
+	//AI game 2's speak handler (lm 0xcf81+) is not yet extracted and no
+	//AI game-2 room overrides speak() yet.
+	if (state.gameID == 1 && speakGlobal(sentence, r))
 		return;
 
 	if (room && room->speak(x, y, sentence, r))
@@ -377,7 +486,8 @@ void Command::runSpeak(GameState &, Room *room, int x, int y, const Common::Stri
 
 	// No rule matched: original fallback, back
 	// to the main loop (no turn increment).
-	r.message = "Your words go on un-noticed.";
+	if (state.gameID == 1)
+		r.message = "Your words go on un-noticed.";
 }
 
 // ----- operate command -----
@@ -460,8 +570,8 @@ static const char *const kOperateNothingHappened[19] = {
 // Prints the appropriate message.
 static void operateTail(GameState &state, CommandResult &r) {
 	//AI Signature takes the GameState base; the game-1 field accesses below
-	//AI downcast once here. Future game-2 dispatch must branch on state.gameID
-	//AI before calling this game-1 logic.
+	//AI downcast once here. Reached only from runOperate's game-1 path
+	//AI (guarded by state.gameID), so a GameState2 never reaches this.
 	GameState1 &gs = static_cast<GameState1 &>(state);
 	if (gs.selectedItem == 0) {
 		r.message = "Nothing happened!";
@@ -473,11 +583,6 @@ static void operateTail(GameState &state, CommandResult &r) {
 }
 
 void Command::runOperate(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	//AI This function accesses game-1 fields directly (selectedItem, dropper,
-	//AI wateringCan, the carry check), so it downcasts once here; its callees
-	//AI take the GameState base. Future game-2 dispatch must branch on
-	//AI state.gameID before entering this game-1 logic.
-	GameState1 &gs = static_cast<GameState1 &>(state);
 	r.message = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -485,6 +590,21 @@ void Command::runOperate(GameState &state, Room *room, int x, int y, CommandResu
 	r.graphicsCounter = false;
 	r.clearMessage = false;
 	r.chainExamine = false;
+
+	//AI Game-2 dispatch: everything below the room-rules call accesses
+	//AI GameState1 fields directly (selectedItem, dropper, wateringCan, the
+	//AI carry check), so game 2 must not reach it. Game 2's operate handler
+	//AI chain (lm 0xb84c+) is not yet extracted and no game-2 room overrides
+	//AI operate() yet, so only the room rules run for game 2.
+	if (state.gameID != 1) {
+		if (room && room->operate(x, y, r))
+			return;
+		return;
+	}
+
+	//AI Game-1 path: this function accesses game-1 fields directly, so it
+	//AI downcasts once here; its callees take the GameState base.
+	GameState1 &gs = static_cast<GameState1 &>(state);
 
 	// with a liquid dropper selected the original engine
 	// clears the message window and prints "The dropper is empty."

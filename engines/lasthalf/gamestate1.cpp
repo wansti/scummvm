@@ -107,14 +107,21 @@ static int32 GameState1::*const kGameVarPtrs[] = {
 	&GameState1::hitLoopCounter,	
 	&GameState1::girlClosetFlag,	
 	&GameState1::fileCabinetExamine,	
-	&GameState1::examineInvFlag,	
+	static_cast<int32 GameState1::*>(&GameState::examineInvFlag),	//AI hoisted to the GameState base
+	//AI bookPage moved here from LasthalfEngine::_bookPage; serialized
+	//AI with the table like every other GameState1 variable.
+	&GameState1::bookPage,	
 };
 
-static const int kNumGameVars = 73;
+//AI 74 entries: bookPage joined the table (moved from LasthalfEngine).
+static const int kNumGameVars = 74;
 
 void GameState1::reset() {
 	for (int i = 0; i < kNumGameVars; i++)
 		this->*kGameVarPtrs[i] = 0;
+	//AI bookPage's sentinel is -1 (not reading), not 0 — restore it after
+	//AI the table zeroing (field moved from LasthalfEngine::_bookPage).
+	bookPage = -1;
 }
 
 // Savegame serialization
@@ -124,35 +131,50 @@ void GameState1::saveLoad(Common::Serializer &ser) {
 }
 
 // ----- inventory slot table -----
+//AI Examine rects/replies below are the hardcoded if-chain of the original
+//AI examine.exe (previously in command.cpp's examineGlobal), moved into the
+//AI slot data so one shared walk serves both games. Rect convention matches
+//AI the old hardcoded Common::Rect(l, t, r, b) calls exactly.
 
 // AXE (id 1) — GameState1::axe
 static const GameState::InventorySlotState kAxeStates[] = {
-	{ 2, "AXE.PIX", 343, 50 },
+	//AI examine.exe chain entry 1: sits OUTSIDE the examineInvFlag guard in
+	//AI the original, hence the slot's examineAlways flag (see kInventorySlots).
+	{ 2, "AXE.PIX", 343, 50, Common::Rect(345, 45, 400, 70), "This axe is made from the finest steel." },
 };
 
 // KEY (id 3) — GameState1::key
 static const GameState::InventorySlotState kKeyStates[] = {
-	{ 2, "KEY.PIX", 320, 70 },
+	{ 2, "KEY.PIX", 320, 70, Common::Rect(315, 65, 325, 75), "The key is made of solid gold." },
+	//AI Original guard is key > 1, so the used state 3 fires too. Reachable
+	//AI domain is closed at 3 (engine only assigns 1 on take and 3 on use;
+	//AI 2 comes from the draw promotion), so exact-match entries for 2 and 3
+	//AI reproduce key > 1 exactly. Draw-neutral: same sprite/pos as the
+	//AI best-fit state-2 entry, and the pending-quirk promotion
+	//AI (best->state == cur+1) behaves identically for cur 1/2/3.
+	{ 3, "KEY.PIX", 320, 70, Common::Rect(315, 65, 325, 75), "The key is made of solid gold." },
 };
 
 // BOX (id 2) — GameState1::box
 static const GameState::InventorySlotState kBoxStates[] = {
-	{ 2, "BOX.PIX", 330, 30 },
+	{ 2, "BOX.PIX", 330, 30, Common::Rect(325, 25, 350, 50), "The box is locked." },
 };
 
 // MBOX (id 4) — GameState1::matches
 static const GameState::InventorySlotState kMatchesStates[] = {
-	{ 2, "MBOX.PIX", 385, 30 },
-	{ 4, "MBOXOPEN.PIX", 385, 31 },
+	{ 2, "MBOX.PIX", 385, 30, Common::Rect(380, 25, 420, 55), "The box of matches is closed." },
+	{ 4, "MBOXOPEN.PIX", 385, 31, Common::Rect(380, 25, 420, 55), "The box of matches is open." },
 };
 
 // CAN (id 10) — GameState1::wateringCan
+//AI no examine entry in the original
 static const GameState::InventorySlotState kWateringCanStates[] = {
 	{ 2, "CAN.PIX", 359, 85 },
 	{ 4, "FILLCAN.PIX", 359, 85 },
 };
 
 // CANDLE (id 5) — GameState1::candle
+//AI no examine entry in the original
 static const GameState::InventorySlotState kCandleStates[] = {
 	{ 2, "CANDLE.PIX", 340, 80 },
 	{ 4, "LITCAN.PIX", 340, 80 },
@@ -160,54 +182,61 @@ static const GameState::InventorySlotState kCandleStates[] = {
 
 // TOWEL (id 6) — GameState1::towel
 static const GameState::InventorySlotState kTowelStates[] = {
-	{ 2, "TOWEL2.PIX", 394, 71 },
+	{ 2, "TOWEL2.PIX", 394, 71, Common::Rect(390, 70, 420, 100), "This is a fluffy white towel." },
 };
 
 // DROPPER (id 7) — GameState1::dropper
 static const GameState::InventorySlotState kDropperStates[] = {
-	{ 2, "DROP.PIX", 420, 100 },
-	{ 4, "DROPRED.PIX", 420, 100 },
-	{ 6, "DROPGRN.PIX", 420, 100 },
+	{ 2, "DROP.PIX", 420, 100, Common::Rect(405, 100, 430, 110), "The dropper is empty." },
+	{ 4, "DROPRED.PIX", 420, 100, Common::Rect(405, 100, 430, 110), "The dropper is filled with a red liquid." },
+	{ 6, "DROPGRN.PIX", 420, 100, Common::Rect(405, 100, 430, 110), "The dropper is filled with a green liquid." },
 };
 
 // POD (id 13) — GameState1::blossom
 static const GameState::InventorySlotState kBlossomStates[] = {
-	{ 2, "POD.PIX", 310, 30 },
+	{ 2, "POD.PIX", 310, 30, Common::Rect(300, 20, 600, 40), "This is the rare Gi-Gi blossom." },
 };
 
 // SHOVEL (id 12) — GameState1::shovel
 static const GameState::InventorySlotState kShovelStates[] = {
-	{ 2, "SHOVEL.PIX", 411, 30 },
+	{ 2, "SHOVEL.PIX", 411, 30, Common::Rect(405, 25, 450, 100), "The shovel is covered with fresh dirt." },
 };
 
 // BOOK (id 15) — GameState1::book
 static const GameState::InventorySlotState kBookStates[] = {
-	{ 2, "BKCLOSE.PIX", 305, 96 },
-	{ 4, "BKOPEN.PIX", 305, 96 },
+	{ 2, "BKCLOSE.PIX", 305, 96, Common::Rect(300, 80, 330, 110), "The outside of this book looks real old." },
+	{ 4, "BKOPEN.PIX", 305, 96, Common::Rect(300, 80, 600, 110), "The book contains many spells, and hocas pocas nonsense. The second paragraph   from the bottom contains some sort of riddle.\n\nCode for girl you must save, mirror image of the GRAVE." },
 };
 
 // BONE (id 14) — GameState1::bone
 static const GameState::InventorySlotState kBoneStates[] = {
-	{ 2, "BONE.PIX", 435, 25 },
+	{ 2, "BONE.PIX", 435, 25, Common::Rect(425, 20, 450, 35), "It's a bone!" },
 };
 
 // FIXME: Kinda ugly
 //AI Slot var pointers are static_cast up to the GameState base member-pointer
 //AI type (same pattern as kGameVarPtrs); all game-1 slots keep the default
 //AI pendingQuirk=true / maxState=0, so drawInventory() behaviour is unchanged.
+//AI Table order is the original DRAW order and is unchanged; the examine
+//AI walk uses the explicit examineOrder values instead, which reproduce the
+//AI original examine.exe chain order (axe, box, key, matches, towel, dropper,
+//AI bone, shovel, book, blossom — verified pair-by-pair against every
+//AI overlapping examine rect; wateringCan/candle have no examine entries).
+//AI Slot ctor args: (var, numStates, states, pendingQuirk, maxState,
+//AI examineAlways, examineOrder).
 const GameState::InventorySlot GameState1::kInventorySlots[] = {
-	{ static_cast<int32 GameState::*>(&GameState1::axe), ARRAYSIZE(kAxeStates), kAxeStates },  // AXE
-	{ static_cast<int32 GameState::*>(&GameState1::key), ARRAYSIZE(kKeyStates), kKeyStates },  // KEY
-	{ static_cast<int32 GameState::*>(&GameState1::box), ARRAYSIZE(kBoxStates), kBoxStates },  // BOX
-	{ static_cast<int32 GameState::*>(&GameState1::matches), ARRAYSIZE(kMatchesStates), kMatchesStates },  // MBOX
-	{ static_cast<int32 GameState::*>(&GameState1::wateringCan), ARRAYSIZE(kWateringCanStates), kWateringCanStates },  // CAN
-	{ static_cast<int32 GameState::*>(&GameState1::candle), ARRAYSIZE(kCandleStates), kCandleStates },  // CANDLE
-	{ static_cast<int32 GameState::*>(&GameState1::towel), ARRAYSIZE(kTowelStates), kTowelStates },  // TOWEL
-	{ static_cast<int32 GameState::*>(&GameState1::dropper), ARRAYSIZE(kDropperStates), kDropperStates },  // DROPPER
-	{ static_cast<int32 GameState::*>(&GameState1::blossom), ARRAYSIZE(kBlossomStates), kBlossomStates },  // POD
-	{ static_cast<int32 GameState::*>(&GameState1::shovel), ARRAYSIZE(kShovelStates), kShovelStates },  // SHOVEL
-	{ static_cast<int32 GameState::*>(&GameState1::book), ARRAYSIZE(kBookStates), kBookStates },  // BOOK
-	{ static_cast<int32 GameState::*>(&GameState1::bone), ARRAYSIZE(kBoneStates), kBoneStates },  // BONE
+	{ static_cast<int32 GameState::*>(&GameState1::axe), ARRAYSIZE(kAxeStates), kAxeStates, true, 0, true, 0 },  //AI AXE - examineAlways: outside the examineInvFlag guard in the original
+	{ static_cast<int32 GameState::*>(&GameState1::key), ARRAYSIZE(kKeyStates), kKeyStates, true, 0, false, 2 },  //AI KEY
+	{ static_cast<int32 GameState::*>(&GameState1::box), ARRAYSIZE(kBoxStates), kBoxStates, true, 0, false, 1 },  //AI BOX
+	{ static_cast<int32 GameState::*>(&GameState1::matches), ARRAYSIZE(kMatchesStates), kMatchesStates, true, 0, false, 3 },  //AI MBOX
+	{ static_cast<int32 GameState::*>(&GameState1::wateringCan), ARRAYSIZE(kWateringCanStates), kWateringCanStates, true, 0, false, 10 },  //AI CAN
+	{ static_cast<int32 GameState::*>(&GameState1::candle), ARRAYSIZE(kCandleStates), kCandleStates, true, 0, false, 11 },  //AI CANDLE
+	{ static_cast<int32 GameState::*>(&GameState1::towel), ARRAYSIZE(kTowelStates), kTowelStates, true, 0, false, 4 },  //AI TOWEL
+	{ static_cast<int32 GameState::*>(&GameState1::dropper), ARRAYSIZE(kDropperStates), kDropperStates, true, 0, false, 5 },  //AI DROPPER
+	{ static_cast<int32 GameState::*>(&GameState1::blossom), ARRAYSIZE(kBlossomStates), kBlossomStates, true, 0, false, 9 },  //AI POD
+	{ static_cast<int32 GameState::*>(&GameState1::shovel), ARRAYSIZE(kShovelStates), kShovelStates, true, 0, false, 7 },  //AI SHOVEL
+	{ static_cast<int32 GameState::*>(&GameState1::book), ARRAYSIZE(kBookStates), kBookStates, true, 0, false, 8 },  //AI BOOK
+	{ static_cast<int32 GameState::*>(&GameState1::bone), ARRAYSIZE(kBoneStates), kBoneStates, true, 0, false, 6 },  //AI BONE
 };
 
 //AI Virtual accessors for the shared LasthalfEngine::drawInventory().

@@ -140,6 +140,38 @@ public:
 	int32 trapEvent = 0;	//AI DS:0x214e - ==1 shows the room-59 trap
 	//AI description (random trap event can trigger in any group-5 room)
 
+	//AI ----- Take-command event state -----
+	//AI DS:0x2b82 - room 62 shelf/woman event stage: 0 = not triggered,
+	//AI 1 = the woman got up (set by the take rule lm 0x759d; the stage-2
+	//AI rule lm 0x7652 then moves to room 103). Read by the room-62 draw
+	//AI code (lm 0x56d4/0x574d) for the WOMAN1.PIX overlay.
+	int32 womanEvent = 0;
+
+	//AI ----- Hit-command state -----
+	//AI DS:0x2662 - room 94 (kitchen) switch: 0 = KITCHEN1.PIX background,
+	//AI 1 = KITCHEN2.PIX. Flipped 0->1 by the hit rule (lm 0xd897) and the
+	//AI examine rule (lm 0x6efc); ==1 enables the hit/examine move to room 95
+	//AI (lm 0xd91f / 0x6f84). Read by the room-94 draw code (lm 0x2fc3/0x3002
+	//AI background BLOADs, lm 0x3369/0x33a6 switch overlay) - draw wiring not
+	//AI yet done, so the flip currently changes no visuals.
+	int32 kitchenSwitch = 0;
+
+	//AI DS:0x2756 / DS:0x275a - room 91 ghost position (GHST3.PIX sprite).
+	//AI Reset to (100,100) on every room-91 entry (lm 0x37ec-0x37fa, wired in
+	//AI LasthalfEngine::enterRoom); the hit and examine guards (lm 0xd7c0 /
+	//AI 0x6f8f) require the cursor inside the ghost 40x50 box (ghostX < x <
+	//AI ghostX+40, ghostY < y < ghostY+50, strict). The original moves the
+	//AI ghost every frame from the main loop (lm 0x51bd+, +/-5 steps by
+	//AI direction var DS:0x2766 with bounce bounds) - not yet wired, so the
+	//AI engine ghost stays at its entry position.
+	int32 ghostX = 0;
+	int32 ghostY = 0;
+
+	//AI Engine-side addition (no original DS var): the original asks the
+	//AI map printer question on every map click (lm 0xeef8); per user request
+	//AI the question is shown only until the first Y, then yes is assumed.
+	int32 mapPrintConfirmed = 0;
+
 	//AI ----- Not yet mapped (future work) -----
 	//AI - turn/score counters and timed events (game 1: turnCounter, scoreCount)
 	//AI - selectedItem for the operate command

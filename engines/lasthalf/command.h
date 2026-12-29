@@ -48,11 +48,18 @@ enum ExamineSpecial {
 	kExSpecialNone = 0,
 	kExSpecialBookReader,  // rooms 32/33 book reader
 	kExSpecialAccessCode,  // room 49 computer ("Enter Access Code:" dialog)
+	//AI Game-2 map print dialog (LASTHALF.EXE lm 0xeef8, set in runExamine)
+	kExSpecialMapPrint,
 };
 
 struct ExamineResult {
 	const char *reply;       // message text (nullptr = no message)
 	ExamineSpecial special;  // special case to execute, if any
+	//AI Room to move to after the examine, -1 = no move. Set by the
+	//AI game-2 in-game examine pre-rules (LASTHALF.EXE button-1 chain
+	//AI lm 0x6e98: rooms 94/91/59 move to 95/104/66); handled in
+	//AI processExamine. Game 1 never sets it.
+	int targetRoom;
 };
 
 // Outcome of a go/take/open/close/hit/speak/operate command evaluation (the
@@ -97,6 +104,19 @@ public:
 	// Fallback message when no examine entry matches ("Try repositioning the
 	// cursor...").
 	static const char kExamineFallback[];
+	//AI Game-2 fallback (EXAM2.EXE default, desc@DS:0x3154): "Try repositioning
+	//AI the arrow..." — distinct text from game 1's kExamineFallback.
+	static const char kExamineFallback2[];
+
+	//AI Game-2 map print (LASTHALF.EXE lm 0xeef8-0xf10b): the printer
+	//AI dialog and the ASCII-art map printout, machine-extracted from
+	//AI descs@DS:0x460e/0x464a/0x4678-0x4a00. ScummVM has no LPT1, so
+	//AI the printout is shown as a full-screen view (lasthalf.cpp
+	//AI renderMapPrintout).
+	static const char kMapPrintQuery[];
+	static const char kMapPrintPrinting[];
+	static const char *const kMapPrintLines[29];
+	static const char kMapPrintTrailer[];
 
 	// messages for reading the book
 	static const char *const kBookReaderPages[4];
@@ -116,6 +136,19 @@ public:
 	static const char kGoMsgReposition[];
 	static const char kGoMsgBounds[];
 	static const char kGoMsgExitMap[];
+	//AI Game-2 go fallback messages (extracted from the LASTHALF.EXE go
+	//AI handler tail lm 0xab6f-0xac4d; string descriptors @DS:0x309c/0x30e6/
+	//AI 0x311e). kGoMsgExitMap2 differs from game 1's kGoMsgExitMap only in
+	//AI punctuation ('!' instead of '.').
+	static const char kGoMsgBounds2[];
+	static const char kGoMsgFeelExits2[];
+	static const char kGoMsgExitMap2[];
+	//AI Game-2 take-command messages (take handler chain lm 0x7204-0x7f75;
+	//AI descriptors @DS:0x2d9a/0x2ed8). The no-match fallback "You can't take
+	//AI that!" is identical to game 1 (game 2 desc@DS:0x2f16) and stays an
+	//AI inline literal in runTake.
+	static const char kTakeMsgAlreadyHave2[];
+	static const char kTakeMsgBounds2[];
 
 	// Speak sentence prompt
 	static const char kSpeakPrompt[];

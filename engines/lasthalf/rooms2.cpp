@@ -124,11 +124,45 @@ namespace Lasthalf {
 //AI   stale passageFlag=2 (arriving from room 14). Mid-region handlers are
 //AI   not yet extracted.
 //AI 
+//AI take() rules are machine-extracted from the take-handler IF chain in
+//AI LASTHALF.EXE (lm 0x7204-0x7f75), same idiom as the go chain (capture-trio
+//AI conditions, jcc action / jmp next per rule, first match wins). Each rule
+//AI carries its lm address in a comment. Handler-level rules that are not
+//AI per-room live in Command::runTake (command.cpp): the inventory-strip
+//AI rule (lm 0x7379, "If it's in your inventory, you already have it!"), the
+//AI view-screen boundary (tail lm 0x7eca, "You can't use the TAKE command
+//AI outside of the view screen!") and the no-match fallback (lm 0x7f61,
+//AI "You can't take that!" - identical text to game 1). Rects use the
+//AI original's exclusive bounds as Rect(low, low, high, high) - same accepted
+//AI 1px lower-edge deviation as examine()/go().
+//AI
+//AI take-handler caveats:
+//AI - One-shot draws in the original actions (BLOAD via RT3E_26, PUT via
+//AI   RT3E_137, blit via RT3E_88, e.g. BAGGIRL.PIX @(405,55) lm 0x7424) are
+//AI   subsumed by the engine redraw plus the inventory slot pending-quirk
+//AI   promotion; they are not emitted.
+//AI - Sound/animation calls in some actions (RT3E_132/133/134 in the room-3
+//AI   girl and room-200 flute takes) are not yet wired.
+//AI - The book (lm 0x732a) and map (lm 0x751e) takes jump to a shared
+//AI   continuation (lm 0x2aa7) that writes DS:0x23d4 (=1.0) and
+//AI   DS:0x193a=[DS:0x19c6] plus conditional BLOADs; these vars are not yet
+//AI   mapped, so only the item-var write is emitted (open question).
+//AI - The red-key rule (lm 0x72c6, action lm 0x7ee3) covers the seven
+//AI   ROM005.PIX maze rooms (9/15/24/31/41/42/47) with backgroundGroup==5;
+//AI   it is emitted once as takeMazeKey() below and called from each maze
+//AI   room's take(). The original also sets the write-only flag DS:0x192e
+//AI   (no readers anywhere in the listing) - not emitted.
+//AI - Room 62's woman event needs the new GameState2 field womanEvent
+//AI   (DS:0x2b82); the WOMAN1.PIX overlay draw guarded by it (room draw code
+//AI   lm 0x56d4/0x574d) is not yet emitted in Room2_62::drawSprites.
+//AI
+
 //AI NOT yet extracted (future work, see per-room notes):
-//AI - take()/open()/close()/hit()/speak()/operate() handlers
+//AI - open()/close()/hit()/speak()/operate() handlers
 //AI   (the original implements these as large IF chains in LASTHALF.EXE:
-//AI   take lm 0x7204-0x7f75, open lm 0xac50+, close lm 0xb494+, further
-//AI   chains at lm 0xb84c/0xcf81/0xd644 per the command dispatcher)
+//AI   open lm 0xac50+, close lm 0xb494+, further chains at lm 0xb84c/0xcf81/
+//AI   0xd644 per the command dispatcher; take lm 0x7204-0x7f75 is extracted,
+//AI   see the take() section above)
 //AI - door hotspots
 //AI - drawSprites() positions and the game-state conditions guarding the
 //AI   sprite overlays listed in the per-room comments (the original guards
@@ -152,6 +186,32 @@ namespace Lasthalf {
 //AI State variables referenced in the per-room notes live at fixed DS addresses
 //AI in the original; they are mapped to GameState2 fields in gamestate2.h
 //AI (DS address noted per field).
+
+//AI "You already have a coconut!" - the original has five separate copies of
+//AI this string (desc@DS:0x2e34/0x2e54/0x2e74/0x2e94/0x2eb8), one per coconut
+//AI take rule; one constant here.
+static const char kTakeMsgCoconut[] = "You already have a coconut!";
+
+//AI Shared take rule for the ROM005.PIX maze rooms (red key): take chain
+//AI lm 0x72c6, action lm 0x7ee3. The key sits at the same spot in the shared
+//AI maze background, so every maze room accepts the take; the original
+//AI condition is backgroundGroup==5 && keyColor==0 && room in
+//AI {9,15,24,31,41,42,47} && cursor x 170-220 / y 150-200. Also sets the
+//AI write-only flag DS:0x192e (no readers in the listing) and one-shot draws
+//AI (subsumed by the engine redraw) - neither emitted.
+static bool takeMazeKey(GameState2 &gs, int x, int y, CommandResult &r) {
+	const int room = gs.currentRoom;
+	if (gs.backgroundGroup == 5 && gs.keyColor == 0 &&
+		(room == 9 || room == 15 || room == 24 || room == 31 || room == 41 ||
+		 room == 42 || room == 47) &&
+		Common::Rect(170, 150, 220, 200).contains(x, y)) {
+		gs.keyColor = 1;
+		r.incrementTurn = true;
+		return true;
+	}
+	return false;
+}
+
 
 //AI ----- room 0 — Strange Room  -----
 //AI Overlays: LIGHTING.PIX, LIGHTN2.PIX (room-0 guards). Opening room; state var DS:0x18fa==1
@@ -198,6 +258,19 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Book take (chain lm 0x7325, action lm 0x732a): the room-0 bookcase.
+		//AI Original also sets the write-only flag DS:0x192e and jumps to the
+		//AI shared continuation lm 0x2aa7 (writes DS:0x23d4/DS:0x193a,
+		//AI conditional BLOADs) - not yet mapped, only the item write emitted.
+		if (Common::Rect(180, 100, 250, 140).contains(x, y) && _gs2->book == 0) {
+			_gs2->book = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 1 — Passage -----
@@ -378,6 +451,35 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Bag girl take (chain lm 0x73f2, action lm 0x73f7): the chained girl
+		//AI in the room-3 wall (room3Wall==1). Original also BLOADs BAGGIRL.PIX,
+		//AI PUTs it @(405,55) (lm 0x7424) and plays RT3E_132/133/134 calls -
+		//AI draw subsumed by the redraw, sounds not yet wired.
+		if (Common::Rect(127, 81, 200, 152).contains(x, y) && _gs2->room3Wall == 1) {
+			_gs2->girlState = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool hit(int x, int y, CommandResult &r) override {
+		//AI Hit chain rule 1 (cond lm 0xd69b, action lm 0xd9b0): hitting the
+		//AI wall before the girl is freed (room3Wall==0). Original plays a
+		//AI 3-frame HOLE3.PIX animation (BLOAD lm 0xd9c6, PUTs at (128,105)/
+		//AI (125,105)/(106,92) with RT3F_111 delays, lm 0xd9c9-0xda4c) - one-shot
+		//AI draws, subsumed by the redraw; the wall state change is the
+		//AI persistent effect. NOT a death (the SAY/death-tune code at lm
+		//AI 0xda5b+ is a separate region, not part of this action).
+		if (Common::Rect(20, 20, 270, 160).contains(x, y) && _gs2->room3Wall == 0) {
+			_gs2->room3Wall = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 4 — Passage -----
@@ -424,6 +526,17 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Stake take (chain lm 0x7e65, action lm 0x7e6a). Original also does
+		//AI one-shot draws and jumps to continuation lm 0x3202 (not mapped).
+		if (Common::Rect(100, 140, 150, 160).contains(x, y) && _gs2->stake == 0) {
+			_gs2->stake = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 5 — Passage -----
@@ -665,6 +778,12 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Red key rule, shared by all ROM005.PIX maze rooms (see takeMazeKey
+		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
+		return takeMazeKey(*_gs2, x, y, r);
+	}
 };
 
 //AI ----- room 10 — Passage -----
@@ -913,6 +1032,12 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Red key rule, shared by all ROM005.PIX maze rooms (see takeMazeKey
+		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
+		return takeMazeKey(*_gs2, x, y, r);
+	}
 };
 
 //AI ----- room 16 — Passage -----
@@ -949,6 +1074,25 @@ public:
 		//AI original reloads the same room there (no move emitted)
 		if (Common::Rect(349, 194, 361, 211).contains(x, y) && _gs2->backgroundGroup >= 2 && _gs2->backgroundGroup <= 7) {
 			r.targetRoom = 15;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool hit(int x, int y, CommandResult &r) override {
+		//AI Hit chain rule 2 (cond lm 0xd6fe, action lm 0xd754): any hit inside
+		//AI the view moves to room 79. Room 79 has no content in the original
+		//AI either - no loader block (chain lm 0x219d), no room-name entry
+		//AI (chain lm 0xb73) and no description-dispatch entry (lm 0x4640-0x4f05);
+		//AI verified via the deduplicated const pool (79.0 exists only at
+		//AI DS:0x2c78, referenced only at lm 0x6893/0xb877/0xd756). The original
+		//AI keeps the previous background there; the engine stub Room2_79
+		//AI mirrors that with an inherited background (nullptr pix). Also
+		//AI reachable via an OPERATE rule (lm 0xb84c, guard var DS:0x33a0 never
+		//AI written = dead in the original).
+		if (Common::Rect(2, 20, 290, 186).contains(x, y)) {
+			r.targetRoom = 79;
 			r.incrementTurn = true;
 			return true;
 		}
@@ -1063,6 +1207,18 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Map take (chain lm 0x7519, action lm 0x751e). Original also does
+		//AI one-shot draws and jumps to the shared continuation lm 0x2aa7
+		//AI (not yet mapped, see Room2_0 note).
+		if (Common::Rect(100, 150, 120, 170).contains(x, y) && _gs2->map == 0) {
+			_gs2->map = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 19 — Passage -----
@@ -1357,6 +1513,12 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Red key rule, shared by all ROM005.PIX maze rooms (see takeMazeKey
+		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
+		return takeMazeKey(*_gs2, x, y, r);
+	}
 };
 
 //AI ----- room 25 — Passage -----
@@ -1693,6 +1855,12 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Red key rule, shared by all ROM005.PIX maze rooms (see takeMazeKey
+		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
+		return takeMazeKey(*_gs2, x, y, r);
+	}
 };
 
 //AI ----- room 32 — Passage -----
@@ -2128,6 +2296,12 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Red key rule, shared by all ROM005.PIX maze rooms (see takeMazeKey
+		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
+		return takeMazeKey(*_gs2, x, y, r);
+	}
 };
 
 //AI ----- room 42 — Passage -----
@@ -2159,6 +2333,12 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Red key rule, shared by all ROM005.PIX maze rooms (see takeMazeKey
+		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
+		return takeMazeKey(*_gs2, x, y, r);
+	}
 };
 
 //AI ----- room 43 — Passage -----
@@ -2375,6 +2555,12 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Red key rule, shared by all ROM005.PIX maze rooms (see takeMazeKey
+		//AI above; take chain lm 0x72c6, action lm 0x7ee3).
+		return takeMazeKey(*_gs2, x, y, r);
+	}
 };
 
 //AI ----- room 48 — Passage -----
@@ -2591,6 +2777,17 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Bolt cutters take (chain lm 0x74ac, action lm 0x74b1): the shelf in
+		//AI room 51. No message, no one-shot draws in the original action.
+		if (Common::Rect(5, 80, 60, 120).contains(x, y) && _gs2->boltCutters == 0) {
+			_gs2->boltCutters = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 52 — Room -----
@@ -2713,6 +2910,17 @@ public:
 	) {}
 
 	bool examine(int x, int y, ExamineResult &r) override {
+		//AI In-game examine pre-rule D (LASTHALF.EXE button-1 chain cond lm
+		//AI 0x7002, action lm 0x7056): examining this rect plays the same
+		//AI 3-frame animation at (194,98) as the go rule (lm 0x91b6+) and moves
+		//AI to room 66 (creature death scene, TEXT2.DAT line 24). Emitted
+		//AI before the EXAM2.EXE hotspot below - original order: the
+		//AI LASTHALF.EXE pre-rules run before the chain to EXAM2.EXE.
+		//AI Animation not emitted (one-shot draws).
+		if (Common::Rect(190, 50, 250, 160).contains(x, y)) {
+			r.targetRoom = 66;
+			return true;
+		}
 		POI(180, 50, 280, 180, "I wouldn't recommend snooping around that pile.")
 		return false;
 	}
@@ -2889,6 +3097,27 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Woman/shelf event stage 1 (chain lm 0x759d, action lm 0x75a2):
+		//AI reaching towards the shelf makes the woman get up. Original also
+		//AI BLOADs WOMAN1.PIX and draws her (room draw code lm 0x56d4/0x574d
+		//AI reads womanEvent - overlay not yet emitted in drawSprites).
+		if (Common::Rect(10, 20, 150, 150).contains(x, y) && _gs2->womanEvent == 0) {
+			r.message = "As you reach towards the shelf, the woman gets up...";
+			_gs2->womanEvent = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI Stage 2 (chain lm 0x7652, action lm 0x7657): taking again moves to
+		//AI room 103 (original writes room var DS:0x1896 = 103.0, jmp hub).
+		if (Common::Rect(10, 20, 150, 150).contains(x, y) && _gs2->womanEvent == 1) {
+			r.targetRoom = 103;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 63 — Dungeon -----
@@ -2951,6 +3180,20 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Chain lm 0x771e, action lm 0x7723: no item guard in the original
+		//AI (condition is room==63 plus the cursor rect only) - any click in
+		//AI the rect runs a 3-frame draw/wait animation and moves to room 104
+		//AI (original writes room var = 104.0 at lm 0x77cb, jmp hub). The
+		//AI animation frames are not emitted.
+		if (Common::Rect(180, 80, 230, 150).contains(x, y)) {
+			r.targetRoom = 104;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 64 — Dungeon -----
@@ -3154,6 +3397,21 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Coconut take (chain lm 0x792d, action lm 0x7932), shared with
+		//AI room 69; already-have reply lm 0x79a8.
+		if (Common::Rect(200, 30, 290, 150).contains(x, y)) {
+			if (_gs2->coconut == 0) {
+				_gs2->coconut = 1;
+				r.incrementTurn = true;
+			} else {
+				r.message = kTakeMsgCoconut;
+			}
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 69 — Island -----
@@ -3191,6 +3449,36 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Chain lm 0x783a, action lm 0x783f: girl not yet taken
+		//AI (girlState != 5) - clicking her moves to room 105 (original
+		//AI writes room var = 105.0, jmp hub).
+		if (Common::Rect(50, 50, 200, 150).contains(x, y) && _gs2->girlState != 5) {
+			r.targetRoom = 105;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI Chain lm 0x78ab, action lm 0x78b0: girl taken (girlState == 5) -
+		//AI she appears on the sacrifice stand (girlPresent + sacrificeStand).
+		if (Common::Rect(50, 50, 200, 150).contains(x, y) && _gs2->girlState == 5) {
+			_gs2->girlPresent = 1;
+			_gs2->sacrificeStand = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI Coconut take (chain lm 0x792d/0x79a8), shared with room 68.
+		if (Common::Rect(200, 30, 290, 150).contains(x, y)) {
+			if (_gs2->coconut == 0) {
+				_gs2->coconut = 1;
+				r.incrementTurn = true;
+			} else {
+				r.message = kTakeMsgCoconut;
+			}
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 70 — Outside -----
@@ -3317,6 +3605,17 @@ public:
 		return false;
 	}
 
+	bool hit(int x, int y, CommandResult &r) override {
+		//AI Hit chain rule 3 (cond lm 0xd75f, action lm 0xd7b5): hitting the
+		//AI swamp creature moves to room 73 (its death scene, TEXT2.DAT line 30).
+		if (Common::Rect(150, 20, 290, 186).contains(x, y)) {
+			r.targetRoom = 73;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
 };
 
 //AI ----- room 73 — (unnamed) -----
@@ -3367,6 +3666,22 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Coconut takes (chain lm 0x7b04/0x7b70 left rect, lm 0x7be3/0x7c4d
+		//AI right rect) - two candidate spots in room 74, same item var.
+		if (Common::Rect(1, 20, 150, 180).contains(x, y) ||
+		    Common::Rect(180, 20, 250, 180).contains(x, y)) {
+			if (_gs2->coconut == 0) {
+				_gs2->coconut = 1;
+				r.incrementTurn = true;
+			} else {
+				r.message = kTakeMsgCoconut;
+			}
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 75 — Island -----
@@ -3428,6 +3743,20 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Coconut take (chain lm 0x7cc5/0x7d31).
+		if (Common::Rect(1, 20, 280, 180).contains(x, y)) {
+			if (_gs2->coconut == 0) {
+				_gs2->coconut = 1;
+				r.incrementTurn = true;
+			} else {
+				r.message = kTakeMsgCoconut;
+			}
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 76 — Outside -----
@@ -3475,6 +3804,28 @@ public:
 		}
 		return false;
 	}
+
+};
+
+//AI ----- room 79 — (unnamed) -----
+//AI Stub for the hit-chain rule-2 target (action lm 0xd754) and the dead
+//AI OPERATE rule (lm 0xb84c). Room 79 has no content in the original
+//AI either: no loader block (chain lm 0x219d), no room-name entry (chain
+//AI lm 0xb73) and no description-dispatch entry (lm 0x4640-0x4f05) -
+//AI verified via the deduplicated const pool (79.0 exists only at
+//AI DS:0x2c78, referenced only at lm 0x6893/0xb877/0xd756). Like rooms
+//AI 16/17 it inherits the previous room's background (nullptr pix); with
+//AI no name entry the name renders as "Unknown". No command rules
+//AI reference room 79 in the original.
+class Room2_79 : public Room {
+public:
+	Room2_79() : Room(
+		2,
+		79,
+		nullptr,
+		nullptr,
+		nullptr
+	) {}
 
 };
 
@@ -3549,6 +3900,20 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Coconut take (chain lm 0x7a20/0x7a8c).
+		if (Common::Rect(1, 20, 150, 180).contains(x, y)) {
+			if (_gs2->coconut == 0) {
+				_gs2->coconut = 1;
+				r.incrementTurn = true;
+			} else {
+				r.message = kTakeMsgCoconut;
+			}
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 91 — Entrance Hall -----
@@ -3571,6 +3936,18 @@ public:
 	) {}
 
 	bool examine(int x, int y, ExamineResult &r) override {
+		//AI In-game examine pre-rule C (LASTHALF.EXE button-1 chain cond lm
+		//AI 0x6f8f, action lm 0x6ff7) - identical to hit rule 4: examining the
+		//AI floating ghost (cursor inside its 40x50 box, strict bounds) moves
+		//AI to room 104 (ghost death scene, TEXT2.DAT line 41). Emitted before
+		//AI the EXAM2.EXE hotspots (original pre-rule order); the ghost does
+		//AI not move in the engine yet, so the box sits at the entry
+		//AI position (100,100).
+		if (x > _gs2->ghostX && x < _gs2->ghostX + 40 &&
+			    y > _gs2->ghostY && y < _gs2->ghostY + 50) {
+			r.targetRoom = 104;
+			return true;
+		}
 		POI(247, 29, 285, 103, "This picture is completely covered with swamp weed and webs.")
 		POI(183, 103, 287, 168, "These stairs twist up into darkness.")
 		POI(27, 21, 100, 59, "This upstairs door leads into the unknown.")
@@ -3600,6 +3977,23 @@ public:
 		//AI lm 0xa6dc
 		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
 			r.targetRoom = 92;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool hit(int x, int y, CommandResult &r) override {
+		//AI Hit chain rule 4 (cond lm 0xd7c0, action lm 0xd828): hitting the
+		//AI floating ghost - cursor inside its 40x50 box (original computes
+		//AI ghost+40/ghost+50 via RT3F_127 float adds and compares with
+		//AI RT3F_161/RT3F_159; strict bounds) - moves to room 104 (ghost death
+		//AI scene, TEXT2.DAT line 41). The ghost does not move in the engine
+		//AI yet (per-frame animation lm 0x51bd+ not wired), so the box sits at
+		//AI the entry position (100,100).
+		if (x > _gs2->ghostX && x < _gs2->ghostX + 40 &&
+			    y > _gs2->ghostY && y < _gs2->ghostY + 50) {
+			r.targetRoom = 104;
 			r.incrementTurn = true;
 			return true;
 		}
@@ -3693,6 +4087,23 @@ public:
 	) {}
 
 	bool examine(int x, int y, ExamineResult &r) override {
+		//AI In-game examine pre-rule A (LASTHALF.EXE button-1 chain cond lm
+		//AI 0x6e98, action lm 0x6efc) - identical to hit rule 5: examining the
+		//AI kitchen switch flips it 0->1 (original also PUTs/blits the switch
+		//AI overlay at (74,46), lm 0x6f04-0x6f17 - one-shot draws, not wired;
+		//AI no reply text, the original jumps straight to the main loop).
+		if (Common::Rect(100, 30, 250, 150).contains(x, y) && _gs2->kitchenSwitch == 0) {
+			_gs2->kitchenSwitch = 1;
+			return true;
+		}
+		//AI In-game examine pre-rule B (cond lm 0x6f1d, action lm 0x6f84) -
+		//AI identical to hit rule 6: with the switch flipped, examining the
+		//AI same rect moves to room 95 (lady death scene, TEXT2.DAT line 36).
+		if (Common::Rect(100, 30, 250, 150).contains(x, y) && _gs2->kitchenSwitch == 1) {
+			r.targetRoom = 95;
+			return true;
+		}
+		//AI EXAM2.EXE hotspots below (chain target of the button-1 handler).
 		POI(251, 117, 285, 180, "It's a small table.")
 		if (_gs2->door94Fridge == 0) POI(231, 59, 285, 148, "The refrigerator door is closed.")
 		if (_gs2->door94Fridge == 1) POI(231, 59, 285, 148, "The refrigerator door is open.")
@@ -3706,6 +4117,28 @@ public:
 		//AI lm 0xa967
 		if (Common::Rect(349, 194, 361, 211).contains(x, y)) {
 			r.targetRoom = 91;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool hit(int x, int y, CommandResult &r) override {
+		//AI Hit chain rule 5 (cond lm 0xd833, action lm 0xd897): hitting the
+		//AI kitchen switch flips it 0->1. Original also PUTs/blits the switch
+		//AI overlay at (74,46) (lm 0xd89f-0xd8b2) - one-shot draws; the
+		//AI state-conditional KITCHEN1/KITCHEN2 backgrounds (lm 0x2fc3/0x3002)
+		//AI are not yet wired into the room draw.
+		if (Common::Rect(100, 30, 250, 150).contains(x, y) && _gs2->kitchenSwitch == 0) {
+			_gs2->kitchenSwitch = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI Hit chain rule 6 (cond lm 0xd8b8, action lm 0xd91f): with the switch
+		//AI flipped, hitting the same rect moves to room 95 (lady death scene,
+		//AI TEXT2.DAT line 36).
+		if (Common::Rect(100, 30, 250, 150).contains(x, y) && _gs2->kitchenSwitch == 1) {
+			r.targetRoom = 95;
 			r.incrementTurn = true;
 			return true;
 		}
@@ -3767,6 +4200,17 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Rum bottle take (chain lm 0x76bf, action lm 0x76c4). No message,
+		//AI no one-shot draws in the original action.
+		if (Common::Rect(190, 50, 230, 70).contains(x, y) && _gs2->rum == 0) {
+			_gs2->rum = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 101 — Room -----
@@ -3941,6 +4385,33 @@ public:
 		return false;
 	}
 
+
+	bool take(int x, int y, CommandResult &r) override {
+		//AI Flute take (chain lm 0x7db8, action lm 0x7dbd): the dead vampire's
+		//AI coffin (coffin==2) reveals the flute. Original also plays
+		//AI RT3E_132/133/134 calls (not yet wired) and jumps to continuation
+		//AI lm 0x3999, which branches on the book state and BLOADs book pixs
+		//AI (not yet mapped).
+		if (Common::Rect(50, 80, 150, 120).contains(x, y) &&
+		    _gs2->coffin == 2 && _gs2->flute == 0) {
+			_gs2->flute = 1;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool hit(int x, int y, CommandResult &r) override {
+		//AI Hit chain rule 7 (cond lm 0xd92a, action lm 0xd991): hitting the
+		//AI opened coffin (coffin==1, creature inside) moves to room 201
+		//AI (vampire death scene, TEXT2.DAT line 45).
+		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->coffin == 1) {
+			r.targetRoom = 201;
+			r.incrementTurn = true;
+			return true;
+		}
+		return false;
+	}
 };
 
 //AI ----- room 201 — (unnamed) -----
@@ -4074,6 +4545,7 @@ Common::HashMap<int, Room *> buildRoomRegistry2(GameState2 *gs, Sound *sound) {
 	m.setVal(74, makeRoom2<Room2_74>(gs, sound));
 	m.setVal(75, makeRoom2<Room2_75>(gs, sound));
 	m.setVal(76, makeRoom2<Room2_76>(gs, sound));
+	m.setVal(79, makeRoom2<Room2_79>(gs, sound));
 	m.setVal(90, makeRoom2<Room2_90>(gs, sound));
 	m.setVal(91, makeRoom2<Room2_91>(gs, sound));
 	m.setVal(92, makeRoom2<Room2_92>(gs, sound));
