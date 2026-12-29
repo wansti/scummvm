@@ -204,6 +204,31 @@ void GraphicsManager::renderTitle() {
 	drawText(32, 320, "SoftLab Software Laboratories. Copyrighted 1990. All Rights Reserved.", 15);
 }
 
+void GraphicsManager::renderTitle2() {
+	clear(0);
+
+	//AI Game 2 title screen, extracted from LASTHALF.EXE (lm 0x083e-0x0996).
+	//AI The original PUTs TITLE.PIX at (180,50) — not centered like game 1's
+	//AI renderTitle() — then prints four text lines at LOCATE row 20, col 1
+	//AI (lm 0x089c-0x08a5), one per row (rows 20-23), each followed by a
+	//AI newline. After the text the original plays a melody/intro sound and
+	//AI waits silently for a key (no "press any key" prompt in game 2).
+	PixImage *title = _engine->getPix("title.pix");
+	if (title)
+		blitPix(title, 180, 50, false);
+
+	//AI LOCATE row R col C maps to drawText((C-1)*kFontWidth,
+	//AI (R-1)*kLineHeight + kFontCellTop) — calibrated against the panel
+	//AI labels ("Inventory" row 1/col 38 -> (296,2), "Exits" row 9/col 38 ->
+	//AI (296,114)). Row 20 col 1 -> (0,268); rows advance by kLineHeight.
+	//AI Line 3 of the original prints the never-written empty string var
+	//AI DS:0x1ada (a blank row 22) — spacing preserved, nothing drawn there.
+	//AI Source strings: DS:0x1ce0 (77 chars), DS:0x1d32 (77), DS:0x1d84 (80).
+	drawText(0, 268, "  For a Hint Booklet to ALL of SoftLab's Adventures, Send Check for $9.95 to:", 15);
+	drawText(0, 282, "  SoftLab Laboratories P.O. BOX 4886 San Diego, CA 92164 (C) Copyrighted 1992", 15);
+	drawText(0, 310, "Please report any Copyright Violation to SoftLab Laboratories at 1-619-2-TERROR.", 15);
+}
+
 void GraphicsManager::renderGameFrame() {
 	clear(0);
 

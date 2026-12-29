@@ -109,6 +109,8 @@ public:
 
 	// Screen rendering
 	void renderTitle();
+	//AI Game 2 title screen (extracted from LASTHALF.EXE); not wired in yet.
+	void renderTitle2();
 	void renderGameFrame(); // borders + empty panels
 	void renderRoomName(const Common::String &name);
 	void renderRoomPicture(const PixImage *pix);
