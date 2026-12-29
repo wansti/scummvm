@@ -160,23 +160,28 @@ namespace Lasthalf {
 //AI open() rules are machine-extracted from the open-handler IF chain in
 //AI LASTHALF.EXE (lm 0xac50-0xb494), same idiom as the go/take chains
 //AI (capture-trio conditions, first match wins; a few direct-branch rules
-//AI without trios). Room-gated rules live in the room classes below (rooms
-//AI 49/92/90/94/200/100/67); the global rules (book page prompts lm
-//AI 0xae72/0xb0bd, coconut lm 0xb0a4, rum lm 0xb1c4) and the fallback
-//AI (lm 0xb3a4, "You can't open that!" - identical text to game 1) live in
-//AI Command::runOpen's game-2 branch (command.cpp, runOpen2). The book page
-//AI prompt is a numeric input modal (LasthalfEngine::_bookPageInput) whose
-//AI submit logic is Command::runOpenBookPage. Rects use the original's
-//AI exclusive bounds as Rect(low, low, high, high) - same accepted 1px
-//AI lower-edge deviation as examine()/go()/take().
+//AI without trios). Rules whose original chain position precedes the
+//AI unguarded coconut rule (lm 0xb0a4) live in the room classes below
+//AI (rooms 49/92/90/94); all other rules - the global ones (book page
+//AI prompts lm 0xae72/0xb0bd, coconut lm 0xb0a4, rum lm 0xb1c4) and the
+//AI room-200/100/67 rules (lm 0xb139/0xb225/0xb350), whose original
+//AI positions are AFTER the coconut - live in Command::runOpen2
+//AI (command.cpp) in exact original order, with explicit room compares
+//AI for the room-gated ones (same pattern as runSpeak2). The fallback
+//AI (lm 0xb3a4, "You can't open that!" - identical text to game 1) is
+//AI there too. The book page prompt is a numeric input modal
+//AI (LasthalfEngine::_bookPageInput) whose submit logic is
+//AI Command::runOpenBookPage. Rects use the original's exclusive bounds
+//AI as Rect(low, low, high, high) - same accepted 1px lower-edge
+//AI deviation as examine()/go()/take().
 //AI
 //AI open-handler caveats:
 //AI - Coconut rule (lm 0xb0a4) has NO room/rect guard in the original
-//AI   (direct je/jmp): any OPEN click anywhere opens a whole coconut
-//AI   (coconut 2->3, pending draw settling to 4 = broken in half). Its
-//AI   original chain position (between the room-94 fridge rule and the
-//AI   book==4/6 rule) is approximated after all room rules in runOpen2 -
-//AI   only affects rooms 200/100/67 while carrying a whole coconut.
+//AI   (direct je/jmp, user-confirmed): any OPEN click anywhere opens a
+//AI   whole coconut (coconut 2->3, pending draw settling to 4 = broken in
+//AI   half), preempting every rule below it in the chain (book==4/6
+//AI   prompt, room-200 coffin, rum, room-100 snooping, room-67 chest).
+//AI   Replicated exactly, including the chain position.
 //AI - Room-49 door rules (lm 0xac50/0xace6) erase the closed door with a
 //AI   filled black rect (121,79)-(186,160) because the original's
 //AI   post-command reload (jmp 0x2aa7) does not repaint the view area;
@@ -3815,33 +3820,10 @@ public:
 		return false;
 	}
 
-	bool open(int x, int y, CommandResult &r) override {
-		//AI Open chain rule R16 (cond lm 0xb350, action lm 0xb3b8): chest
-		//AI rect x(10,200) y(50,150) strict, NO state guard -> 3-frame
-		//AI CHEST1/2/3.PIX animation @(44,92), each frame followed by a
-		//AI 2000-iteration busy-wait (counter DS:0x2b8e vs limit DS:0x2b92),
-		//AI the whole 3-frame sequence repeated 3x (outer counter DS:0x2f4a
-		//AI vs 3.0, lm 0xb472-0xb482), then room=66 (death scene, lm
-		//AI 0xb485-0xb48b) + post-command hub jump lm 0xafc (turn
-		//AI increment). The frames come from the loader buffers: A =
-		//AI CHEST1.PIX (room==67 load lm 0x2c6b, desc@DS:0x2486), B =
-		//AI CHEST2.PIX (lm 0x2f0b, desc@DS:0x25e2), 0x19be area =
-		//AI CHEST3.PIX (region A lm 0x3775-0x3799, desc@DS:0x272c, loaded
-		//AI but not drawn by the composer). Opening the chest is death;
-		//AI the game-2 death query itself is a pre-existing engine gap
-		//AI (applyPostAction's death check is game-1 only).
-		if (Common::Rect(10, 50, 200, 150).contains(x, y)) {
-			setAnimSeq(r.anim, {
-				{ "CHEST1.PIX", 44, 92, 2000 },
-				{ "CHEST2.PIX", 44, 92, 2000 },
-				{ "CHEST3.PIX", 44, 92, 2000 },
-			}, 3);
-			r.targetRoom = 66;
-			r.incrementTurn = true;
-			return true;
-		}
-		return false;
-	}
+	//AI Open chain rule R16 (chest open = death, cond lm 0xb350) is NOT
+	//AI emitted here: its original chain position is after the unguarded
+	//AI coconut rule (lm 0xb0a4), so it lives in Command::runOpen2
+	//AI (command.cpp) with an explicit room compare - see the note there.
 
 };
 
@@ -4832,17 +4814,10 @@ public:
 		return false;
 	}
 
-	bool open(int x, int y, CommandResult &r) override {
-		//AI Open chain rule R14 (cond lm 0xb225, action lm 0xb279): dresser
-		//AI rect x(180,290) y(50,150) strict, NO state guard -> snooping
-		//AI message (desc@DS:0x31bc) + print-setup CALLSUB lm 0xdd44 + wait
-		//AI + main-loop jump lm 0x4f05 (no turn increment, no reload).
-		if (Common::Rect(180, 50, 290, 150).contains(x, y)) {
-			r.message = Command::kOpen2Snooping;
-			return true;
-		}
-		return false;
-	}
+	//AI Open chain rule R14 (snooping message, cond lm 0xb225) is NOT
+	//AI emitted here: its original chain position is after the unguarded
+	//AI coconut rule (lm 0xb0a4), so it lives in Command::runOpen2
+	//AI (command.cpp) with an explicit room compare - see the note there.
 
 	//AI Composer overlay (region A lm 0x32e9-0x331a): room 100 && rum == 0
 	//AI draws buffer-A file BOTTLE1.PIX (loader lm 0x2d29-0x2d37) at
@@ -5061,19 +5036,10 @@ public:
 		return false;
 	}
 
-	bool open(int x, int y, CommandResult &r) override {
-		//AI Open chain rule R12 (cond lm 0xb139, action lm 0xb19d): coffin
-		//AI rect x(50,180) y(30,150) strict, coffin==0 -> coffin=1 + one-shot
-		//AI PUT of buffer-A VAMP1.PIX @(56,70) (lm 0xb19d-0xb1b0) + delay +
-		//AI main-loop jump lm 0x4f05 (no redraw, no turn increment). The
-		//AI engine redraw covers the PUT via the coffin==1 overlay below.
-		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->coffin == 0) {
-			_gs2->coffin = 1;
-			r.graphicsReload = true;
-			return true;
-		}
-		return false;
-	}
+	//AI Open chain rule R12 (coffin open, cond lm 0xb139) is NOT emitted
+	//AI here: its original chain position is after the unguarded coconut
+	//AI rule (lm 0xb0a4), so it lives in Command::runOpen2 (command.cpp)
+	//AI with an explicit room compare - see the note there.
 
 	//AI Composer overlays (region A lm 0x360e-0x367f): room 200 coffin states.
 	//AI coffin == 2 draws buffer-B VAMP3.PIX (loader lm 0x3054-0x307b) at

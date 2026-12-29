@@ -347,14 +347,20 @@ static bool openGlobal(GameState &state, int x, int y, CommandResult &r) {
 }
 
 //AI Game-2 open handler chain (LASTHALF.EXE lm 0xac50-0xb494), mirrored in
-//AI the original order as far as the room/global split allows: book==2 page
-//AI prompt (lm 0xae72) -> room rules (rooms 49/92/90/94/200/100/67, in their
-//AI class open() overrides) -> coconut (lm 0xb0a4) -> book==4/6 page prompt
-//AI (lm 0xb0bd) -> rum (lm 0xb1c4) -> fallback (lm 0xb3a4). The room rules
-//AI sit between the global rules in the original chain; their rects never
-//AI overlap the global rules' inventory-slot rects, except for the coconut
-//AI rule (lm 0xb0a4), which has NO room/rect guard at all in the original
-//AI (direct je/jmp, verified) - see its note below.
+//AI the EXACT original order: book==2 page prompt (lm 0xae72) -> room rules
+//AI of rooms 49/92/90/94 (lm 0xac50-0xb07e, in their class open() overrides)
+//AI -> coconut (lm 0xb0a4) -> book==4/6 page prompt (lm 0xb0bd) -> room-200
+//AI coffin (lm 0xb139) -> rum (lm 0xb1c4) -> room-100 snooping (lm 0xb225)
+//AI -> room-67 chest (lm 0xb350) -> fallback (lm 0xb3a4). The room-200/100/67
+//AI rules live HERE (not in their room classes) because their original chain
+//AI position is AFTER the coconut rule (lm 0xb0a4), which has NO room/rect
+//AI guard at all in the original (direct je/jmp, verified; user-confirmed):
+//AI any OPEN click anywhere opens a whole coconut, preempting the rules
+//AI below it. A single room->open() call cannot sit at two chain positions,
+//AI so the rules after the coconut are emitted here with explicit room
+//AI compares (same pattern as runSpeak2). The rules before the coconut never
+//AI overlap the global rules' inventory-slot rects, so their class-override
+//AI evaluation at this position is behavior-identical to the original.
 static void runOpen2(GameState2 &gs2, Room *room, int x, int y, CommandResult &r) {
 	//AI lm 0xae72: closed book (book==2) + book inventory slot rect
 	//AI x(330,380) y(30,60) strict -> page prompt, "open the book" text
@@ -367,18 +373,16 @@ static void runOpen2(GameState2 &gs2, Room *room, int x, int y, CommandResult &r
 		return;
 	}
 
+	//AI Room rules preceding the coconut in the original chain (rooms
+	//AI 49/92/90/94, lm 0xac50-0xb07e) - evaluated via the room classes.
 	if (room && room->open(x, y, r))
 		return;
 
 	//AI lm 0xb0a4: coconut==2 (whole, in inventory) -> coconut=3 (pending
 	//AI draw; the inventory slot promotion settles it to 4 = broken in half)
-	//AI + loader jump lm 0x2aa7. QUIRK: the original rule has NO room or
-	//AI cursor-rect guard - any OPEN click anywhere opens the coconut.
-	//AI Chain-position deviation: the original sits between the room-94
-	//AI fridge rule (lm 0xb01c) and this book rule (lm 0xb0bd); emitted here
-	//AI after ALL room rules, so in rooms 200/100/67 a whole coconut no
-	//AI longer preempts the room rule (original: the coconut wins there).
-	//AI Every other chain position matches the original.
+	//AI + loader jump lm 0x2aa7. QUIRK (user-confirmed): the original rule
+	//AI has NO room or cursor-rect guard - any OPEN click anywhere opens
+	//AI the coconut, preempting every rule below it in the chain.
 	if (gs2.coconut == 2) {
 		gs2.coconut = 3;
 		r.graphicsReload = true;
@@ -392,12 +396,61 @@ static void runOpen2(GameState2 &gs2, Room *room, int x, int y, CommandResult &r
 		return;
 	}
 
+	//AI lm 0xb139 (rule R12, action lm 0xb19d): room-200 coffin rect
+	//AI x(50,180) y(30,150) strict, coffin==0 -> coffin=1 + one-shot PUT of
+	//AI buffer-A VAMP1.PIX @(56,70) (lm 0xb19d-0xb1b0) + delay + main-loop
+	//AI jump lm 0x4f05 (no redraw, no turn increment). Emitted here because
+	//AI the original chain position is after the coconut rule; the engine's
+	//AI unconditional post-command redraw covers the PUT via Room2_200's
+	//AI coffin==1 drawSprites overlay.
+	if (gs2.currentRoom == 200 && gs2.coffin == 0 &&
+		Common::Rect(50, 30, 180, 150).contains(x, y)) {
+		gs2.coffin = 1;
+		r.graphicsReload = true;
+		return;
+	}
+
 	//AI lm 0xb1c4: closed rum bottle (rum==2) + rum slot rect x(330,350)
 	//AI y(60,80) strict -> rum=3 (pending; settles to 4 = open) + loader
 	//AI jump lm 0x2aa7.
 	if (gs2.rum == 2 && x > 330 && x < 350 && y > 60 && y < 80) {
 		gs2.rum = 3;
 		r.graphicsReload = true;
+		return;
+	}
+
+	//AI lm 0xb225 (rule R14, action lm 0xb279): room-100 dresser rect
+	//AI x(180,290) y(50,150) strict, NO state guard -> snooping message
+	//AI (desc@DS:0x31bc) + print-setup CALLSUB lm 0xdd44 + wait + main-loop
+	//AI jump lm 0x4f05 (no turn increment, no reload). Emitted here (chain
+	//AI position after the coconut rule).
+	if (gs2.currentRoom == 100 && Common::Rect(180, 50, 290, 150).contains(x, y)) {
+		r.message = Command::kOpen2Snooping;
+		return;
+	}
+
+	//AI lm 0xb350 (rule R16, action lm 0xb3b8): room-67 chest rect
+	//AI x(10,200) y(50,150) strict, NO state guard -> 3-frame CHEST1/2/3.PIX
+	//AI animation @(44,92), each frame followed by a 2000-iteration
+	//AI busy-wait (counter DS:0x2b8e vs limit DS:0x2b92), the whole 3-frame
+	//AI sequence repeated 3x (outer counter DS:0x2f4a vs 3.0, lm
+	//AI 0xb472-0xb482), then room=66 (death scene, lm 0xb485-0xb48b) +
+	//AI post-command hub jump lm 0xafc (turn increment). The frames come
+	//AI from the loader buffers: A = CHEST1.PIX (room==67 load lm 0x2c6b,
+	//AI desc@DS:0x2486), B = CHEST2.PIX (lm 0x2f0b, desc@DS:0x25e2), 0x19be
+	//AI area = CHEST3.PIX (region A lm 0x3775-0x3799, desc@DS:0x272c, loaded
+	//AI but not drawn by the composer). Opening the chest is death; the
+	//AI game-2 death query itself is a pre-existing engine gap
+	//AI (applyPostAction's death check is game-1 only). Emitted here (chain
+	//AI position after the coconut rule).
+	if (gs2.currentRoom == 67 && Common::Rect(10, 50, 200, 150).contains(x, y)) {
+		setAnimSeq(r.anim, {
+			{ "CHEST1.PIX", 44, 92, 2000 },
+			{ "CHEST2.PIX", 44, 92, 2000 },
+			{ "CHEST3.PIX", 44, 92, 2000 },
+		}, 3);
+		r.targetRoom = 66;
+		r.incrementTurn = true;
 		return;
 	}
 
