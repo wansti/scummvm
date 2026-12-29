@@ -31,7 +31,11 @@ enum LasthalfGameFeatures {
 };
 
 enum GameType {
-	kGameTypeLasthalf = 0
+	kGameTypeLasthalf = 0,
+	//AI Game 2 ("The Last Half of Darkness II", Lasthalf2 dir, LASTHALF.EXE
+	//AI compiled from PART2.BAS). Added with the game-2 detection entry so the
+	//AI engine can branch on gd->gameType when game-2 wiring happens.
+	kGameTypeLasthalf2 = 1
 };
 
 struct LasthalfGameDescription {

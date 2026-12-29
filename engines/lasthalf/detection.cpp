@@ -30,6 +30,10 @@ namespace Lasthalf {
 static const PlainGameDescriptor lasthalfGames[] = {
 	{"lasthalf1", "The Last Half of Darkness"},
 	{"lasthalf1ega", "The Last Half of Darkness"},
+	//AI Game 2: official roman-numeral naming confirmed by ENDP2.EXE's
+	//AI "The Last Half of Darkness III ... Coming Soon!" string; MANUAL.DOC
+	//AI describes the series as Part 1/2/3.
+	{"lasthalf2", "The Last Half of Darkness II"},
 	{nullptr, nullptr}
 };
 
@@ -70,6 +74,27 @@ static const LasthalfGameDescription gameDescriptions[] = {
 		},
 		kGameTypeLasthalf
 	},
+	//AI Game 2 ("The Last Half of Darkness II"). MD5s are whole-file
+	//AI (_md5Bytes = 0), computed from the lasthalf2 data dir. Note: TITLE.PIX
+	//AI is byte-identical to game 1 EGA's title.pix (shared logo) — harmless
+	//AI here because detection ANDs all three files and game 1 dirs lack
+	//AI ROM000.PIX/ROM002.PIX (different filenames from room000.pix).
+	//AI Filename matching in the detector is case-insensitive (FileMap uses
+	//AI Path::IgnoreCase_Hash), so the uppercase DOS names match any case.
+	{
+		{
+			"lasthalf2",
+			"",
+			AD_ENTRY3s("TITLE.PIX", "7885a6b336863c6267b96bfae8305009", 14846,
+			           "ROM000.PIX", "93366c679f319d8aa0b01757b3f742f4", 25788,
+			           "ROM002.PIX", "b8b9c35fa6f403c8fd7a93442cc557d3", 24626),
+			Common::EN_ANY,
+			Common::kPlatformDOS,
+			ADGF_NO_FLAGS,
+			GUIO0()
+		},
+		kGameTypeLasthalf2
+	},
 	{ AD_TABLE_END_MARKER, kGameTypeLasthalf }
 };
 
@@ -89,7 +114,10 @@ public:
 	}
 
 	const char *getOriginalCopyright() const override {
-		return "The Last Half of Darkness (C) 1990 SoftLab Software Laboratories";
+		//AI Generalized to cover both games: game 1's title screen says
+		//AI "Copyrighted 1990", game 2's says "(C) Copyrighted 1992"
+		//AI (DS:0x1d32, title screen line 2).
+		return "The Last Half of Darkness (C) 1990-1992 SoftLab Software Laboratories";
 	}
 };
 
