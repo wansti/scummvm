@@ -139,6 +139,16 @@ struct CommandResult {
 	//AI entry prompt). Zero by default (NSDMI) and explicitly initialized
 	//AI in the run* init blocks like the other scalar fields.
 	int bookPagePrompt = 0;
+	//AI Game-2 ring-head riddle input (operate chain lm 0xb9f5 O5 rule ->
+	//AI inline dialogue lm 0xbb66-0xbc37): 0 = none, 1 = the Wall of Heads
+	//AI riddle line input (the head asks "Where is the forgotten land?";
+	//AI the answer is compared case-sensitively against "OUTSIDE"/"outside"
+	//AI in LH2Logic::submitHeadAnswer). Set by LH2Logic::runOperate;
+	//AI LasthalfEngine::processOperate enters the text input modal and the
+	//AI submit path calls LH2Logic::submitHeadAnswer. Zero by default
+	//AI (NSDMI) and explicitly initialized in the run* init blocks like
+	//AI the other scalar fields.
+	int headPrompt = 0;
 };
 
 // Command — static class consolidating all command dispatchers of the original game

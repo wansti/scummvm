@@ -303,10 +303,36 @@ public:
 	//AI lm 0x56a8-0x56c4 / 0x55b8-0x55dc). Advances rndSeed by one LCG step.
 	int32 drawRoll(int32 n);
 
+	//AI ----- Operate-command state (handler chain lm 0xb84c-0xcf80) -----
+	//AI DS:0x26ac - the selected inventory item for the OPERATE command
+	//AI (MBF float in the original). 0 = nothing selected; otherwise the item
+	//AI ID from the selection blocks (lm 0xc5e4-0xcec4): 1=KEY, 2=CLOSED BOOK,
+	//AI 3=OPEN BOOK, 4=OPEN BOOK WITH DOLLAR, 5=RING, 6=BOLT CUTTERS,
+	//AI 7=UNLIT TORCH, 8=LIT TORCH, 9=MAP, 10=LITTLE GIRL, 11=STAKE, 12=FLUTE,
+	//AI 13=CLOSED BOTTLE, 14=OPEN BOTTLE and COCONUT (SHARED ID - original
+	//AI quirk, both selection blocks load the same const 14.0), 15=OPEN
+	//AI COCONUT, 16=MIXED DRINK, 17=VOLCANO GIRL. Persists across OPERATE
+	//AI presses; the original's command dispatcher (lm 0x6cb1-0x6cce) clears
+	//AI it whenever a NON-operate command is dispatched - mirrored in
+	//AI LasthalfEngine::armCommand. Some operate rules deliberately leave it
+	//AI set (ring-head dialogue, trap, third head, ghouls, sacrifice).
+	int32 selectedItem = 0;
+	//AI Model of the original operate name var (string descriptor
+	//AI DS:0x3854) as an index into LH2Logic's item-name table
+	//AI (lh2logic.cpp kOperate2ItemNames): 0 = empty string, 1-17 = the
+	//AI item ID's name, 18 = "COCONUT". Needed because item ID 14 is
+	//AI SHARED by the OPEN BOTTLE and COCONUT selection blocks (original
+	//AI quirk) while their names differ - the original stores the name
+	//AI string itself, so the tail message "Nothing happened when you
+	//AI used the X on that!" (lm 0xcf31) can name either. Set by the
+	//AI selection blocks together with selectedItem; cleared only on the
+	//AI selItem==0 tail path (lm 0xced2), never by the command
+	//AI dispatcher (lm 0x6cbf clears selectedItem but not the name var).
+	int32 selectedNameIdx = 0;
+
 	//AI ----- Not yet mapped (future work) -----
 	//AI - score counter and the timed events (turnCounter itself is mapped
 	//AI above; the turn==1000 event DS:0x2b28 has no known reader)
-	//AI - selectedItem for the operate command
 	//AI - further vars observed in the go prelude (DS:0x18bc, DS:0x18c0)
 
 	//AI ----- inventory slot table -----

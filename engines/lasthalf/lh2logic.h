@@ -65,6 +65,15 @@ public:
 	void runClose(Room *room, int x, int y, CommandResult &r);
 	void runSpeak(const Common::String &sentence, CommandResult &r);
 	void runOperate(Room *room, int x, int y, CommandResult &r);
+	//AI Ring-head riddle submit (operate chain O5 rule lm 0xb9f5 -> inline
+	//AI dialogue lm 0xbb66-0xbc37): compares the entered line
+	//AI case-sensitively against exactly "OUTSIDE"/"outside" (RT3F_98
+	//AI compares lm 0xbba1-0xbbbc; any other casing fails). Correct ->
+	//AI message + room 76 + turn increment (jmp 0xafc); wrong -> message +
+	//AI turn increment, no room change. NEITHER path clears selectedItem
+	//AI (original quirk - the dialogue jumps straight to the post-command
+	//AI hub). Sets r.headPrompt = 0 (modal exit signal).
+	void submitHeadAnswer(const Common::String &answer, CommandResult &r);
 	//AI Book page prompt submit (open chain out-of-line block lm
 	//AI 0xb290-0xb34d). Sets r.bookPagePrompt = 1 when the page is
 	//AI outside 1-500 (the engine re-prompts).
@@ -118,12 +127,34 @@ public:
 	static const char kOpen2BookPageSuffix[];
 	static const char kClose2LidWontFit[];
 	static const char kClose2Fallback[];
+	//AI Operate-chain texts used by the Room2_* operate() overrides in
+	//AI lh2rooms.cpp (the room-gated rules moved out of runOperate into
+	//AI the room classes, like game 1). Defined in lh2logic.cpp with the
+	//AI other operate texts; descriptor addresses in the trailing comments
+	//AI there.
+	static const char kOperate2DoorUnlocked[];
+	static const char kOperate2NeedItMore[];
+	static const char kOperate2HeadLine1[];
+	static const char kOperate2HeadLine2[];
+	static const char kOperate2HeadLine3[];
+	static const char kOperate2Trap[];
+	static const char kOperate2Ghouls1[];
+	static const char kOperate2Ghouls2[];
+	static const char kOperate2Staked[];
+	static const char kOperate2Distract[];
+	static const char kOperate2PirateTakes[];
+	static const char kOperate2PirateReject[];
 	static const char kMapPrintQuery[];
 	static const char kMapPrintPrinting[];
 	static const char *const kMapPrintLines[29];
 	static const char kMapPrintTrailer[];
 
 private:
+	//AI Operate-chain helpers, factored out of runOperate (see
+	//AI lh2logic.cpp): selection block action and tail dispatcher.
+	void operate2Select(LH2State &gs, CommandResult &r, int id, int nameIdx);
+	void operate2Tail(LH2State &gs, CommandResult &r);
+
 	LH2State &_gs;
 };
 

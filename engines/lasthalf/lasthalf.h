@@ -214,6 +214,19 @@ private:
 	Common::String _bookPageCode;
 	int _bookPagePromptKind;
 
+	//AI Game-2 ring-head riddle input (operate chain O5 rule lm 0xb9f5 ->
+	//AI inline dialogue lm 0xbb66-0xbc37): text line modal analogous to
+	//AI the speak input. Entered from processOperate on
+	//AI CommandResult::headPrompt (the dialogue lines are shown as the
+	//AI prompt); ENTER submits via LH2Logic::submitHeadAnswer (the answer
+	//AI is compared case-sensitively against "OUTSIDE"/"outside"),
+	//AI ESCAPE cancels. _headPromptText remembers the dialogue lines for
+	//AI the input echo.
+	void submitHeadAnswer();
+	bool _headInput;
+	Common::String _headAnswer;
+	Common::String _headPromptText;
+
 	// Screen rendering
 	void updateDisplay();
 	void renderTitleScreen();

@@ -495,13 +495,359 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 		r.message = kSpeak2Fallback;
 }
 
+//AI ----- game-2 operate handler texts (chain lm 0xb84c-0xcf80) -----
+//AI Byte-exact from the LASTHALF.EXE DS image (descriptor addresses in
+//AI the trailing comments). Verbatim including the original spacing.
+const char LH2Logic::kOperate2DoorUnlocked[] = "The door is now unlocked!";	//AI DS:0x33a4
+const char LH2Logic::kOperate2NeedItMore[] = "No! You will need it more than I.";	//AI DS:0x33c2
+const char LH2Logic::kOperate2HeadLine1[] = "The ring fits perfectly into the head, as it begins to speak, 'Where is the ";	//AI DS:0x3426
+const char LH2Logic::kOperate2HeadLine2[] = "forgotten land? Only the room of ghouls know, give them the ring and they will";	//AI DS:0x3476
+const char LH2Logic::kOperate2HeadLine3[] = "show...' ";	//AI DS:0x34c8
+static const char kOperate2HeadWrong[] = "The stone structure slides closed.";	//AI DS:0x34ee
+static const char kOperate2HeadCorrect[] = "A strange force carries you outside as those words are spoken.";	//AI DS:0x3514
+const char LH2Logic::kOperate2Trap[] = "You've sprung a trap!";	//AI DS:0x340c
+static const char kOperate2BurnFail[] = "You attempt to burn the object, but it doesn't catch on fire.";	//AI DS:0x3562
+static const char kOperate2TorchOut[] = "The torch has gone out!";	//AI DS:0x35a4
+static const char kOperate2TorchOutDark[] = "The torch has gone out! You can't see anything!";	//AI DS:0x35c0
+const char LH2Logic::kOperate2Ghouls1[] = "The ghouls take the ring and examine it closely. They speak, 'The words";	//AI DS:0x35f4
+const char LH2Logic::kOperate2Ghouls2[] = "OUTSIDE have been marked on this ring.' They give back the ring.";	//AI DS:0x3640
+const char LH2Logic::kOperate2Staked[] = "You staked him! He falls to the ground, revealing a small flute behind him.";	//AI DS:0x36d2
+const char LH2Logic::kOperate2Distract[] = "You distract the creature.";	//AI DS:0x3732
+static const char kOperate2PourRum[] = "You pour some rum into the coconut to create a small mixed drink.";	//AI DS:0x3750
+const char LH2Logic::kOperate2PirateTakes[] = "The pirate takes the mixed drink and then prepares to shove off!";	//AI DS:0x3796
+const char LH2Logic::kOperate2PirateReject[] = "'What's this!,' cries the pirate. 'I like my rum prepared the tropical way!'";	//AI DS:0x37de
+static const char kOperate2CarryNothing[] = "You aren't carrying anything!";	//AI DS:0x3832
+static const char kOperate2PromptPrefix[] = "Click on the object you wish to use the ";	//AI DS:0x41ea
+static const char kOperate2PromptSuffix[] = " on.";	//AI DS:0x4216
+static const char kOperate2NothingUsed[] = "Nothing happened when you used the ";	//AI DS:0x3998
+static const char kOperate2OnThat[] = " on that!";	//AI DS:0x39c0
+static const char kOperate2Nothing[] = "Nothing happened!";	//AI DS:0x39ce
+
+//AI Item names of the selection blocks (lm 0xc5e4-0xcec4), indexed by the
+//AI LH2State::selectedNameIdx value (descs@DS:0x3858-0x3950). Index = item
+//AI ID for 1-17; index 18 = "COCONUT", whose selection block shares item
+//AI ID 14 with OPEN BOTTLE (original quirk: both blocks load the same
+//AI const 14.0 into selectedItem, but the original name var DS:0x3854
+//AI keeps the selected block's own name - modeled by selectedNameIdx).
+static const char *const kOperate2ItemNames[19] = {
+	nullptr,			//AI 0 = empty name var
+	"KEY",			//AI 1  DS:0x3858
+	"CLOSED BOOK",		//AI 2  DS:0x3860
+	"OPEN BOOK",		//AI 3  DS:0x3870
+	"OPEN BOOK WITH DOLLAR",	//AI 4  DS:0x387e
+	"RING",			//AI 5  DS:0x3898
+	"BOLT CUTTERS",		//AI 6  DS:0x38a4
+	"UNLIT TORCH",		//AI 7  DS:0x38b8
+	"LIT TORCH",		//AI 8  DS:0x38c8
+	"MAP",			//AI 9  DS:0x38d6
+	"LITTLE GIRL",		//AI 10 DS:0x3950
+	"STAKE",			//AI 11 DS:0x38de
+	"FLUTE",			//AI 12 DS:0x38e8
+	"CLOSED BOTTLE",	//AI 13 DS:0x38f2
+	"OPEN BOTTLE",		//AI 14 DS:0x3904
+	"OPEN COCONUT",		//AI 15 DS:0x3920
+	"MIXED DRINK",		//AI 16 DS:0x3930
+	"VOLCANO GIRL",		//AI 17 DS:0x3940
+	"COCONUT",			//AI 18 DS:0x3914 (shared ID 14)
+};
+
+//AI Strict-bounds rect test for the operate chain: the original compares
+//AI are strict on both sides (RT3F_159 capture trios). Common::Rect is
+//AI half-open (project convention accepts the 1px lower-edge deviation),
+//AI but this chain has abutting/overlapping rects (O5 x(80,120) vs O6
+//AI x(119,200) overlap at x=119; the panel edge at x=300) where the exact
+//AI bounds decide which rule fires, so the strict form is used here.
+static bool operate2InRect(int x, int y, int x1, int y1, int x2, int y2) {
+	return x > x1 && x < x2 && y > y1 && y < y2;
+}
+
+//AI One selection block of the operate chain (lm 0xc5e4-0xcec4): item var
+//AI state + strict slot rect + selectedItem==0 (the latter checked once
+//AI for the whole section - every block in the original carries it).
+struct Operate2SelectRule {
+	int32 LH2State::*var;	//AI guard var
+	int32 state;		//AI required var value
+	int x1, y1, x2, y2;	//AI strict slot rect
+	int id;			//AI selectedItem ID assigned
+	int nameIdx;		//AI kOperate2ItemNames index assigned
+};
+
+//AI Selection blocks 2-16 of the chain (block 1 KEY, 17 VOLCANO GIRL and
+//AI 18 LITTLE GIRL have compound guards and are emitted inline at their
+//AI chain positions). Chain order = table order, first match wins.
+static const Operate2SelectRule kOperate2SelectRules[] = {
+	{ &LH2State::book,		2, 340, 30, 380, 60, 2, 2 },	//AI CLOSED BOOK lm 0xc5fe
+	{ &LH2State::book,		4, 340, 30, 380, 60, 3, 3 },	//AI OPEN BOOK lm 0xc67f
+	{ &LH2State::book,		6, 340, 30, 380, 60, 4, 4 },	//AI OPEN BOOK WITH DOLLAR lm 0xc700
+	{ &LH2State::ring,		2, 400, 25, 420, 55, 5, 5 },	//AI RING lm 0xc781
+	{ &LH2State::boltCutters,	2, 320, 80, 330, 100, 6, 6 },	//AI BOLT CUTTERS lm 0xc802
+	{ &LH2State::torch,		2, 340, 80, 365, 100, 7, 7 },	//AI UNLIT TORCH lm 0xc883
+	{ &LH2State::torch,		4, 340, 80, 365, 100, 8, 8 },	//AI LIT TORCH lm 0xc904
+	{ &LH2State::map,		2, 305, 50, 320, 60, 9, 9 },	//AI MAP lm 0xc985
+	{ &LH2State::stake,		2, 400, 21, 440, 39, 11, 11 },	//AI STAKE lm 0xca06
+	{ &LH2State::flute,		2, 305, 60, 320, 80, 12, 12 },	//AI FLUTE lm 0xca87
+	{ &LH2State::rum,		2, 330, 60, 350, 80, 13, 13 },	//AI CLOSED BOTTLE lm 0xcb08
+	{ &LH2State::rum,		4, 330, 60, 350, 80, 14, 14 },	//AI OPEN BOTTLE lm 0xcb89
+	{ &LH2State::coconut,	2, 370, 60, 400, 90, 14, 18 },	//AI COCONUT lm 0xcc0a (shared ID 14)
+	{ &LH2State::coconut,	4, 370, 60, 400, 90, 15, 15 },	//AI OPEN COCONUT lm 0xcc8b
+	{ &LH2State::coconut,	6, 370, 60, 400, 90, 16, 16 },	//AI MIXED DRINK lm 0xcd0c
+};
+
 void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
-	//AI Game 2's operate handler chain (lm 0xb84c+) is not yet extracted;
-	//AI currently only the room rules run - matching the previous
-	//AI Command::runOperate game-2 behavior. The chain needs the game-2
-	//AI selectedItem var (DS:0x26ac) mapped in LH2State first.
+	//AI Game-2 operate handler chain (LASTHALF.EXE lm 0xb84c-0xcf80,
+	//AI command var DS:0x1906 == 8.0, dispatcher lm 0x6dfe). The original
+	//AI chain is fully inline (no per-room dispatch - verified: the only
+	//AI CALLSUB targets in the chain are the print helpers lm 0xdd44/
+	//AI 0xdea4, and the only exits are the hub jumps), but the room-gated
+	//AI rules live in the Room2_* operate() overrides (lh2rooms.cpp) like
+	//AI game 1, called once here after O2; the global rules stay in this
+	//AI function. Remaining order: O2 flute pre-rule -> room rules ->
+	//AI T1 light torch -> T2/T3/T4 lit-torch rules -> bolt cutters ->
+	//AI rum+coconut -> panel boundary -> carry check -> selection blocks
+	//AI -> tail dispatcher. Exit jumps: 0x4f05 = main loop (message
+	//AI only), 0xafc = post-command hub (turn++), 0x2aa7/0x2aaa = loader
+	//AI reload (redraw, no turn), 0x3155 = dark-room redraw dispatcher
+	//AI (no turn).
+	//AI DEAD RULES not emitted (documented only):
+	//AI - O1 (lm 0xb84c): room==16 && DS:0x33a0==1 -> room 79. DS:0x33a0
+	//AI   is a gap var between string descriptors that no code in any game
+	//AI   binary ever writes (raw byte search across all 8 binaries,
+	//AI   prior session) - the guard is never true.
+	//AI - Third head (lm 0xbc3a, room 50): rect fully contained in O6's
+	//AI   trap rect and later in the chain - always preempted. Documented
+	//AI   at Room2_50::operate (lh2rooms.cpp).
+	//AI - "Reposition the cursor on the object you wish to use."
+	//AI   (lm 0xcef4, desc@DS:0x3960): reachable only via lm 0xcee6, which
+	//AI   requires selectedItem==0 at lm 0xcede - a point reachable only
+	//AI   with selectedItem!=0. Unreachable in the original.
+	LH2State &gs = _gs;
+
+	//AI O2 (lm 0xb880): flute used outside rooms 22/25 -> sound effect +
+	//AI deselect, then FALLS THROUGH to the room rules (non-terminal pre-rule - the
+	//AI original has no jump after the action, lm 0xb8c6-0xb8cc). The
+	//AI sound (RT3E_94 bx=1000 / dx=&5.0 + RT3E_95 0xffff/0xffff, a
+	//AI PC-speaker SOUND statement) is NOT wired - the engine has no raw
+	//AI tone API; logic only. Because the rule falls through, the same
+	//AI click can still select an item below (selectedItem is now 0).
+	if (gs.currentRoom != 22 && gs.currentRoom != 25 && gs.selectedItem == 12) {
+		gs.selectedItem = 0;
+		//AI fall through to the room rules (no return)
+	}
+
+	//AI Room rules (O3 beggar door, O4 room-5 refusal, O5/O6 ring heads,
+	//AI G ghouls, S sacrifice, K stake, F flute distract, P1/P2 pirate) -
+	//AI moved into the Room2_* operate() overrides in lh2rooms.cpp like
+	//AI game 1 (lh1rooms.cpp). Their original chain positions are 3-6 and
+	//AI 11-18; this single call sits after O2 and before T1-T4. Verified
+	//AI behavior-identical: every room/global rule pair that could both
+	//AI match differs by selectedItem ID, room, or disjoint rects - the
+	//AI only real overlap, O4 (room 5, ANY selected item) vs T4 (LIT
+	//AI TORCH), keeps its original preemption because the room call
+	//AI precedes T1-T4. O2 must stay BEFORE the room call: in room 5
+	//AI with the flute selected the original deselects via O2 before
+	//AI O4's selectedItem!=0 guard is evaluated.
 	if (room && room->operate(x, y, r))
 		return;
+
+	//AI T1 (lm 0xbcc3): UNLIT TORCH on the fireplace rect while the room
+	//AI loader state vars say backgroundGroup==6 && group6Flag==5 ->
+	//AI torch=3 (pending draw; the inventory slot promotion settles it to
+	//AI 4 = lit) + loader reload. NO message, NO turn, NO deselect in the
+	//AI original (jmp 0x2aa7 directly).
+	if (gs.selectedItem == 7 && gs.backgroundGroup == 6 && gs.group6Flag == 5 &&
+		operate2InRect(x, y, 50, 60, 100, 140)) {
+		gs.torch = 3;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI T2 (lm 0xbd45): LIT TORCH in room 0 or rooms >48 -> burn-attempt
+	//AI message + deselect + main loop (no turn; the torch is NOT
+	//AI extinguished here).
+	if (gs.selectedItem == 8 && (gs.currentRoom == 0 || gs.currentRoom > 48)) {
+		gs.selectedItem = 0;
+		r.message = kOperate2BurnFail;
+		return;
+	}
+
+	//AI T3 (lm 0xbd94): LIT TORCH in rooms 22/25 (the room>49 clause is
+	//AI dead - T2 preempts room>48) -> torch=1 (pending draw of the
+	//AI unlit sprite, settles to 2) + message + deselect +
+	//AI dogEventStage=3 (DS:0x18e6) + turn++.
+	if (gs.selectedItem == 8 && (gs.currentRoom == 22 || gs.currentRoom == 25 || gs.currentRoom > 49)) {
+		gs.torch = 1;
+		gs.selectedItem = 0;
+		gs.dogEventStage = 3;
+		r.message = kOperate2TorchOut;
+		r.incrementTurn = true;
+		return;
+	}
+
+	//AI T4 (lm 0xbe06): LIT TORCH in any remaining room (1-48 except
+	//AI 22/25) -> torch=1 + "can't see anything" message + deselect +
+	//AI dogEventStage=3 + dark-room redraw dispatcher (lm 0x3155, NO
+	//AI turn increment - unlike T3).
+	if (gs.selectedItem == 8) {
+		gs.torch = 1;
+		gs.selectedItem = 0;
+		gs.dogEventStage = 3;
+		r.message = kOperate2TorchOutDark;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI B (lm 0xbe8a): BOLT CUTTERS on the girl inventory slot with
+	//AI girlState==1 -> girlState=2 + one-shot BAGGIRL2.PIX @(405,52)
+	//AI (covered by the inventory slot redraw - no anim frame needed) +
+	//AI deselect + loader reload (no turn). Also writes the write-only
+	//AI var DS:0x192e - not modeled.
+	if (operate2InRect(x, y, 400, 50, 430, 100) && gs.selectedItem == 6 &&
+		gs.girlState == 1) {
+		gs.girlState = 2;
+		gs.selectedItem = 0;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI RC (lm 0xc2e2): item ID 14 (OPEN BOTTLE or COCONUT - shared ID
+	//AI quirk) on the OPEN COCONUT slot (coconut==4) -> coconut=5
+	//AI (pending draw; the slot promotion settles it to 6 = mixed drink)
+	//AI + message + deselect + loader reload (no turn).
+	if (gs.selectedItem == 14 && gs.coconut == 4 &&
+		operate2InRect(x, y, 370, 60, 400, 90)) {
+		gs.coconut = 5;
+		gs.selectedItem = 0;
+		r.message = kOperate2PourRum;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI Panel boundary (lm 0xc4a0): clicks OUTSIDE the inventory panel
+	//AI (300<x<450, 20<y<110 strict) skip the carry check and selection
+	//AI blocks and go straight to the tail dispatcher (lm 0xcec7).
+	if (!operate2InRect(x, y, 300, 20, 450, 110)) {
+		operate2Tail(gs, r);
+		return;
+	}
+
+	//AI Carry check (lm 0xc4e6): QUIRK - only 8 vars are tested
+	//AI (keyColor, book, torch, girlState, boltCutters, stake, map,
+	//AI flute); ring, rum, coconut and girlPresent are NOT tested, so
+	//AI carrying only those yields "You aren't carrying anything!" and
+	//AI the ring can never be selected unless another tested item is
+	//AI also carried. No deselect on this path (jmp 0xcf05).
+	if (gs.keyColor == 0 && gs.book == 0 && gs.torch == 0 &&
+	    gs.girlState == 0 && gs.boltCutters == 0 && gs.stake == 0 &&
+	    gs.map == 0 && gs.flute == 0) {
+		r.message = kOperate2CarryNothing;
+		return;
+	}
+
+	//AI Selection blocks (lm 0xc5e4-0xcec4): every block also requires
+	//AI selectedItem==0, so with an item already selected the whole
+	//AI section is skipped and the tail dispatcher runs.
+	if (gs.selectedItem == 0) {
+		//AI Block 1 (lm 0xc56f): KEY - compound guard keyColor==1||==2
+		//AI (ORed capture trios, lm 0xc56f-0xc58a).
+		if ((gs.keyColor == 1 || gs.keyColor == 2) &&
+			operate2InRect(x, y, 300, 20, 350, 35)) {
+			operate2Select(gs, r, 1, 1);
+			return;
+		}
+		//AI Blocks 2-16 (table order = chain order).
+		for (int i = 0; i < ARRAYSIZE(kOperate2SelectRules); i++) {
+			const Operate2SelectRule &rule = kOperate2SelectRules[i];
+			if (gs.*(rule.var) == rule.state &&
+				operate2InRect(x, y, rule.x1, rule.y1, rule.x2, rule.y2)) {
+				operate2Select(gs, r, rule.id, rule.nameIdx);
+				return;
+			}
+		}
+		//AI Block 17 (lm 0xcd8d): VOLCANO GIRL - compound guard
+		//AI girlPresent!=0 (je-capture, lm 0xcd90-0xcd98) && girlState==5.
+		if (gs.girlPresent != 0 && gs.girlState == 5 &&
+			operate2InRect(x, y, 400, 50, 430, 100)) {
+			operate2Select(gs, r, 17, 17);
+			return;
+		}
+		//AI Block 18 (lm 0xce1c): LITTLE GIRL - compound guard
+		//AI girlState==1||2||3||4 (ORed, lm 0xce1c-0xce53).
+		if (gs.girlState >= 1 && gs.girlState <= 4 &&
+			operate2InRect(x, y, 400, 50, 430, 100)) {
+			operate2Select(gs, r, 10, 10);
+			return;
+		}
+	}
+
+	//AI Tail dispatcher (lm 0xcec7), reached from the panel boundary or
+	//AI after all selection blocks failed.
+	operate2Tail(gs, r);
+}
+
+//AI Selection block action (lm 0xc5df-0xc5fb pattern): name var := item
+//AI name (RT3F_97), prompt printer (CALLSUB lm 0xde94 -> lm 0xdea4:
+//AI "Click on the object you wish to use the " + name + " on.",
+//AI descs@DS:0x41ea/0x4216), selectedItem := ID, main-loop jump
+//AI (lm 0x4f05, no turn). The engine builds the prompt from the name
+//AI table instead of modeling the name var string itself.
+void LH2Logic::operate2Select(LH2State &gs, CommandResult &r, int id, int nameIdx) {
+	gs.selectedItem = id;
+	gs.selectedNameIdx = nameIdx;
+	r.messageStr = Common::String(kOperate2PromptPrefix) + kOperate2ItemNames[nameIdx] + kOperate2PromptSuffix;
+}
+
+//AI Tail dispatcher (lm 0xcec7-0xcf7e). selectedItem==0: the name var is
+//AI cleared first (lm 0xced2) and the name check (lm 0xcf1b) therefore
+//AI always takes the "Nothing happened!" branch (lm 0xcf5b).
+//AI selectedItem!=0: deselect (lm 0xcee9) and the name check takes the
+//AI "Nothing happened when you used the X on that!" branch (lm 0xcf29)
+//AI with the PERSISTING name var (it is not cleared on this path).
+//AI Both branches jump to the main loop (lm 0x4f05, no turn).
+void LH2Logic::operate2Tail(LH2State &gs, CommandResult &r) {
+	if (gs.selectedItem == 0) {
+		gs.selectedNameIdx = 0;
+		r.message = kOperate2Nothing;
+		return;
+	}
+	const char *name = (gs.selectedNameIdx >= 1 && gs.selectedNameIdx <= 18)
+		? kOperate2ItemNames[gs.selectedNameIdx] : "";
+	r.messageStr = Common::String(kOperate2NothingUsed) + name + kOperate2OnThat;
+	gs.selectedItem = 0;
+	//AI selectedNameIdx deliberately left set (the original does not
+	//AI clear the name var on this path; it is unobservable because the
+	//AI selItem==0 path clears it before any later read).
+}
+
+//AI Ring-head riddle submit (inline dialogue lm 0xbb66-0xbc37, entered
+//AI from the O5 rule). The original reads a line into DS:0x1a40
+//AI (RT3F_181/183/184) and compares it case-sensitively against exactly
+//AI "OUTSIDE" (desc@DS:0x34d6) or "outside" (desc@DS:0x34e2) with
+//AI RT3F_98 - any other casing or wording fails. Wrong: "The stone
+//AI structure slides closed." + busy-wait + post-command hub (turn++,
+//AI no room change). Correct: "A strange force carries you outside..." +
+//AI busy-wait + room 76 + hub (turn++). NEITHER path clears selectedItem
+//AI or the name var (original quirk - the dialogue jumps straight to
+//AI lm 0xafc). The busy-waits (10000 iterations) are skipped.
+void LH2Logic::submitHeadAnswer(const Common::String &answer, CommandResult &r) {
+	r.message = nullptr;
+	r.voiceFile = nullptr;
+	r.targetRoom = -1;
+	r.incrementTurn = false;
+	r.graphicsReload = false;
+	r.graphicsCounter = false;
+	r.clearMessage = false;
+	r.chainExamine = false;
+	r.bookPagePrompt = 0;
+	r.headPrompt = 0;
+
+	if (answer == "OUTSIDE" || answer == "outside") {
+		r.message = kOperate2HeadCorrect;
+		r.targetRoom = 76;
+		r.incrementTurn = true;
+	} else {
+		r.message = kOperate2HeadWrong;
+		r.incrementTurn = true;
+	}
 }
 
 //AI Book page prompt submit (open chain out-of-line block lm

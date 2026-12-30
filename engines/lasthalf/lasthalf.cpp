@@ -117,6 +117,8 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 	  //AI Game-2 book page prompt modal (open chain lm 0xb290-0xb34d).
 	  _bookPageInput(false),
 	  _bookPagePromptKind(0),
+	  //AI Game-2 ring-head riddle modal (operate chain lm 0xbb66-0xbc37).
+	  _headInput(false),
 	  _deathQuery(false),
 	  _mapPrintQuery(false),
 	  _endingTimer(0),
@@ -219,7 +221,7 @@ Common::Error LasthalfEngine::run() {
 		//AI animation timing is not yet extracted, so both stay game-1-gated.
 		if (_currentScreen == kScreenGame && !_deathQuery && !_mapPrintQuery
 			&& (gameID() != 1 || !_lh1Logic.isReadingBook())
-			&& !_speakInput && !_accessInput && !_bookPageInput && !_endingTimer) {
+			&& !_speakInput && !_accessInput && !_bookPageInput && !_headInput && !_endingTimer) {
 			
 			const uint32 now = _system->getMillis();
 			int catchUp = 0;
@@ -301,6 +303,10 @@ void LasthalfEngine::saveLoadState(Common::Serializer &ser) {
 	ser.syncAsByte(_bookPageInput);
 	ser.syncString(_bookPageCode);
 	ser.syncAsSint32LE(_bookPagePromptKind);
+	//AI Game-2 ring-head riddle modal (operate chain lm 0xbb66-0xbc37).
+	ser.syncAsByte(_headInput);
+	ser.syncString(_headAnswer);
+	ser.syncString(_headPromptText);
 	ser.syncAsByte(_deathQuery);
 	ser.syncString(_message);
 }
@@ -739,6 +745,35 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 		return;
 	}
 
+	//AI Game-2 ring-head riddle input (operate chain dialogue lm
+	//AI 0xbb66-0xbc37): free-text line modal analogous to the speak
+	//AI input. ENTER submits (LH2Logic::submitHeadAnswer compares
+	//AI case-sensitively against "OUTSIDE"/"outside"), ESCAPE cancels
+	//AI (engine convention - the original's LINE INPUT has no cancel),
+	//AI BACKSPACE deletes, printable chars append (80-char limit like
+	//AI the speak input). The echo re-shows the dialogue lines plus the
+	//AI typed answer (_headPromptText ends with the "show...' " line, so
+	//AI the answer appends right after it like the original's cursor).
+	if (_headInput) {
+		if (kbd.keycode == Common::KEYCODE_RETURN || kbd.keycode == Common::KEYCODE_KP_ENTER) {
+			submitHeadAnswer();
+		} else if (kbd.keycode == Common::KEYCODE_ESCAPE) {
+			_headInput = false;
+			_headAnswer.clear();
+			_headPromptText.clear();
+			_message.clear();
+		} else if (kbd.keycode == Common::KEYCODE_BACKSPACE) {
+			if (!_headAnswer.empty())
+				_headAnswer.erase(_headAnswer.size() - 1);
+			_message = _headPromptText + _headAnswer;
+		} else if (kbd.ascii >= 32 && kbd.ascii < 127 && _headAnswer.size() < 80) {
+			_headAnswer += (char)kbd.ascii;
+			_message = _headPromptText + _headAnswer;
+		}
+		_needRedraw = true;
+		return;
+	}
+
 	// Process input when reading the book (t to advance, q to quit)
 	//AI Book reader logic moved to LH1Logic (LH1Logic/LH2Logic cleanup):
 	//AI key handling, page state and message text all live there now; the
@@ -835,7 +870,7 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 
 	// No clicks registered during spoken command input
 	//AI _bookPageInput added with the game-2 open-handler book page prompt.
-	if (_speakInput || _accessInput || _bookPageInput) {
+	if (_speakInput || _accessInput || _bookPageInput || _headInput) {
 		_needRedraw = true;
 		return;
 	}
@@ -865,9 +900,18 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 
 void LasthalfEngine::armCommand(CommandId cmd) {
 	// When switching away from Operate, reset the selected item
-	//AI selectedItem is a LH1State field; game 2's operate selection state
-	//AI is not yet mapped, so the reset is game-1 only.
-	if (gameID() == 1 && cmd != kCmdOperate) static_cast<LH1State &>(*_state).selectedItem = 0;
+	//AI Mirrors the original command dispatcher (game 2 lm 0x6cb1-0x6cce:
+	//AI any command with cmd != 8.0 clears selectedItem DS:0x26ac; game 1
+	//AI behaves the same). The game-2 name var (modeled as
+	//AI LH2State::selectedNameIdx) is deliberately NOT cleared - the
+	//AI original dispatcher clears only selectedItem and the write-only
+	//AI var DS:0x2d3a, not the name var DS:0x3854.
+	if (cmd != kCmdOperate) {
+		if (gameID() == 1)
+			static_cast<LH1State &>(*_state).selectedItem = 0;
+		else if (gameID() == 2)
+			static_cast<LH2State &>(*_state).selectedItem = 0;
+	}
 	// set the given command as armed
 	_armedCommand = cmd;
 	// redraw for highlighting
@@ -931,6 +975,28 @@ void LasthalfEngine::submitBookPage() {
 	if (res.message) showMessage(res.message);
 	//AI Dynamic message (game-2 book scribbles page text with the number).
 	else if (!res.messageStr.empty()) showMessage(res.messageStr);
+
+	applyPostAction(res);
+	_needRedraw = true;
+}
+
+//AI Game-2 ring-head riddle submit (operate chain dialogue lm
+//AI 0xbb66-0xbc37, entered from processOperate's headPrompt branch). The
+//AI answer judgment moved to LH2Logic::submitHeadAnswer (LH1Logic/LH2Logic
+//AI cleanup); the engine keeps the modal state management and message
+//AI display, mirroring submitBookPage. Game-2 only: the modal is only
+//AI entered when LH2Logic::runOperate set res.headPrompt.
+void LasthalfEngine::submitHeadAnswer() {
+	CommandResult res;
+	_lh2Logic.submitHeadAnswer(_headAnswer, res);
+
+	_headInput = false;
+	_headAnswer.clear();
+	_headPromptText.clear();
+	if (res.message) showMessage(res.message);
+	else if (!res.messageStr.empty()) showMessage(res.messageStr);
+
+	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
 	applyPostAction(res);
 	_needRedraw = true;
@@ -1314,8 +1380,27 @@ void LasthalfEngine::processOperate() {
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runOperate(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
+	//AI Game-2 ring-head riddle (operate O5 rule lm 0xb9f5 -> dialogue
+	//AI lm 0xbb66-0xbc37): enter the text input modal instead of applying
+	//AI a message. The HEAD.PIX one-shot plays first (applyPostAction,
+	//AI which normally plays anims, is skipped on the modal path - same
+	//AI pattern as the book page prompt in processOpen). No turn counter
+	//AI runs yet; the submit path applies the result.
+	if (res.headPrompt != 0) {
+		playAnim(res.anim);
+		_headInput = true;
+		_headAnswer.clear();
+		_headPromptText = res.messageStr;
+		showMessage(res.messageStr);
+		_needRedraw = true;
+		return;
+	}
+
 	// Some operate rules clear the message window
 	if (res.message) showMessage(res.message);
+	//AI Dynamic message (game-2 operate selection prompts, ghouls hint,
+	//AI tail texts - built at runtime from the item name table).
+	else if (!res.messageStr.empty()) showMessage(res.messageStr);
 	else if (res.clearMessage) _message.clear();
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 

@@ -81,6 +81,8 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	&LH2State::zombieVisible,	//AI engine-side addition (rooms 22/25 ZOMBIE3.PIX overlay, no DS var)
 	&LH2State::woman1Visible,	//AI engine-side addition (room-62 WOMAN1.PIX overlay, no DS var)
 	&LH2State::beggarDoorErased,	//AI engine-side addition (room-49 open-handler door erase, no DS var)
+	&LH2State::selectedItem,	//AI added with the operate extraction (DS:0x26ac)
+	&LH2State::selectedNameIdx,	//AI added with the operate extraction (model of name var DS:0x3854)
 };
 
 void LH2State::reset() {
@@ -241,7 +243,14 @@ const GameState::InventorySlot LH2State::kInventorySlots[] = {
 	{ static_cast<int32 GameState::*>(&LH2State::boltCutters), ARRAYSIZE(kBoltCuttersStates), kBoltCuttersStates },
 	{ static_cast<int32 GameState::*>(&LH2State::torch), ARRAYSIZE(kTorchStates), kTorchStates },
 	{ static_cast<int32 GameState::*>(&LH2State::coconut), ARRAYSIZE(kCoconutStates), kCoconutStates },
-	{ static_cast<int32 GameState::*>(&LH2State::stake), ARRAYSIZE(kStakeStates), kStakeStates },
+	//AI maxState=2 (like the bag girl): the original panel routine
+	//AI (lm 0x3d25-0x3d65) handles ONLY stake==1 (pending draw, promotes
+	//AI to 2) and ==2 (shown); any other value draws nothing. The operate
+	//AI stake rule (lm 0xc17a) sets stake=3 when the vampire is staked -
+	//AI without this guard the generalized drawInventory model would
+	//AI wrongly redraw STAKE.PIX for var=3 (visual=cur+1=4 falls back to
+	//AI the state-2 entry).
+	{ static_cast<int32 GameState::*>(&LH2State::stake), ARRAYSIZE(kStakeStates), kStakeStates, true, 2 },
 	{ static_cast<int32 GameState::*>(&LH2State::rum), ARRAYSIZE(kRumStates), kRumStates },
 	{ static_cast<int32 GameState::*>(&LH2State::flute), ARRAYSIZE(kFluteStates), kFluteStates },
 	{ static_cast<int32 GameState::*>(&LH2State::girlPresent), ARRAYSIZE(kGirlPresentStates), kGirlPresentStates },

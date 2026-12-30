@@ -191,6 +191,9 @@ void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r
 	//AI bookPagePrompt initialized in every run* block like the other
 	//AI scalar fields (callers may reuse the result struct).
 	r.bookPagePrompt = 0;
+	//AI headPrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.headPrompt = 0;
 
 	//AI Game-specific handler paths (room rules + fallbacks) delegate to
 	//AI the logic classes.
@@ -215,6 +218,9 @@ void Command::runTake(GameState &state, Room *room, int x, int y, CommandResult 
 	r.clearMessage = false;
 	r.chainExamine = false;
 	r.bookPagePrompt = 0;
+	//AI headPrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.headPrompt = 0;
 
 	if (state.gameID == 2) {
 		LH2Logic logic(static_cast<LH2State &>(state));
@@ -247,6 +253,9 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 	r.clearMessage = false;
 	r.chainExamine = false;
 	r.bookPagePrompt = 0;
+	//AI headPrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.headPrompt = 0;
 
 	if (state.gameID == 2) {
 		LH2Logic logic(static_cast<LH2State &>(state));
@@ -269,6 +278,9 @@ void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult
 	r.clearMessage = false;
 	r.chainExamine = false;
 	r.bookPagePrompt = 0;
+	//AI headPrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.headPrompt = 0;
 
 	if (state.gameID == 2) {
 		LH2Logic logic(static_cast<LH2State &>(state));
@@ -291,6 +303,9 @@ void Command::runHit(GameState &state, Room *room, int x, int y, CommandResult &
 	r.clearMessage = false;
 	r.chainExamine = false;
 	r.bookPagePrompt = 0;
+	//AI headPrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.headPrompt = 0;
 
 	//AI Shared handler: boundary check, room rules and fallback contain no
 	//AI game-specific code (the hit chains' game-specific rules live in the
@@ -325,6 +340,9 @@ void Command::runSpeak(GameState &state, Room *room, int x, int y, const Common:
 	r.clearMessage = false;
 	r.chainExamine = false;
 	r.bookPagePrompt = 0;
+	//AI headPrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.headPrompt = 0;
 
 	//AI Silence check shared by both games (identical texts, see
 	//AI speakGlobal), so the gameID gate is gone.
@@ -352,6 +370,9 @@ void Command::runOperate(GameState &state, Room *room, int x, int y, CommandResu
 	r.clearMessage = false;
 	r.chainExamine = false;
 	r.bookPagePrompt = 0;
+	//AI headPrompt initialized in every run* block like the other
+	//AI scalar fields (callers may reuse the result struct).
+	r.headPrompt = 0;
 
 	if (state.gameID == 2) {
 		LH2Logic logic(static_cast<LH2State &>(state));

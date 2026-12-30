@@ -359,6 +359,21 @@ public:
 		g.drawSprite("LASTHAF5.PIX", 0, 187);
 	}
 
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule G (cond lm 0xbe43, action lm 0xbe6a): RING
+		//AI in room 0 (the ghouls) - NO cursor rect guard in the original.
+		//AI -> the two-line hint (descs@DS:0x35f4/0x3640) + loader jump
+		//AI lm 0x2aa7 (redraw, no turn). QUIRK: no state change and
+		//AI selectedItem stays 5 - pure narrative (the ghouls "mark" the
+		//AI ring without any var write).
+		if (_gs2->selectedItem == 5) {
+			r.messageStr = Common::String(LH2Logic::kOperate2Ghouls1) + "\n" + LH2Logic::kOperate2Ghouls2;
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
 };
 
 //AI ----- room 1 — Passage -----
@@ -724,6 +739,21 @@ public:
 	//AI Unconditional in room 5 (no state guard in the original).
 	void drawSprites(RoomGraphics &g) const override {
 		g.drawSprite("BEGGAR.PIX", 180, 114);
+	}
+
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule O4 (cond lm 0xb976, action lm 0xb9d8): ANY
+		//AI selected item on the beggar rect x(200,250) y(50,170) strict
+		//AI -> "No! You will need it more than I." (desc@DS:0x33c2) +
+		//AI deselect (via the never-written gap var DS:0x33e8, value 0.0)
+		//AI + loader jump lm 0x2aa7 (no turn).
+		if (Common::Rect(200, 50, 250, 170).contains(x, y) && _gs2->selectedItem != 0) {
+			_gs2->selectedItem = 0;
+			r.message = LH2Logic::kOperate2NeedItMore;
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
 	}
 
 };
@@ -1665,6 +1695,25 @@ public:
 			g.drawSprite("ZOMBIE3.PIX", 86, 59);
 	}
 
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule F (cond lm 0xc1fc, action lm 0xc27d): FLUTE
+		//AI on the creature rect x(50,200) y(20,180) strict with
+		//AI axeFellow==0 -> axeFellow=1 + one-shot ZOMBIE4.PIX @(86,59) +
+		//AI sound effect (RT3E_94/95, not wired - no raw tone API) +
+		//AI "You distract the creature." (desc@DS:0x3732) + deselect +
+		//AI main-loop jump lm 0x4f05 (no turn). Same rule in rooms 22 and
+		//AI 25 (duplicated like the go rules above).
+		if (Common::Rect(50, 20, 200, 180).contains(x, y) && _gs2->selectedItem == 12 &&
+			_gs2->axeFellow == 0) {
+			_gs2->axeFellow = 1;
+			_gs2->selectedItem = 0;
+			setAnimSeq(r.anim, { { "ZOMBIE4.PIX", 86, 59, 0 } });
+			r.message = LH2Logic::kOperate2Distract;
+			return true;
+		}
+		return false;
+	}
+
 };
 
 //AI ----- room 23 — Passage -----
@@ -1829,6 +1878,25 @@ public:
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->zombieVisible)
 			g.drawSprite("ZOMBIE3.PIX", 86, 59);
+	}
+
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule F (cond lm 0xc1fc, action lm 0xc27d): FLUTE
+		//AI on the creature rect x(50,200) y(20,180) strict with
+		//AI axeFellow==0 -> axeFellow=1 + one-shot ZOMBIE4.PIX @(86,59) +
+		//AI sound effect (RT3E_94/95, not wired - no raw tone API) +
+		//AI "You distract the creature." (desc@DS:0x3732) + deselect +
+		//AI main-loop jump lm 0x4f05 (no turn). Same rule in rooms 22 and
+		//AI 25 (duplicated like the go rules above).
+		if (Common::Rect(50, 20, 200, 180).contains(x, y) && _gs2->selectedItem == 12 &&
+			_gs2->axeFellow == 0) {
+			_gs2->axeFellow = 1;
+			_gs2->selectedItem = 0;
+			setAnimSeq(r.anim, { { "ZOMBIE4.PIX", 86, 59, 0 } });
+			r.message = LH2Logic::kOperate2Distract;
+			return true;
+		}
+		return false;
 	}
 
 };
@@ -3084,6 +3152,24 @@ public:
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule O3 (cond lm 0xb8cf, action lm 0xb942): KEY
+		//AI on the beggar door rect x(50,250) y(30,170) strict with
+		//AI beggarDoor==0 -> beggarDoor=1 + "The door is now unlocked!"
+		//AI (desc@DS:0x33a4) + deselect + loader jump lm 0x2aa7 (no turn).
+		//AI Also sets the write-only var DS:0x192e=1.0 (shared with
+		//AI BJ.EXE, never read in LASTHALF.EXE) - not modeled.
+		if (Common::Rect(50, 30, 250, 170).contains(x, y) && _gs2->selectedItem == 1 &&
+			_gs2->beggarDoor == 0) {
+			_gs2->beggarDoor = 1;
+			_gs2->selectedItem = 0;
+			r.message = LH2Logic::kOperate2DoorUnlocked;
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
 };
 
 //AI ----- room 50 — (unnamed) -----
@@ -3146,6 +3232,46 @@ public:
 			r.incrementTurn = true;
 			return true;
 		}
+		return false;
+	}
+
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule O5 (cond lm 0xb9f5, action lm 0xba5b): RING
+		//AI on the left head rect x(80,120) y(50,100) strict -> one-shot
+		//AI HEAD.PIX @(66,61) + the riddle dialogue (inline lm
+		//AI 0xbb66-0xbc37, descs@DS:0x3426/0x3476/0x34c8) with a line
+		//AI input. The engine enters the text modal via r.headPrompt; the
+		//AI answer is judged in LH2Logic::submitHeadAnswer. selectedItem
+		//AI is NOT cleared (original quirk).
+		if (Common::Rect(80, 50, 120, 100).contains(x, y) && _gs2->selectedItem == 5) {
+			setAnimSeq(r.anim, { { "HEAD.PIX", 66, 61, 0 } });
+			r.messageStr = Common::String(LH2Logic::kOperate2HeadLine1) + "\n" + LH2Logic::kOperate2HeadLine2 + "\n" + LH2Logic::kOperate2HeadLine3;
+			r.headPrompt = 1;
+			return true;
+		}
+		//AI Operate chain rule O6 (cond lm 0xba8e, action lm 0xbaf4): RING
+		//AI on the trap rect x(119,200) y(50,100) strict -> one-shot
+		//AI TRAPDOOR.PIX @(55,160) + "You've sprung a trap!"
+		//AI (desc@DS:0x340c) + busy-wait (10000 iterations, approximated
+		//AI by the anim frame wait) + room 59 + post-command hub lm 0xafc
+		//AI (turn++). selectedItem NOT cleared (quirk). Original bounds
+		//AI are strict (O5 x=81-119, O6 x=120-199 - no integer overlap);
+		//AI Common::Rect is half-open (accepted 1px convention) and O5 is
+		//AI evaluated first, so the winner matches the original at every
+		//AI integer position.
+		if (Common::Rect(119, 50, 200, 100).contains(x, y) && _gs2->selectedItem == 5) {
+			setAnimSeq(r.anim, { { "TRAPDOOR.PIX", 55, 160, 10000 } });
+			r.message = LH2Logic::kOperate2Trap;
+			r.targetRoom = 59;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI DEAD RULE (lm 0xbc3a), documented not emitted: third head,
+		//AI room==50 && 132<x<173 && 56<y<83 && selectedItem==5 -> room 54
+		//AI + turn++. Its rect is fully contained in O6's trap rect above
+		//AI and O6 sits earlier in the original chain and is terminal -
+		//AI the trap always fires first, so the third head can never
+		//AI trigger in the original.
 		return false;
 	}
 
@@ -3987,6 +4113,28 @@ public:
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->sacrificeStand == 0)
 			g.drawSprite("BLOND1.PIX", 44, 56);
+	}
+
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule S (cond lm 0xbf44, action lm 0xbfa9): LITTLE
+		//AI GIRL on the sacrifice stand rect x(20,290) y(50,150) strict ->
+		//AI girlState=5 (she becomes the volcano girl) + slot-area erase +
+		//AI VOLCANO1/VOLCANO2.PIX @(86,57) flicker (2 frames x 5 repeats,
+		//AI 2000-iteration waits) + final VOLCANO.PIX @(44,40) one-shot
+		//AI (not replicated - AnimSeq cannot express a trailing once-only
+		//AI frame) + room54DescSkip=1 (DS:0x23d4) + loader jump lm 0x2aaa
+		//AI (no turn). selectedItem NOT cleared (original quirk).
+		if (Common::Rect(20, 50, 290, 150).contains(x, y) && _gs2->selectedItem == 10) {
+			_gs2->girlState = 5;
+			_gs2->room54DescSkip = 1;
+			setAnimSeq(r.anim, {
+				{ "VOLCANO1.PIX", 86, 57, 2000 },
+				{ "VOLCANO2.PIX", 86, 57, 2000 },
+			}, 5);
+			r.graphicsReload = true;
+			return true;
+		}
+		return false;
 	}
 
 };
@@ -4967,6 +5115,33 @@ public:
 		g.drawSprite("LASTHAF5.PIX", 0, 187);
 	}
 
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule P1 (cond lm 0xc36e, action lm 0xc3d3):
+		//AI MIXED DRINK on the pirate rect x(1,290) y(20,180) strict ->
+		//AI deselect + "The pirate takes the mixed drink..."
+		//AI (desc@DS:0x3796) + busy-wait (50000 iterations, skipped) +
+		//AI jump to the ENDING sequence (lm 0xebaf - not yet extracted,
+		//AI engine gap like the game-2 death query; the game continues
+		//AI after the message). No turn increment (not via lm 0xafc).
+		if (Common::Rect(1, 20, 290, 180).contains(x, y) && _gs2->selectedItem == 16) {
+			_gs2->selectedItem = 0;
+			r.message = LH2Logic::kOperate2PirateTakes;
+			return true;
+		}
+		//AI Operate chain rule P2 (cond lm 0xc411, action lm 0xc484): same
+		//AI rect with selectedItem==13 (CLOSED BOTTLE) or ==14 (OPEN
+		//AI BOTTLE or COCONUT - shared ID quirk) -> pirate rejection
+		//AI (desc@DS:0x37de) + deselect + main-loop jump lm 0x4f05 (no
+		//AI turn).
+		if (Common::Rect(1, 20, 290, 180).contains(x, y) &&
+			(_gs2->selectedItem == 13 || _gs2->selectedItem == 14)) {
+			_gs2->selectedItem = 0;
+			r.message = LH2Logic::kOperate2PirateReject;
+			return true;
+		}
+		return false;
+	}
+
 };
 
 //AI ----- room 103 — (unnamed) -----
@@ -5071,8 +5246,12 @@ public:
 
 	bool take(int x, int y, CommandResult &r) override {
 		//AI Flute take (chain lm 0x7db8, action lm 0x7dbd): the dead vampire's
-		//AI coffin (coffin==2) reveals the flute. Original also plays
-		//AI RT3E_132/133/134 calls (not yet wired) and jumps to continuation
+		//AI coffin (coffin==2) reveals the flute; flute:=1 (pending, const
+		//AI @DS:0x19a6). Original also plays two RT3E_132/133/134 erase
+		//AI triples (lm 0x7dcf-0x7e03): the flute rect (88,91)-(98,115) and
+		//AI the panel rect (301,131)-(449,219) - both subsumed by the engine's
+		//AI every-frame redraw (the flute==0 drawSprites overlay stops
+		//AI drawing; drawInventory promotes flute 1->2). Jumps to continuation
 		//AI lm 0x3999, which branches on the book state and BLOADs book pixs
 		//AI (not yet mapped).
 		if (Common::Rect(50, 80, 150, 120).contains(x, y) &&
@@ -5127,11 +5306,62 @@ public:
 	//AI coffin == 2 draws buffer-B VAMP3.PIX (loader lm 0x3054-0x307b) at
 	//AI (56,70); coffin == 1 draws buffer-A VAMP1.PIX (loader lm 0x2d57-0x2d65)
 	//AI at (56,70). Both mode 3. coffin == 0 (VAMP2.PIX) draw not yet found.
+	//AI Staked coffin with the flute not yet taken (coffin==2 && flute==0)
+	//AI also draws FLUTE.PIX @(88,91): the K rule's one-shot reveal blit
+	//AI (lm 0xc1c9-0xc1dc). The original has no composer block for the
+	//AI flute, so a full redraw loses it there as well; the engine redraws
+	//AI every frame, so the flute is a state-driven overlay until taken
+	//AI (the take action's erase triple lm 0x7dcf-0x7e03 covers exactly
+	//AI this rect, (88,91)-(98,115)).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->coffin == 2)
 			g.drawSprite("VAMP3.PIX", 56, 70);
 		if (_gs2->coffin == 1)
 			g.drawSprite("VAMP1.PIX", 56, 70);
+		if (_gs2->coffin == 2 && _gs2->flute == 0)
+			g.drawSprite("FLUTE.PIX", 88, 91);
+	}
+
+	bool operate(int x, int y, CommandResult &r) override {
+		//AI Operate chain rule K (cond lm 0xc0db, action lm 0xc151): STAKE
+		//AI on the coffin rect x(50,180) y(30,150) strict with coffin==1
+		//AI -> coffin=2 (dead vampire) + stake-slot erase (RT3E_132/133/134
+		//AI lm 0xc159-0xc177; the slot maxState=2 guard makes the panel draw
+		//AI nothing, matching the original panel routine lm 0x3d25-0x3d65) +
+		//AI stake=3 (consumed) + three back-to-back one-shot blits:
+		//AI 1. lm 0xc18b-0xc194 POS(56,70) + BLIT buffer B = VAMP2.PIX
+		//AI    (buffer B holds VAMP2: loader lm 0x304b loads it for room==200
+		//AI    unconditionally; the VAMP3 load at lm 0x307b needs coffin==2,
+		//AI    false at the last loader pass) - the staked flash frame.
+		//AI 2. lm 0xc1b1-0xc1c0 POS(56,70) + BLIT arg 0x1852 (background
+		//AI    array) = VAMP3.PIX - region A's room==200 block
+		//AI    (lm 0x3882-0x38a0) loads VAMP3.PIX (desc DS:0x278c) into the
+		//AI    background array on every redraw - the dead vampire.
+		//AI 3. lm 0xc1c9-0xc1dc POS(88,91) + BLIT buffer A = FLUTE.PIX
+		//AI    (loaded into buffer A at lm 0xc1ac, desc DS:0x36c4) - the
+		//AI    flute reveal behind the dead vampire.
+		//AI + deselect (COPY var0x2b5e=0 -> selectedItem, lm 0xc1df-0xc1e5;
+		//AI name var NOT cleared) + "You staked him!..." (desc@DS:0x36d2) +
+		//AI main-loop jump lm 0x4f05 (NO turn, NO redraw). The engine plays
+		//AI the three blits as an AnimSeq over the pre-command screen; the
+		//AI state-driven drawSprites overlays then repaint the same image
+		//AI (verified pixel-identical composite). The flute stays visible
+		//AI until taken via the coffin==2 && flute==0 overlay (the original
+		//AI loses it on any full redraw - no composer block exists).
+		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->selectedItem == 11 &&
+			_gs2->coffin == 1) {
+			_gs2->coffin = 2;
+			_gs2->stake = 3;
+			_gs2->selectedItem = 0;
+			setAnimSeq(r.anim, {
+				{ "VAMP2.PIX", 56, 70, 0 },
+				{ "VAMP3.PIX", 56, 70, 0 },
+				{ "FLUTE.PIX", 88, 91, 0 },
+			});
+			r.message = LH2Logic::kOperate2Staked;
+			return true;
+		}
+		return false;
 	}
 
 };
