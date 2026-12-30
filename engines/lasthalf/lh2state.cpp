@@ -19,7 +19,7 @@
  *
  */
 
-#include "lasthalf/gamestate2.h"
+#include "lasthalf/lh2state.h"
 
 #include "common/util.h"
 #include "common/serializer.h"
@@ -30,60 +30,60 @@ namespace Lasthalf {
 //AI saveLoad() - same mechanism as game 1's gamestate.cpp. Entries for the
 //AI fields hoisted to the GameState base (currentRoom/cursorX/cursorY)
 //AI downcast the member pointer explicitly.
-static int32 GameState2::*const kGame2VarPtrs[] = {
-	static_cast<int32 GameState2::*>(&GameState::currentRoom),	//AI hoisted to the GameState base
-	static_cast<int32 GameState2::*>(&GameState::cursorX),	//AI hoisted to the GameState base
-	static_cast<int32 GameState2::*>(&GameState::cursorY),	//AI hoisted to the GameState base
-	&GameState2::backgroundGroup,
-	&GameState2::door90,
-	&GameState2::door90b,
-	&GameState2::door92Left,
-	&GameState2::door92Right,
-	&GameState2::door94Fridge,
-	&GameState2::beggarDoor,
-	&GameState2::girlState,
-	&GameState2::girlPresent,
-	&GameState2::room3Wall,
-	&GameState2::ring,
-	&GameState2::dogHead,
-	&GameState2::dogEventStage,
-	&GameState2::axeFellow,
-	&GameState2::book,
-	&GameState2::keyColor,
-	&GameState2::boltCutters,
-	&GameState2::torch,
-	&GameState2::stake,
-	&GameState2::flute,
-	&GameState2::rum,
-	&GameState2::coconut,
-	&GameState2::map,
-	&GameState2::v1954,
-	&GameState2::coffin,
-	&GameState2::sacrificeStand,
-	&GameState2::turnCounter,	//AI DS:0x18fa (renamed from room0Effect with the speak extraction)
-	&GameState2::turnCounter2,	//AI DS:0x1950 (speak extraction)
-	&GameState2::passageFlag,
-	&GameState2::group6Flag,
-	&GameState2::room54DescSkip,
-	&GameState2::trapEvent,
-	&GameState2::womanEvent,	//AI added with the take-command extraction (DS:0x2b82)
-	&GameState2::kitchenSwitch,	//AI added with the hit-command extraction (DS:0x2662)
-	&GameState2::ghostX,	//AI added with the hit-command extraction (DS:0x2756)
-	&GameState2::ghostY,	//AI added with the hit-command extraction (DS:0x275a)
-	&GameState2::madamTimazSpoken,	//AI added with the speak extraction (DS:0x3aa2)
-	&GameState2::room52RingEvent,	//AI added with the speak extraction (DS:0x2b96)
-	&GameState2::bookPageNumber,	//AI added with the speak extraction (DS:0x18ce)
-	&GameState2::roll62,	//AI added with the drawSprites batch 2 (DS:0x2b7e)
-	&GameState2::roll72,	//AI added with the drawSprites batch 2 (DS:0x2b7a)
-	&GameState2::creaturePointing,	//AI engine-side addition (room-52 CREAT2.PIX overlay, no DS var)
-	&GameState2::mapPrintConfirmed,	//AI engine-side addition (map print query, no DS var)
-	&GameState2::hole3Visible,	//AI engine-side addition (room-3 HOLE3.PIX overlay, no DS var)
-	&GameState2::zombieVisible,	//AI engine-side addition (rooms 22/25 ZOMBIE3.PIX overlay, no DS var)
-	&GameState2::woman1Visible,	//AI engine-side addition (room-62 WOMAN1.PIX overlay, no DS var)
-	&GameState2::beggarDoorErased,	//AI engine-side addition (room-49 open-handler door erase, no DS var)
+static int32 LH2State::*const kGame2VarPtrs[] = {
+	static_cast<int32 LH2State::*>(&GameState::currentRoom),	//AI hoisted to the GameState base
+	static_cast<int32 LH2State::*>(&GameState::cursorX),	//AI hoisted to the GameState base
+	static_cast<int32 LH2State::*>(&GameState::cursorY),	//AI hoisted to the GameState base
+	&LH2State::backgroundGroup,
+	&LH2State::door90,
+	&LH2State::door90b,
+	&LH2State::door92Left,
+	&LH2State::door92Right,
+	&LH2State::door94Fridge,
+	&LH2State::beggarDoor,
+	&LH2State::girlState,
+	&LH2State::girlPresent,
+	&LH2State::room3Wall,
+	&LH2State::ring,
+	&LH2State::dogHead,
+	&LH2State::dogEventStage,
+	&LH2State::axeFellow,
+	&LH2State::book,
+	&LH2State::keyColor,
+	&LH2State::boltCutters,
+	&LH2State::torch,
+	&LH2State::stake,
+	&LH2State::flute,
+	&LH2State::rum,
+	&LH2State::coconut,
+	&LH2State::map,
+	&LH2State::v1954,
+	&LH2State::coffin,
+	&LH2State::sacrificeStand,
+	&LH2State::turnCounter,	//AI DS:0x18fa (renamed from room0Effect with the speak extraction)
+	&LH2State::turnCounter2,	//AI DS:0x1950 (speak extraction)
+	&LH2State::passageFlag,
+	&LH2State::group6Flag,
+	&LH2State::room54DescSkip,
+	&LH2State::trapEvent,
+	&LH2State::womanEvent,	//AI added with the take-command extraction (DS:0x2b82)
+	&LH2State::kitchenSwitch,	//AI added with the hit-command extraction (DS:0x2662)
+	&LH2State::ghostX,	//AI added with the hit-command extraction (DS:0x2756)
+	&LH2State::ghostY,	//AI added with the hit-command extraction (DS:0x275a)
+	&LH2State::madamTimazSpoken,	//AI added with the speak extraction (DS:0x3aa2)
+	&LH2State::room52RingEvent,	//AI added with the speak extraction (DS:0x2b96)
+	&LH2State::bookPageNumber,	//AI added with the speak extraction (DS:0x18ce)
+	&LH2State::roll62,	//AI added with the drawSprites batch 2 (DS:0x2b7e)
+	&LH2State::roll72,	//AI added with the drawSprites batch 2 (DS:0x2b7a)
+	&LH2State::creaturePointing,	//AI engine-side addition (room-52 CREAT2.PIX overlay, no DS var)
+	&LH2State::mapPrintConfirmed,	//AI engine-side addition (map print query, no DS var)
+	&LH2State::hole3Visible,	//AI engine-side addition (room-3 HOLE3.PIX overlay, no DS var)
+	&LH2State::zombieVisible,	//AI engine-side addition (rooms 22/25 ZOMBIE3.PIX overlay, no DS var)
+	&LH2State::woman1Visible,	//AI engine-side addition (room-62 WOMAN1.PIX overlay, no DS var)
+	&LH2State::beggarDoorErased,	//AI engine-side addition (room-49 open-handler door erase, no DS var)
 };
 
-void GameState2::reset() {
+void LH2State::reset() {
 	for (int i = 0; i < ARRAYSIZE(kGame2VarPtrs); i++)
 		this->*kGame2VarPtrs[i] = 0;
 
@@ -105,7 +105,7 @@ void GameState2::reset() {
 //AI seed = (seed * 0x000343FD + 0x001A9EC3) mod 2^24, result = seed/2^24
 //AI (the handler's MBF result builder at file 0xb255 is exact for 24-bit
 //AI inputs - verified by hand-decoding the normalization).
-int32 GameState2::drawBookPage() {
+int32 LH2State::drawBookPage() {
 	return drawRoll(500);
 }
 
@@ -114,19 +114,19 @@ int32 GameState2::drawBookPage() {
 //AI n=20 lm 0x56a8-0x56c4 / 0x55b8-0x55dc): one LCG step, then
 //AI INT(rnd * n) with rnd = rndSeed / 2^24 exactly, i.e.
 //AI floor(rndSeed * n / 2^24); 64-bit math avoids overflow.
-int32 GameState2::drawRoll(int32 n) {
+int32 LH2State::drawRoll(int32 n) {
 	rndSeed = (rndSeed * kRndMultiplier + kRndIncrement) & 0xFFFFFF;
 	return (int32)(((uint64)rndSeed * (uint32)n) >> 24) + 1;
 }
 
 //AI Savegame serialization
-void GameState2::saveLoad(Common::Serializer &ser) {
+void LH2State::saveLoad(Common::Serializer &ser) {
 	for (int i = 0; i < ARRAYSIZE(kGame2VarPtrs); i++)
 		ser.syncAsSint32LE(this->*kGame2VarPtrs[i]);
 }
 
 //AI ----- inventory slot table -----
-//AI Machine-extracted from LASTHALF.EXE (addresses in gamestate2.h). The
+//AI Machine-extracted from LASTHALF.EXE (addresses in lh2state.h). The
 //AI original vars are MBF floats; they are stored here as int32 with the
 //AI same odd=pending / even=settled state machine as game 1. Draw positions
 //AI are screen pixels, top-left corner. Slot order follows the original
@@ -178,7 +178,7 @@ static const GameState::InventorySlotState kBagGirlStates[] = {
 	{ 2, "BAGGIRL2.PIX", 405, 52, Common::Rect(400, 50, 430, 100), "It is a little girl. She looks about 8 years old." },
 	{ 3, "BAGGIRL2.PIX", 405, 52, Common::Rect(400, 50, 430, 100), "It is a little girl. She looks about 8 years old." },
 	{ 4, "BAGGIRL2.PIX", 405, 52, Common::Rect(400, 50, 430, 100), "It is a little girl. She looks about 8 years old." },
-	{ 5, "BAGGIRL2.PIX", 405, 52, Common::Rect(400, 50, 430, 100), "It's a girl.", static_cast<int32 GameState::*>(&GameState2::girlPresent) },
+	{ 5, "BAGGIRL2.PIX", 405, 52, Common::Rect(400, 50, 430, 100), "It's a girl.", static_cast<int32 GameState::*>(&LH2State::girlPresent) },
 };
 
 //AI Bolt cutters — boltCutters (DS:0x18ea): 1=pending draw, 2=shown
@@ -232,27 +232,27 @@ static const GameState::InventorySlotState kGirlPresentStates[] = {
 //AI to reproduce the EXAM2.EXE chain order for every overlapping examine
 //AI rect pair — keyColor(0) before book(1), ring(2) before stake(8) and
 //AI before bag girl(4) — so no explicit examineOrder values are needed here.
-const GameState::InventorySlot GameState2::kInventorySlots[] = {
-	{ static_cast<int32 GameState::*>(&GameState2::keyColor), ARRAYSIZE(kKeyColorStates), kKeyColorStates },
-	{ static_cast<int32 GameState::*>(&GameState2::book), ARRAYSIZE(kBook2States), kBook2States },
-	{ static_cast<int32 GameState::*>(&GameState2::ring), ARRAYSIZE(kRingStates), kRingStates },
-	{ static_cast<int32 GameState::*>(&GameState2::map), ARRAYSIZE(kMapStates), kMapStates },
-	{ static_cast<int32 GameState::*>(&GameState2::girlState), ARRAYSIZE(kBagGirlStates), kBagGirlStates, false, 2 },
-	{ static_cast<int32 GameState::*>(&GameState2::boltCutters), ARRAYSIZE(kBoltCuttersStates), kBoltCuttersStates },
-	{ static_cast<int32 GameState::*>(&GameState2::torch), ARRAYSIZE(kTorchStates), kTorchStates },
-	{ static_cast<int32 GameState::*>(&GameState2::coconut), ARRAYSIZE(kCoconutStates), kCoconutStates },
-	{ static_cast<int32 GameState::*>(&GameState2::stake), ARRAYSIZE(kStakeStates), kStakeStates },
-	{ static_cast<int32 GameState::*>(&GameState2::rum), ARRAYSIZE(kRumStates), kRumStates },
-	{ static_cast<int32 GameState::*>(&GameState2::flute), ARRAYSIZE(kFluteStates), kFluteStates },
-	{ static_cast<int32 GameState::*>(&GameState2::girlPresent), ARRAYSIZE(kGirlPresentStates), kGirlPresentStates },
+const GameState::InventorySlot LH2State::kInventorySlots[] = {
+	{ static_cast<int32 GameState::*>(&LH2State::keyColor), ARRAYSIZE(kKeyColorStates), kKeyColorStates },
+	{ static_cast<int32 GameState::*>(&LH2State::book), ARRAYSIZE(kBook2States), kBook2States },
+	{ static_cast<int32 GameState::*>(&LH2State::ring), ARRAYSIZE(kRingStates), kRingStates },
+	{ static_cast<int32 GameState::*>(&LH2State::map), ARRAYSIZE(kMapStates), kMapStates },
+	{ static_cast<int32 GameState::*>(&LH2State::girlState), ARRAYSIZE(kBagGirlStates), kBagGirlStates, false, 2 },
+	{ static_cast<int32 GameState::*>(&LH2State::boltCutters), ARRAYSIZE(kBoltCuttersStates), kBoltCuttersStates },
+	{ static_cast<int32 GameState::*>(&LH2State::torch), ARRAYSIZE(kTorchStates), kTorchStates },
+	{ static_cast<int32 GameState::*>(&LH2State::coconut), ARRAYSIZE(kCoconutStates), kCoconutStates },
+	{ static_cast<int32 GameState::*>(&LH2State::stake), ARRAYSIZE(kStakeStates), kStakeStates },
+	{ static_cast<int32 GameState::*>(&LH2State::rum), ARRAYSIZE(kRumStates), kRumStates },
+	{ static_cast<int32 GameState::*>(&LH2State::flute), ARRAYSIZE(kFluteStates), kFluteStates },
+	{ static_cast<int32 GameState::*>(&LH2State::girlPresent), ARRAYSIZE(kGirlPresentStates), kGirlPresentStates },
 };
 
 //AI Virtual accessors for the shared LasthalfEngine::drawInventory().
-const GameState::InventorySlot *GameState2::inventorySlots() const {
+const GameState::InventorySlot *LH2State::inventorySlots() const {
 	return kInventorySlots;
 }
 
-int GameState2::numInventorySlots() const {
+int LH2State::numInventorySlots() const {
 	return ARRAYSIZE(kInventorySlots);
 }
 

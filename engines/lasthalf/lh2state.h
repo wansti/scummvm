@@ -19,8 +19,8 @@
  *
  */
 
-#ifndef LASTHALF_GAMESTATE2_H
-#define LASTHALF_GAMESTATE2_H
+#ifndef LASTHALF_LH2STATE_H
+#define LASTHALF_LH2STATE_H
 
 #include "common/scummsys.h"
 
@@ -30,11 +30,11 @@ namespace Common { class Serializer; }
 
 namespace Lasthalf {
 
-//AI GameState2 - all mutable game state of "The Last Half of Darkness II"
+//AI LH2State - all mutable game state of "The Last Half of Darkness II"
 //AI (gameID 2), held as instance members. Derives from the common GameState
 //AI base (gamestate.h), which holds the shared fields (gameID, currentRoom,
 //AI cursorX, cursorY) and the reset/saveLoad interface; this class adds the
-//AI game-2-specific variables. GameState1 (game 1) is a sibling subclass, so
+//AI game-2-specific variables. LH1State (game 1) is a sibling subclass, so
 //AI same-named fields in the two games (book, girlState) never hide each
 //AI other - the base declares neither.
 //AI
@@ -42,10 +42,10 @@ namespace Lasthalf {
 //AI EXAM2.EXE (compiled from PART2.BAS); each field notes its fixed DS address
 //AI in the original. The original initializes all of them to 0. Semantics
 //AI marked "unknown" are observed uses only, not yet fully reverse engineered.
-class GameState2 : public GameState {
+class LH2State : public GameState {
 public:
 	//AI identity fixed via the base ctor: gameID = 2.
-	GameState2() : GameState(2) {}
+	LH2State() : GameState(2) {}
 
 	//AI ----- Flow / identity -----
 	//AI (gameID, currentRoom, cursorX, cursorY are inherited from GameState)
@@ -110,7 +110,7 @@ public:
 	//AI promotes to it) is verified for all items below EXCEPT girlState (bag
 	//AI girl), which maps states 1/2 directly to sprites with no promotion.
 	//AI Sprite files + draw positions live in the kInventorySlots table
-	//AI (gamestate2.cpp), machine-extracted from LASTHALF.EXE.
+	//AI (lh2state.cpp), machine-extracted from LASTHALF.EXE.
 	int32 book = 0;	//AI DS:0x18aa - 0 = in the bookcase (room 0),
 	//AI 2 = closed in inventory, 4 = open at a normal page (BOOKOPN.PIX),
 	//AI 6 = open at the magic page with the dollar (BOOKDOL.PIX).
@@ -330,4 +330,4 @@ public:
 
 } // End of namespace Lasthalf
 
-#endif // LASTHALF_GAMESTATE2_H
+#endif // LASTHALF_LH2STATE_H

@@ -33,19 +33,19 @@ namespace Lasthalf {
  * GameState — common base class for the mutable game state of both
  * Lasthalf games. Holds the state both games share (identity, current
  * room, cursor position) and the polymorphic reset/saveLoad interface.
- * Per-game state lives in the subclasses: GameState1 (gamestate1.h)
- * and GameState2 (gamestate2.h). Command::run* and the *Global helpers
+ * Per-game state lives in the subclasses: LH1State (lh1state.h)
+ * and LH2State (lh2state.h). Command::run* and the *Global helpers
  * take GameState& and can read gameID off whichever game's state is
  * passed to them.
  */
 //AI Base class introduced in the GameState interface refactor: the old
-//AI game-1 GameState class became GameState1, and this base takes over
+//AI game-1 GameState class became LH1State, and this base takes over
 //AI the GameState name so existing signatures (Command::run*,
 //AI Room::setContext, RoomGraphics::setGameState, buildRoomRegistry)
 //AI keep working unchanged for both games.
-//AI gamestate.h now holds only the shared GameState base; GameState1
-//AI moved to gamestate1.h/cpp (content unchanged) so the file layout
-//AI mirrors gamestate2.h/cpp.
+//AI gamestate.h now holds only the shared GameState base; LH1State
+//AI moved to lh1state.h/cpp (content unchanged) so the file layout
+//AI mirrors lh2state.h/cpp.
 class GameState {
 public:
 	//AI Identity is fixed at construction (1 = LHoD I, 2 = LHoD II) and is
@@ -59,29 +59,29 @@ public:
 	int32 cursorX = 0;	    // cursor X (screen pixels; game 1 clamps to [2,600])
 	int32 cursorY = 0;	    // cursor Y (screen pixels; game 1 clamps to [2,330])
 
-	//AI Hoisted from GameState1 (was an examine-specific field there) so the
+	//AI Hoisted from LH1State (was an examine-specific field there) so the
 	//AI shared examine walk in Command::runExamine can read it for both games.
 	//AI ==0 required for most inventory-box examines (game 1 axe excepted);
 	//AI semantics otherwise unknown, preserved from the original engine.
 	//AI Never written by the engine (always 0), as in the original; game 2
 	//AI has no such var, inherits the always-0 default and does not
-	//AI serialize it (not in GameState2's variable table).
+	//AI serialize it (not in LH2State's variable table).
 	int32 examineInvFlag = 0;
 
 	//AI Examine boundary-check rects, read by Command::runExamine's shared
 	//AI examineGlobal. Game 1's examine.exe rejects clicks outside the view
-	//AI screen / inventory box (GameState1's ctor fills these); game 2's
-	//AI EXAM2.EXE has no boundary check, so GameState2 leaves both rects
+	//AI screen / inventory box (LH1State's ctor fills these); game 2's
+	//AI EXAM2.EXE has no boundary check, so LH2State leaves both rects
 	//AI empty, which disables the check (an empty rect contains nothing).
 	Common::Rect examineViewRect;
 	Common::Rect examineInvRect;
 
-	//AI Per-game implementations live in GameState1 and GameState2.
+	//AI Per-game implementations live in LH1State and LH2State.
 	virtual void reset() = 0;
 	virtual void saveLoad(Common::Serializer &ser) = 0;
 
 	//AI ----- inventory slot model (shared by both games) -----
-	//AI Hoisted from GameState1 so a single LasthalfEngine::drawInventory()
+	//AI Hoisted from LH1State so a single LasthalfEngine::drawInventory()
 	//AI can walk whichever game's table the passed-in state supplies.
 	//AI Verified against both originals: game 1 (previous drawInventory)
 	//AI and game 2 LASTHALF.EXE panel routine lm 0x39b8-0x3dab plus the
@@ -115,7 +115,7 @@ public:
 
 	struct InventorySlot {
 		//AI pointer-to-member on the GameState base: applying it to a
-		//AI GameState1/GameState2 object accesses that game's slot variable
+		//AI LH1State/LH2State object accesses that game's slot variable
 		//AI (tables static_cast their derived member pointers up to this type).
 		int32 GameState::*var;
 		int numStates;

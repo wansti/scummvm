@@ -23,8 +23,11 @@
 
 #include "lasthalf/room.h"
 
-#include "lasthalf/gamestate1.h"
+#include "lasthalf/lh1state.h"
 #include "lasthalf/command.h"
+//AI LH1Logic include for the game-1 message constants moved out of Command
+//AI (LH1Logic/LH2Logic cleanup), e.g. kGoMsgAlreadyOpen below.
+#include "lasthalf/lh1logic.h"
 #include "lasthalf/sound.h"
 
 namespace Lasthalf {
@@ -1679,7 +1682,7 @@ public:
 		}
 		if ((_exitGlyphs[1].contains(x, y) && _gs->door40BackR > 1)
 			|| (_exitGlyphs[2].contains(x, y) && _gs->door40FrontL > 1)) {
-			r.message = Command::kGoMsgAlreadyOpen;
+			r.message = LH1Logic::kGoMsgAlreadyOpen;
 			return true;
 		}
 		if (_exitGlyphs[3].contains(x, y)) {
@@ -3171,13 +3174,13 @@ public:
 // One heap-allocated instance per room class, created by the engine and
 // registered under its room ID.
 template <typename T>
-static Room *makeRoom(GameState1 *gs, Sound *sound) {
+static Room *makeRoom(LH1State *gs, Sound *sound) {
 	Room *r = new T();
 	r->setContext(gs, sound);
 	return r;
 }
 
-Common::HashMap<int, Room *> buildRoomRegistry(GameState1 *gs, Sound *sound) {
+Common::HashMap<int, Room *> buildRoomRegistry(LH1State *gs, Sound *sound) {
 	Common::HashMap<int, Room *> m;
 	m.setVal(0, makeRoom<Room0>(gs, sound));
 	m.setVal(1, makeRoom<Room1>(gs, sound));

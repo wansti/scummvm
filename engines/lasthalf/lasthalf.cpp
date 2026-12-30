@@ -62,10 +62,9 @@ static const byte kEGAPalette[16 * 3] = {
 	0xFF, 0xFF, 0xFF,  // 15: white
 };
 
-// Message texts for timed events (the death-scene texts live with the
-// death rooms in rooms.cpp)
-static const char kMsgScream[] = "You hear a loud scream in the distance.";
-static const char kMsgBarkingDog[] = "You can hear a barking dog in the distance.";
+//AI Message text for the death query (the timed-event texts moved to
+//AI LH1Logic in the LH1Logic/LH2Logic cleanup; the death-scene texts live
+//AI with the death rooms in lh1rooms.cpp)
 static const char kMsgPlayAgain[] = "Would you like to play again? [Y/N]";
 
 //AI QB PLAY notation of the title melody, extracted from the game
@@ -100,6 +99,10 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 	  _gameDescription(gameDesc),
 	  //AI Active state pointer, set in the ctor body from the game type.
 	  _state(nullptr),
+	  //AI Per-game logic helpers (LH1Logic/LH2Logic cleanup), bound to the
+	  //AI respective state objects (declaration order = init order).
+	  _lh1Logic(_lh1State),
+	  _lh2Logic(_lh2State),
 	  _graphics(nullptr),
 	  _currentScreen(kScreenTitle),
 	  _running(false),
@@ -120,15 +123,15 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 	  _nextAnimTick(0) {
 	//AI Select the active game state and build the matching room registry
 	//AI from the detected game type (detection.cpp sets gameType). Game 2
-	//AI uses the GameState2 object and the rooms2.cpp registry.
+	//AI uses the LH2State object and the lh2rooms.cpp registry.
 	if (_gameDescription->gameType == kGameTypeLasthalf2) {
-		_state = &_gameState2;
+		_state = &_lh2State;
 		//AI Registry built through _state like all other state access (the
-		//AI downcast is safe: _state was just pointed at _gameState2).
-		_rooms = buildRoomRegistry2(static_cast<GameState2 *>(_state), &_sound);
+		//AI downcast is safe: _state was just pointed at _lh2State).
+		_rooms = buildRoomRegistry2(static_cast<LH2State *>(_state), &_sound);
 	} else {
-		_state = &_gameState1;
-		_rooms = buildRoomRegistry(static_cast<GameState1 *>(_state), &_sound);
+		_state = &_lh1State;
+		_rooms = buildRoomRegistry(static_cast<LH1State *>(_state), &_sound);
 	}
 }
 
@@ -211,34 +214,27 @@ Common::Error LasthalfEngine::run() {
 		}
 
 		// Advance animation ticker while in game and not waiting for input
-		//AI bookPage moved to GameState1 (game-1 only); the reading check
-		//AI applies to game 1 only — game 2 never reads the book.
+		//AI Book-reader gate and animation counters moved to LH1Logic
+		//AI (LH1Logic/LH2Logic cleanup); game 2 never reads the book and its
+		//AI animation timing is not yet extracted, so both stay game-1-gated.
 		if (_currentScreen == kScreenGame && !_deathQuery && !_mapPrintQuery
-			&& (gameID() != 1 || static_cast<GameState1 &>(*_state).bookPage < 0)
+			&& (gameID() != 1 || !_lh1Logic.isReadingBook())
 			&& !_speakInput && !_accessInput && !_bookPageInput && !_endingTimer) {
 			
 			const uint32 now = _system->getMillis();
 			int catchUp = 0;
 			while (now >= _nextAnimTick && catchUp++ < 50) {
 				_nextAnimTick += kAnimTickMs;
-				//AI animCounter is a GameState1 field; game 2's animation
-				//AI timing is not yet extracted, so the counter only advances
-				//AI for game 1 (the periodic redraw below is kept for both).
-				//AI Access routed through _state (downcast safe after the check).
-				if (gameID() == 1) {
-					GameState1 &gs = static_cast<GameState1 &>(*_state);
-					if (++gs.animCounter == 200)
-						gs.animCounter = 1;
-				}
+				//AI animCounter advances per tick (LH1Logic::advanceAnimCounter);
+				//AI the periodic redraw below is kept for both games.
+				if (gameID() == 1)
+					_lh1Logic.advanceAnimCounter();
 			}
 
-			if (gameID() == 1) {
-				//AI Special animation counter for the matchbox sliding animation
-				//AI (GameState1 field, see above).
-				//AI Access routed through _state (downcast safe after the check).
-				GameState1 &gs = static_cast<GameState1 &>(*_state);
-				if (++gs.slideCounter == 100) gs.slideCounter = 1;
-			}
+			//AI slideCounter (room-60 matchbox slide) advances once per frame
+			//AI (LH1Logic::advanceSlideCounter), unlike animCounter above.
+			if (gameID() == 1)
+				_lh1Logic.advanceSlideCounter();
 			
 			_needRedraw = true;
 		} else {
@@ -294,7 +290,7 @@ void LasthalfEngine::saveLoadState(Common::Serializer &ser) {
 	_armedCommand = (CommandId)armed;
 	ser.syncAsSint32LE(_cursorX);
 	ser.syncAsSint32LE(_cursorY);
-	//AI _bookPage serialization moved into GameState1::saveLoad (var table).
+	//AI _bookPage serialization moved into LH1State::saveLoad (var table).
 	ser.syncAsByte(_speakInput);
 	ser.syncAsSint32LE(_speakX);
 	ser.syncAsSint32LE(_speakY);
@@ -345,8 +341,8 @@ bool LasthalfEngine::canSaveGameStateCurrently(Common::U32String *msg) {
 		why = "Cannot save during the map printout.";
 	else if (_endingTimer || _currentScreen == kScreenEnding)
 		why = "Cannot save during the ending.";
-	//AI bookPage is a GameState1 field (game-1 only).
-	else if (gameID() == 1 && static_cast<GameState1 &>(*_state).bookPage >= 0)
+	//AI Book-reader state check moved to LH1Logic (LH1Logic/LH2Logic cleanup).
+	else if (gameID() == 1 && _lh1Logic.isReadingBook())
 		why = "Cannot save while reading the book.";
 	else if (_speakInput || _accessInput || _bookPageInput)
 		why = "Cannot save during text input.";
@@ -382,67 +378,15 @@ void LasthalfEngine::enterRoom(int roomId) {
 	_message.clear();
 	_needRedraw = true;
 
-	//AI Game-2 room-91 entry (original room-entry code lm 0x37ec-0x37fa):
-	//AI the ghost position vars are reset to (100,100) on every entry.
-	if (gameID() == 2 && roomId == 91) {
-		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
-		gs2.ghostX = 100;
-		gs2.ghostY = 100;
-	}
-
-	//AI Game-2 room-entry variant rolls: the original main loop re-rolls
-	//AI INT(RND(1)*20)+1 into DS:0x2b7e (room 62, lm 0x56a8-0x56c4) resp.
-	//AI DS:0x2b7a (room 72, lm 0x55b8-0x55dc) on every pass while in the
-	//AI room (a per-frame flicker); the engine rolls once per room entry
-	//AI instead - stable approximation, flicker deferred as animation quirk.
-	if (gameID() == 2 && (roomId == 62 || roomId == 72)) {
-		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
-		if (roomId == 62)
-			gs2.roll62 = gs2.drawRoll(20);
-		else
-			gs2.roll72 = gs2.drawRoll(20);
-	}
-
-	//AI Game-2 room-52 CREAT2.PIX speak overlay (engine-side flag, see
-	//AI gamestate2.h): cleared when leaving room 52. Deviation from the
-	//AI original, whose one-shot PUT disappears on the next full redraw.
-	if (gameID() == 2 && roomId != 52)
-		static_cast<GameState2 &>(*_state).creaturePointing = 0;
-
-	//AI Game-2 command-handler animation end-state overlays (engine-side
-	//AI flags, see gamestate2.h): the original's one-shot draws persist on
-	//AI screen until the next full redraw (room change); the engine redraw
-	//AI model needs state flags read by the rooms' drawSprites, cleared
-	//AI when leaving the room.
-	if (gameID() == 2 && roomId != 3)
-		static_cast<GameState2 &>(*_state).hole3Visible = 0;
-	if (gameID() == 2 && roomId != 22 && roomId != 25)
-		static_cast<GameState2 &>(*_state).zombieVisible = 0;
-	if (gameID() == 2 && roomId != 62)
-		static_cast<GameState2 &>(*_state).woman1Visible = 0;
-	//AI Game-2 room-49 open-handler door erase (engine-side flag, see
-	//AI gamestate2.h): cleared when leaving room 49 - on re-entry the
-	//AI original's composer redraws DOORCLSD.PIX unconditionally (guard is
-	//AI room==49 only, lm 0x368b), so the closed door reappears while
-	//AI beggarDoor==2 (original quirk, replicated).
-	if (gameID() == 2 && roomId != 49)
-		static_cast<GameState2 &>(*_state).beggarDoorErased = 0;
-
-	//AI Game-2 room-entry mechanics for the room-3 wall (original room-entry
-	//AI function lm 0x0d6b-0x0d96 + description dispatch lm 0x46e1-0x47a5):
-	//AI on any room change, a broken wall whose girl was NOT taken yet
-	//AI (room3Wall==1 && girlState==0) un-breaks (room3Wall=0) - you must
-	//AI grab the girl before leaving. Entering room 3 with the wall intact
-	//AI plays the GIRL.V2 voice (SAY by soundDevice 2/3/4, descs@DS:0x2a64/
-	//AI 0x2a76/0x2a8e); the original's keypress wait after the inline line-5
-	//AI print (CALLSUB lm 0x726) is not replicated.
+	//AI All game-2 room-entry state logic moved to LH2Logic::enterRoom
+	//AI (LH1Logic/LH2Logic cleanup): ghost position reset, variant rolls,
+	//AI overlay flag clears, room-3 wall mechanics and the GIRL.V2 voice
+	//AI selection. The engine plays the returned voice file (sound access
+	//AI stays here per the logic-class purity rule).
 	if (gameID() == 2) {
-		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
-		if (gs2.room3Wall == 1 && gs2.girlState == 0)
-			gs2.room3Wall = 0;
-		if (roomId == 3 && gs2.room3Wall == 0 &&
-		    gs2.soundDevice >= 2 && gs2.soundDevice <= 4)
-			_sound.say("GIRL.V2");
+		const char *voice = _lh2Logic.enterRoom(roomId);
+		if (voice)
+			_sound.say(voice);
 	}
 }
 
@@ -489,20 +433,9 @@ void LasthalfEngine::renderEndingScreen() {
 	if (rose)
 		_graphics->blitPix(rose, 10, 1, false);
 
-	static const char *const kEndingLines[11] = {
-		"The girl opens the locked box",
-		"and reads the letter inside:",
-		"I leave to you my fortune and home",
-		"for the life you saved and",
-		"your very own. Although it's alot,",
-		"alot indeed. If you wish to",
-		"spend it, I suggest you leave!",
-		"",
-		"The girl looks in horror as the plank",
-		"vanishes! She quickly grabs your hand",
-		"and pulls you through a stone doorway..."
-	};
-	for (int i = 0; i < 11; i++) _graphics->drawText(0, 142 + 14 * i, kEndingLines[i], 15);
+	//AI Ending letter text moved to LH1Logic::kEndingLines (LH1Logic/LH2Logic
+	//AI cleanup); the rendering stays here.
+	for (int i = 0; i < 11; i++) _graphics->drawText(0, 142 + 14 * i, LH1Logic::kEndingLines[i], 15);
 }
 
 void LasthalfEngine::startMapPrint() {
@@ -524,13 +457,14 @@ void LasthalfEngine::renderMapPrintout() {
 	//AI Map width: 35 chars x 8px = 280px, centered at x=180.
 	_graphics->clear(0);
 	int y = 4;
-	_graphics->drawText(180, y, Command::kMapPrintPrinting, 15);
+	//AI Map printout texts moved to LH2Logic (LH1Logic/LH2Logic cleanup).
+	_graphics->drawText(180, y, LH2Logic::kMapPrintPrinting, 15);
 	y += 11;
 	for (int i = 0; i < 29; i++) {
-		_graphics->drawText(180, y, Command::kMapPrintLines[i], 15);
+		_graphics->drawText(180, y, LH2Logic::kMapPrintLines[i], 15);
 		y += 11;
 	}
-	_graphics->drawText(180, y, Command::kMapPrintTrailer, 15);
+	_graphics->drawText(180, y, LH2Logic::kMapPrintTrailer, 15);
 }
 
 void LasthalfEngine::renderGameScreen() {
@@ -599,13 +533,13 @@ void LasthalfEngine::renderGameScreen() {
 	}
 
 	// Render score counter (dollar bills) below the view screen
-	//AI Game-1 only: scoreCount is a GameState1 field; game 2's score
+	//AI Game-1 only: scoreCount is a LH1State field; game 2's score
 	//AI display is not yet extracted.
-	if (gameID() == 1 && static_cast<GameState1 &>(*_state).scoreCount > 0) {
+	if (gameID() == 1 && static_cast<LH1State &>(*_state).scoreCount > 0) {
 		PixImage *bill = getPix("dollar.pix");
 		if (bill) {
 			//AI Access routed through _state (downcast safe after the check).
-			const GameState1 &gs = static_cast<GameState1 &>(*_state);
+			const LH1State &gs = static_cast<LH1State &>(*_state);
 			for (int i = 0; i < gs.scoreCount; i++)
 				_graphics->blitPix(bill, 2 + 10 * i, 200, false);
 		}
@@ -701,14 +635,15 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	}
 
 	//AI Game-2 map print query (lm 0xeef8): Y confirms the printer and
-	//AI remembers it (GameState2::mapPrintConfirmed, so the question is
+	//AI remembers it (LH2State::mapPrintConfirmed, so the question is
 	//AI not asked again); N aborts back to the game. Other keys re-ask
 	//AI (original loops on invalid input, lm 0xef76).
 	if (_mapPrintQuery) {
 		if (kbd.ascii == 'y' || kbd.ascii == 'Y') {
 			_mapPrintQuery = false;
+			//AI Map print confirm moved to LH2Logic (LH1Logic/LH2Logic cleanup).
 			if (gameID() == 2)
-				static_cast<GameState2 &>(*_state).mapPrintConfirmed = 1;
+				_lh2Logic.confirmMapPrint();
 			startMapPrint();
 		} else if (kbd.ascii == 'n' || kbd.ascii == 'N') {
 			_mapPrintQuery = false;
@@ -754,6 +689,8 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	}
 
 	// Process computer access code input
+	//AI Prompt text moved to LH1Logic (LH1Logic/LH2Logic cleanup); the modal
+	//AI mechanics stay in the engine.
 	if (_accessInput) {
 		if (kbd.keycode == Common::KEYCODE_RETURN || kbd.keycode == Common::KEYCODE_KP_ENTER) {
 			submitAccessCode();
@@ -764,10 +701,10 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 		} else if (kbd.keycode == Common::KEYCODE_BACKSPACE) {
 			if (!_accessCode.empty())
 				_accessCode.erase(_accessCode.size() - 1);
-			_message = Common::String(Command::kAccessCodePrompt) + _accessCode;
+			_message = Common::String(LH1Logic::kAccessCodePrompt) + _accessCode;
 		} else if (kbd.ascii >= 32 && kbd.ascii < 127 && _accessCode.size() < 5) {
 			_accessCode += (char)kbd.ascii;
-			_message = Common::String(Command::kAccessCodePrompt) + _accessCode;
+			_message = Common::String(LH1Logic::kAccessCodePrompt) + _accessCode;
 			if (_accessCode.size() == 5)
 				submitAccessCode();
 		}
@@ -782,7 +719,8 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	//AI the active prompt text (_bookPagePromptKind); invalid submits
 	//AI re-prompt with the kind-1 text (original quirk, see submitBookPage).
 	if (_bookPageInput) {
-		const char *prompt = _bookPagePromptKind == 2 ? Command::kOpen2BookPromptTurn : Command::kOpen2BookPromptOpen;
+		//AI Prompt text selector moved to LH2Logic (LH1Logic/LH2Logic cleanup).
+		const char *prompt = _lh2Logic.bookPagePromptText(_bookPagePromptKind);
 		if (kbd.keycode == Common::KEYCODE_RETURN || kbd.keycode == Common::KEYCODE_KP_ENTER) {
 			submitBookPage();
 		} else if (kbd.keycode == Common::KEYCODE_ESCAPE) {
@@ -802,22 +740,13 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	}
 
 	// Process input when reading the book (t to advance, q to quit)
-	//AI Game-1 only; page state is GameState1::bookPage (moved from
-	//AI LasthalfEngine::_bookPage).
-	if (gameID() == 1 && static_cast<GameState1 &>(*_state).bookPage >= 0 && kbd.keycode != Common::KEYCODE_ESCAPE) {
-		//AI Access routed through _state (downcast safe after the check).
-		GameState1 &gs = static_cast<GameState1 &>(*_state);
-		if (kbd.ascii == 't' || kbd.ascii == 'T') {
-			if (gs.bookPage < 3) {
-				gs.bookPage++;
-				showBookPage();
-				if (gs.bookPage == 3)
-					// last page: leave reading mode
-					gs.bookPage = -1;
-			}
-		} else if (kbd.ascii == 'q' || kbd.ascii == 'Q') {
-			gs.bookPage = -1;
-		}
+	//AI Book reader logic moved to LH1Logic (LH1Logic/LH2Logic cleanup):
+	//AI key handling, page state and message text all live there now; the
+	//AI engine only displays the returned message.
+	if (gameID() == 1 && _lh1Logic.isReadingBook() && kbd.keycode != Common::KEYCODE_ESCAPE) {
+		Common::String msg = _lh1Logic.bookReaderKey(kbd.ascii);
+		if (!msg.empty())
+			showMessage(msg);
 		_needRedraw = true;
 		return;
 	}
@@ -898,8 +827,8 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 		return;
 	}
 	// No clicks registered while reading the book
-	//AI bookPage is a GameState1 field (game-1 only).
-	if (gameID() == 1 && static_cast<GameState1 &>(*_state).bookPage >= 0) {
+	//AI Book-reader state check moved to LH1Logic (LH1Logic/LH2Logic cleanup).
+	if (gameID() == 1 && _lh1Logic.isReadingBook()) {
 		_needRedraw = true;
 		return;
 	}
@@ -936,9 +865,9 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 
 void LasthalfEngine::armCommand(CommandId cmd) {
 	// When switching away from Operate, reset the selected item
-	//AI selectedItem is a GameState1 field; game 2's operate selection state
+	//AI selectedItem is a LH1State field; game 2's operate selection state
 	//AI is not yet mapped, so the reset is game-1 only.
-	if (gameID() == 1 && cmd != kCmdOperate) static_cast<GameState1 &>(*_state).selectedItem = 0;
+	if (gameID() == 1 && cmd != kCmdOperate) static_cast<LH1State &>(*_state).selectedItem = 0;
 	// set the given command as armed
 	_armedCommand = cmd;
 	// redraw for highlighting
@@ -959,32 +888,16 @@ void LasthalfEngine::showMessage(const Common::String &msg) {
 	_needRedraw = true;
 }
 
-void LasthalfEngine::showBookPage() {
-	//AI Game-1 only: page state is GameState1::bookPage; callers are
-	//AI gated on gameID() == 1, guard here as well.
-	if (gameID() != 1)
-		return;
-	//AI Access routed through _state (downcast safe after the check).
-	GameState1 &gs = static_cast<GameState1 &>(*_state);
-	Common::String msg = Command::kBookReaderPages[gs.bookPage];
-	if (gs.bookPage < 3) {
-		// Pages 1-3 wait for T/Q with the prompt
-		msg += "\n";
-		msg += Command::kBookReaderPrompt;
-	}
-	showMessage(msg);
-}
+//AI showBookPage removed in the LH1Logic/LH2Logic cleanup: page text
+//AI construction lives in LH1Logic::bookPageMessage, called at the call
+//AI sites (processExamine book reader case, handleKeyDown via
+//AI LH1Logic::bookReaderKey).
 
 void LasthalfEngine::submitAccessCode() {
 	_accessInput = false;
-	// Check computer access code and print either secret message or access denied message
-	if (_accessCode == Command::kAccessCodeUpper || _accessCode == Command::kAccessCodeLower) {
-		showMessage(Common::String(Command::kAccessCodeSuccessLine1) + "\n" + Command::kAccessCodeSuccessLine2);
-	} else {
-		// Print "Access Denied!" below user input (deviates from original engine
-		// which puts it in the same line)
-		showMessage(Common::String(Command::kAccessCodePrompt) + _accessCode + "\n" + Command::kAccessCodeDenied);
-	}
+	//AI Code check + message construction moved to LH1Logic::accessCodeResult
+	//AI (LH1Logic/LH2Logic cleanup); the engine only displays the result.
+	showMessage(_lh1Logic.accessCodeResult(_accessCode));
 	_accessCode.clear();
 }
 
@@ -996,17 +909,19 @@ void LasthalfEngine::submitAccessCode() {
 //AI book" text and stay in the modal - the original loops at lm 0xb290 with
 //AI desc@DS:0x31fc regardless of the entry prompt (quirk).
 void LasthalfEngine::submitBookPage() {
-	int page = 0;
-	for (uint i = 0; i < _bookPageCode.size(); i++)
-		page = page * 10 + (_bookPageCode[i] - '0');
-
+	//AI Parsing + page logic moved to LH2Logic::submitBookPage (LH1Logic/
+	//AI LH2Logic cleanup); the engine keeps the modal state management and
+	//AI message display.
 	CommandResult res;
-	Command::runOpenBookPage(*_state, page, res);
+	_lh2Logic.submitBookPage(_bookPageCode, res);
 
 	if (res.bookPagePrompt != 0) {
+		//AI Invalid page: re-prompt with the kind signalled by the logic
+		//AI (always 1 = the "open the book" text, matching the original's
+		//AI re-prompt quirk at lm 0xb290).
 		_bookPageCode.clear();
-		_bookPagePromptKind = 1;
-		showMessage(Command::kOpen2BookPromptOpen);
+		_bookPagePromptKind = res.bookPagePrompt;
+		showMessage(_lh2Logic.bookPagePromptText(res.bookPagePrompt));
 		_needRedraw = true;
 		return;
 	}
@@ -1049,26 +964,23 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 	if (gameID() == 2) {
 		//AI Game-2 command-handler animation sequences play first (the original
 		//AI draws the frames, then applies the state change/room move/message).
-		//AI No-op for game 1 and for empty sequences.
+		//AI No-op for game 1 and for empty sequences. Playback stays here
+		//AI (graphics access); the turn-counter increments moved to
+		//AI LH2Logic::postAction (LH1Logic/LH2Logic cleanup).
 		playAnim(res.anim);
-		
-		if (res.incrementTurn) {
-			GameState2 &gs2 = static_cast<GameState2 &>(*_state);
-			gs2.turnCounter += 1;
-			gs2.turnCounter2 += 1;
-		}
+		_lh2Logic.postAction(res);
 		return;
 	}
 
 	//AI Game-1 only: the turn counter, plant/ghost/score logic, death checks,
-	//AI the ending trigger and the timed events all read GameState1 fields.
+	//AI the ending trigger and the timed events all read LH1State fields.
 	if (gameID() != 1)
 		return;
 
-	//AI All GameState1 field access in this function is routed through
+	//AI All LH1State field access in this function is routed through
 	//AI _state (the downcast is safe: the gameID() check above guarantees
-	//AI _state points at the GameState1 object).
-	GameState1 &gs = static_cast<GameState1 &>(*_state);
+	//AI _state points at the LH1State object).
+	LH1State &gs = static_cast<LH1State &>(*_state);
 
 	// Run through some post-action cases, increment turn counter
 	bool hubPass = res.incrementTurn;
@@ -1142,15 +1054,15 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 }
 
 bool LasthalfEngine::runTimedEvents() {
-	//AI Game-1 only (every field read here is a GameState1 field); game 2's
+	//AI Game-1 only (every field read here is a LH1State field); game 2's
 	//AI timed events are not yet extracted.
 	if (gameID() != 1)
 		return false;
 
-	//AI All GameState1 field access in this function is routed through
+	//AI All LH1State field access in this function is routed through
 	//AI _state (the downcast is safe: the gameID() check above guarantees
-	//AI _state points at the GameState1 object).
-	GameState1 &gs = static_cast<GameState1 &>(*_state);
+	//AI _state points at the LH1State object).
+	LH1State &gs = static_cast<LH1State &>(*_state);
 
 	bool reenterHub = false;
 
@@ -1164,7 +1076,8 @@ bool LasthalfEngine::runTimedEvents() {
 
 	// Turn 40 - Scream, girl disappears from bathroom
 	if (gs.turnCounter == 40 && gs.currentRoom != 63) {
-		showMessage(kMsgScream);
+		//AI Timed-event texts moved to LH1Logic (LH1Logic/LH2Logic cleanup).
+		showMessage(LH1Logic::kMsgScream);
 		_sound.playLH1Sound(Sound::kVoiceScream);
 		gs.girlState = 1;
 		gs.bedroomSelect = 0;
@@ -1177,7 +1090,7 @@ bool LasthalfEngine::runTimedEvents() {
 		gs.girlState = 3;
 	// Turn 150 - the dog appears; room 4's exit branches on dog.
 	if (gs.turnCounter == 150) {
-		showMessage(kMsgBarkingDog);
+		showMessage(LH1Logic::kMsgBarkingDog);
 		gs.dog = 1;
 	}
 	// twins occupy their bedroom up to turn 100
@@ -1205,24 +1118,13 @@ void LasthalfEngine::startNewGame() {
 	// reset GameState and local state vars
 	//AI Resets whichever game's state is active.
 	_state->reset();
-	//AI Game 2 starts with a pending-lit torch: the original sets the torch
-	//AI var (DS:0x197c) to 3.0 during the title sequence (lm 0x0846), so the
-	//AI first panel draw shows TORCHLIT.PIX and promotes the var to 4.
+	//AI Game-2 new-game init (pending-lit torch + magic book page draw)
+	//AI moved to LH2Logic::newGame (LH1Logic/LH2Logic cleanup); the LCG
+	//AI seeding rationale lives in lh2logic.cpp.
 	if (gameID() == 2)
-		static_cast<GameState2 &>(*_state).torch = 3;
-	//AI Magic book page (game 2): the original draws it at new-game init
-	//AI after the title keypress (lm 0x09c8-0x09e4); both the fresh start
-	//AI and the death restart re-run that init and both reach here. The
-	//AI first draw from kRndInitialSeed yields 237 like the original's
-	//AI deterministic fresh start; later new games advance the LCG (the
-	//AI original re-seeds during gameplay, so its restart pages vary and
-	//AI are not deterministically replicable - see gamestate2.h).
-	if (gameID() == 2) {
-		GameState2 &gs2 = static_cast<GameState2 &>(*_state);
-		gs2.bookPageNumber = gs2.drawBookPage();
-	}
+		_lh2Logic.newGame();
 	_armedCommand = kCmdNone;
-	//AI _bookPage reset moved into GameState1::reset() (sentinel -1).
+	//AI _bookPage reset moved into LH1State::reset() (sentinel -1).
 	_speakInput = false;
 	_speakSentence.clear();
 	_accessInput = false;
@@ -1267,30 +1169,30 @@ void LasthalfEngine::processExamine() {
 	//AI (its book/computer equivalents are not yet extracted).
 	switch (res.special) {
 	case kExSpecialBookReader:
-		//AI Game-1 only: page state is GameState1::bookPage.
+		//AI Book reader state + message moved to LH1Logic (LH1Logic/LH2Logic
+		//AI cleanup); game-1 only.
 		if (gameID() == 1) {
-			//AI Access routed through _state (downcast safe after the check).
-			static_cast<GameState1 &>(*_state).bookPage = 0;
-			showBookPage();
+			_lh1Logic.startBookReader();
+			showMessage(_lh1Logic.bookPageMessage());
 		}
 		break;
 	case kExSpecialAccessCode:
 		_accessInput = true;
 		_accessCode.clear();
-		showMessage(Command::kAccessCodePrompt);
+		//AI Prompt text moved to LH1Logic (LH1Logic/LH2Logic cleanup).
+		showMessage(LH1Logic::kAccessCodePrompt);
 		break;
 	//AI Game-2 map print (LASTHALF.EXE lm 0xeef8): the original asks
 	//AI "The map requires a printer! Is your printer ready? [Y/N]" on
 	//AI every map click; per user request the question appears only until
-	//AI the first Y (GameState2::mapPrintConfirmed), then yes is assumed.
+	//AI the first Y (LH2State::mapPrintConfirmed), then yes is assumed.
 	//AI "The printer is not ready!" (desc@DS:0x465a) cannot occur here
-	//AI (no LPT1).
+	//AI (no LPT1). Query state check + texts moved to LH2Logic.
 	case kExSpecialMapPrint:
 		if (gameID() == 2) {
-			GameState2 &gs2 = static_cast<GameState2 &>(*_state);
-			if (gs2.mapPrintConfirmed == 0) {
+			if (_lh2Logic.mapPrintQueryNeeded()) {
 				_mapPrintQuery = true;
-				showMessage(Command::kMapPrintQuery);
+				showMessage(LH2Logic::kMapPrintQuery);
 			} else {
 				startMapPrint();
 			}
@@ -1340,13 +1242,13 @@ void LasthalfEngine::processOpen() {
 
 	//AI Game-2 book page prompt (open chain lm 0xae72/0xb0bd -> out-of-line
 	//AI block lm 0xb290-0xb34d): enter the numeric input modal instead of
-	//AI applying a message. The prompt kind selects the text (1 = "open the
-	//AI book" desc@DS:0x31fc, 2 = "turn to" desc@DS:0x3184).
+	//AI applying a message. The prompt text selector moved to LH2Logic
+	//AI (LH1Logic/LH2Logic cleanup).
 	if (res.bookPagePrompt != 0) {
 		_bookPageInput = true;
 		_bookPageCode.clear();
 		_bookPagePromptKind = res.bookPagePrompt;
-		showMessage(res.bookPagePrompt == 2 ? Command::kOpen2BookPromptTurn : Command::kOpen2BookPromptOpen);
+		showMessage(_lh2Logic.bookPagePromptText(res.bookPagePrompt));
 		_needRedraw = true;
 		return;
 	}
@@ -1406,8 +1308,8 @@ void LasthalfEngine::processSpeak() {
 }
 
 void LasthalfEngine::processOperate() {
-	//AI Two-phase command: the selection state (_gameState1.selectedItem,
-	//AI a GameState1 field) persists across clicks — see Command::runOperate.
+	//AI Two-phase command: the selection state (_lh1State.selectedItem,
+	//AI a LH1State field) persists across clicks — see Command::runOperate.
 	CommandResult res;
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runOperate(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
@@ -1428,14 +1330,14 @@ void LasthalfEngine::processOperate() {
 
 void LasthalfEngine::processCommand(CommandId cmd) {
 	// Watch for state changes where a sound is played on the first change
-	//AI doorFront/studySelect are GameState1 fields; the sound triggers below
+	//AI doorFront/studySelect are LH1State fields; the sound triggers below
 	//AI are game-1 logic (game 2's sound triggers are not yet extracted), so
 	//AI the before-values are only read for game 1.
 	int32 doorFrontBefore = 0;
 	int32 studySelectBefore = 0;
 	if (gameID() == 1) {
 		//AI Access routed through _state (downcast safe after the check).
-		const GameState1 &gs = static_cast<GameState1 &>(*_state);
+		const LH1State &gs = static_cast<LH1State &>(*_state);
 		doorFrontBefore = gs.doorFront;
 		studySelectBefore = gs.studySelect;
 	}
@@ -1463,7 +1365,7 @@ void LasthalfEngine::processCommand(CommandId cmd) {
 	//AI Game-1 only, see the before-value reads above.
 	if (gameID() == 1) {
 		//AI Access routed through _state (downcast safe after the check).
-		const GameState1 &gs = static_cast<GameState1 &>(*_state);
+		const LH1State &gs = static_cast<LH1State &>(*_state);
 		if (doorFrontBefore == 0 && gs.doorFront == 1)
 			_sound.playLH1Sound(Sound::kVoiceGoodEvening);
 		if (studySelectBefore == 0 && gs.studySelect != 0)

@@ -33,10 +33,15 @@ namespace Common { class Serializer; }
 #include "lasthalf/pix.h"
 #include "lasthalf/graphics.h"
 #include "lasthalf/room.h"
-#include "lasthalf/gamestate1.h"
-//AI GameState2 is included here because the engine owns both concrete
+#include "lasthalf/lh1state.h"
+//AI LH2State is included here because the engine owns both concrete
 //AI state objects as members (see below).
-#include "lasthalf/gamestate2.h"
+#include "lasthalf/lh2state.h"
+//AI Per-game logic helpers (LH1Logic/LH2Logic cleanup): the engine holds
+//AI one member of each, bound to the respective state, so lasthalf.cpp
+//AI can delegate game-specific logic without downcasts at every call site.
+#include "lasthalf/lh1logic.h"
+#include "lasthalf/lh2logic.h"
 #include "lasthalf/command.h"
 #include "lasthalf/sound.h"
 
@@ -85,7 +90,7 @@ public:
 	// Game state access for subsystems
 	//AI Returns the active game's state through the GameState base so
 	//AI subsystems (RoomGraphics::setGameState, Command::run*) see only the
-	//AI shared interface. _state points at _gameState1 or _gameState2
+	//AI shared interface. _state points at _lh1State or _lh2State
 	//AI depending on the detected game type (set in the ctor).
 	GameState &gameState() { return *_state; }
 	//AI Active game identity (1 = LHoD I, 2 = LHoD II), read off the active
@@ -105,9 +110,16 @@ private:
 	//AI Both games' concrete states are owned here; exactly one is active.
 	//AI _state (set in the ctor from the detected game type) points at the
 	//AI active one and is what gameState()/gameID() expose.
-	GameState1 _gameState1;
-	GameState2 _gameState2;
+	LH1State _lh1State;
+	LH2State _lh2State;
 	GameState *_state;
+	//AI Per-game logic helpers (lh1logic.h/lh2logic.h): stateless wrappers
+	//AI holding a reference to the respective state, carrying all
+	//AI game-specific logic so lasthalf.cpp stays generic. Declared after
+	//AI the states so the ctor init list can bind them (declaration order
+	//AI = init order).
+	LH1Logic _lh1Logic;
+	LH2Logic _lh2Logic;
 	Sound _sound;
 
 	// Room registry: owned by the engine, built at construction.
@@ -179,12 +191,6 @@ private:
 	// Reset and start game at the beginning
 	void startNewGame();
 
-	// Special examine case for the book in the laboratory
-	// (requires user input to turn pages)
-	//AI Page state moved to GameState1::bookPage (game-1 only); all
-	//AI book processing in lasthalf.cpp is gated on gameID() == 1.
-	void showBookPage();
-
 	// Handle user input for the Speak command
 	bool _speakInput;
 	Common::String _speakSentence;
@@ -201,7 +207,8 @@ private:
 	//AI (1 = "open the book" desc@DS:0x31fc, 2 = "turn to" desc@DS:0x3184);
 	//AI invalid input re-prompts with kind 1 (original quirk, lm 0xb2c6
 	//AI jne 0xb290). Entered from processOpen on CommandResult::bookPagePrompt,
-	//AI submitted via Command::runOpenBookPage.
+	//AI submitted via LH2Logic::submitBookPage (parsing + page logic moved
+	//AI there; the engine keeps the modal state and message display).
 	void submitBookPage();
 	bool _bookPageInput;
 	Common::String _bookPageCode;

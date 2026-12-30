@@ -20,7 +20,7 @@
  */
 
 #include "lasthalf/room.h"
-#include "lasthalf/gamestate1.h"
+#include "lasthalf/lh1state.h"
 
 namespace Lasthalf {
 
@@ -34,10 +34,10 @@ void RoomGraphics::drawAnimation(const char *fileB, const char *fileA, int xB, i
 	// animations consist of two frames alternating (except ghost)
 	//AI _gs is base-typed (both games); the frame counters are game-1 fields,
 	//AI so the downcast below is only valid for game 1. Game 2 rooms do not
-	//AI use these helpers yet — guard against a GameState2 ever reaching here.
+	//AI use these helpers yet — guard against a LH2State ever reaching here.
 	if (!_gs || _gs->gameID != 1)
 		return;
-	if (static_cast<GameState1 *>(_gs)->animCounter >= 100) {
+	if (static_cast<LH1State *>(_gs)->animCounter >= 100) {
 		if (fileB)
 			drawSprite(fileB, xB, yB);
 	} else {
@@ -50,7 +50,7 @@ void RoomGraphics::drawSlide(const char *file, int y) {
 	//AI game-1 counter field, see drawAnimation above (same game-1-only guard).
 	if (!_gs || _gs->gameID != 1)
 		return;
-	const int c = static_cast<GameState1 *>(_gs)->slideCounter;
+	const int c = static_cast<LH1State *>(_gs)->slideCounter;
 	const int x = (c <= 49) ? 150 - c : c + 52;
 	drawSprite(file, x, y);
 }

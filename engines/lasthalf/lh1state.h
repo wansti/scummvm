@@ -19,30 +19,30 @@
  *
  */
 
-#ifndef LASTHALF_GAMESTATE1_H
-#define LASTHALF_GAMESTATE1_H
+#ifndef LASTHALF_LH1STATE_H
+#define LASTHALF_LH1STATE_H
 
 #include "lasthalf/gamestate.h"
 
 namespace Lasthalf {
 
-//AI GameState1 moved out of gamestate.h into this header (implementation
-//AI in gamestate1.cpp) so gamestate.h holds only the shared GameState
-//AI base, mirroring the gamestate2.h/cpp layout. Class content unchanged
+//AI LH1State moved out of gamestate.h into this header (implementation
+//AI in lh1state.cpp) so gamestate.h holds only the shared GameState
+//AI base, mirroring the lh2state.h/cpp layout. Class content unchanged
 //AI apart from the file-reference comments.
 
 /**
- * GameState1 — all mutable game state of "The Last Half of Darkness"
+ * LH1State — all mutable game state of "The Last Half of Darkness"
  * (gameID 1), held as instance members. Also manages the inventory.
  * Derives from the common GameState base, which holds the shared fields
  * (gameID, currentRoom, cursorX, cursorY).
  */
-class GameState1 : public GameState {
+class LH1State : public GameState {
 public:
 	//AI The ctor also fills the examine boundary-check rects (game 1's
-	//AI examine.exe has one; game 2's EXAM2.EXE has none, so GameState2
+	//AI examine.exe has one; game 2's EXAM2.EXE has none, so LH2State
 	//AI leaves them empty). The message text lives in command.cpp.
-	GameState1() : GameState(1) {
+	LH1State() : GameState(1) {
 		examineViewRect = Common::Rect(1, 20, 300, 180);
 		examineInvRect = Common::Rect(300, 2, 450, 110);
 	}
@@ -149,7 +149,7 @@ public:
 	int32 fileCabinetExamine = 0;	// file cabinet state
 	//AI examineInvFlag moved up to the GameState base (gamestate.h) so the
 	//AI shared examine walk can read it; the kGameVarPtrs entry in
-	//AI gamestate1.cpp follows via a casted member pointer.
+	//AI lh1state.cpp follows via a casted member pointer.
 
 	//AI ----- inventory slot table -----
 	//AI The slot structs live in the GameState base (gamestate.h) so one
@@ -160,7 +160,7 @@ public:
 	const InventorySlot *inventorySlots() const override;
 	int numInventorySlots() const override;
 
-	//AI New game: zero all variables (kGameVarPtrs table in gamestate1.cpp;
+	//AI New game: zero all variables (kGameVarPtrs table in lh1state.cpp;
 	//AI the shared base-class fields are included via casted entries)
 	void reset() override;
 
@@ -174,4 +174,4 @@ public:
 
 } // End of namespace Lasthalf
 
-#endif // LASTHALF_GAMESTATE1_H
+#endif // LASTHALF_LH1STATE_H

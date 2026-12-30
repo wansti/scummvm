@@ -142,12 +142,15 @@ struct CommandResult {
 };
 
 // Command — static class consolidating all command dispatchers of the original game
-// and their message texts. Each run* method evaluates one command at the cursor
-// position for the current room (GameState::currentRoom): the global rules
-// first where the original handler has them, then the current room's class
-// method , then the handler's fallback.
-// The room-specific rules live in the Room subclass methods (rooms.cpp);
-// this class holds the global rules and the dispatchers.
+//AI and their shared message texts. Each run* method evaluates one command at the cursor
+//AI position for the current room (GameState::currentRoom).
+//AI Since the LH1Logic/LH2Logic cleanup (lh1logic.h/lh2logic.h) the run*
+//AI methods are thin dispatchers: they initialize the result struct, run the
+//AI shared global rules (examine walk, silence/boundary checks) and delegate
+//AI the game-specific handler paths (global rules, room rules, fallbacks) to
+//AI LH1Logic/LH2Logic after a gameID check. The room-specific rules live in
+//AI the Room subclass methods (lh1rooms.cpp/lh2rooms.cpp); this class holds the
+//AI shared rules, the dispatchers and the shared texts.
 class Command {
 public:
 	// Run commands at the given cursor position. Examine has its own
@@ -167,76 +170,15 @@ public:
 	// Speak command, phase 2: Evaluate user input
 	static void runSpeak(GameState &gs, Room *room, int x, int y, const Common::String &sentence, CommandResult &r);
 
-	//AI Game-2 book page prompt submit (open chain out-of-line block lm
-	//AI 0xb290-0xb34d): validates the entered page and applies the page
-	//AI logic (dollar+riddle / page one / scribbles). Sets r.bookPagePrompt
-	//AI = 1 when the page is outside 1-500 (engine re-prompts).
-	static void runOpenBookPage(GameState &gs, int page, CommandResult &r);
-
 	// ----- message texts -----
-	// Fallback message when no examine entry matches ("Try repositioning the
-	// cursor...").
-	static const char kExamineFallback[];
-	//AI Game-2 fallback (EXAM2.EXE default, desc@DS:0x3154): "Try repositioning
-	//AI the arrow..." — distinct text from game 1's kExamineFallback.
-	static const char kExamineFallback2[];
-
-	//AI Game-2 map print (LASTHALF.EXE lm 0xeef8-0xf10b): the printer
-	//AI dialog and the ASCII-art map printout, machine-extracted from
-	//AI descs@DS:0x460e/0x464a/0x4678-0x4a00. ScummVM has no LPT1, so
-	//AI the printout is shown as a full-screen view (lasthalf.cpp
-	//AI renderMapPrintout).
-	static const char kMapPrintQuery[];
-	static const char kMapPrintPrinting[];
-	static const char *const kMapPrintLines[29];
-	static const char kMapPrintTrailer[];
-
-	// messages for reading the book
-	static const char *const kBookReaderPages[4];
-	static const char kBookReaderPrompt[];
-
-	// Access-code dialog for computer in room 49
-	static const char kAccessCodePrompt[];
-	static const char kAccessCodeDenied[];
-	static const char kAccessCodeSuccessLine1[];
-	static const char kAccessCodeSuccessLine2[];
-	static const char kAccessCodeUpper[];
-	static const char kAccessCodeLower[];
-
-	// Go-command messages 
+	//AI Shared texts only. Game-specific constants moved to LH1Logic
+	//AI (lh1logic.h) and LH2Logic (lh2logic.h) in the LH1Logic/LH2Logic
+	//AI cleanup. kGoMsgCantWalk is used by both games' room classes
+	//AI (lh1rooms.cpp and lh2rooms.cpp); kSpeakPrompt is the shared speak
+	//AI sentence prompt. The per-game fallbacks ("You can't take/open
+	//AI that!" etc.) are identical in both games and stay inline literals
+	//AI at their use sites.
 	static const char kGoMsgCantWalk[];
-	static const char kGoMsgAlreadyOpen[];
-	static const char kGoMsgReposition[];
-	static const char kGoMsgBounds[];
-	static const char kGoMsgExitMap[];
-	//AI Game-2 go fallback messages (extracted from the LASTHALF.EXE go
-	//AI handler tail lm 0xab6f-0xac4d; string descriptors @DS:0x309c/0x30e6/
-	//AI 0x311e). kGoMsgExitMap2 differs from game 1's kGoMsgExitMap only in
-	//AI punctuation ('!' instead of '.').
-	static const char kGoMsgBounds2[];
-	static const char kGoMsgFeelExits2[];
-	static const char kGoMsgExitMap2[];
-	//AI Game-2 take-command messages (take handler chain lm 0x7204-0x7f75;
-	//AI descriptors @DS:0x2d9a/0x2ed8). The no-match fallback "You can't take
-	//AI that!" is identical to game 1 (game 2 desc@DS:0x2f16) and stays an
-	//AI inline literal in runTake.
-	static const char kTakeMsgAlreadyHave2[];
-	static const char kTakeMsgBounds2[];
-
-	//AI Game-2 open-command texts (open handler chain lm 0xac50-0xb494;
-	//AI descriptors @DS:0x3150/0x31bc/0x31fc/0x3184/0x3238/0x32d2/0x3306/
-	//AI 0x3310). The no-match fallback "You can't open that!" (desc@DS:0x3348)
-	//AI is identical to game 1 and stays an inline literal in runOpen.
-	static const char kOpen2DoorLocked[];
-	static const char kOpen2Snooping[];
-	static const char kOpen2BookPromptOpen[];
-	static const char kOpen2BookPromptTurn[];
-	static const char kOpen2BookDollar[];
-	static const char kOpen2BookPageOne[];
-	static const char kOpen2BookPagePrefix[];
-	static const char kOpen2BookPageSuffix[];
-
-	// Speak sentence prompt
 	static const char kSpeakPrompt[];
 };
 

@@ -23,14 +23,17 @@
 
 #include "lasthalf/room.h"
 
-#include "lasthalf/gamestate2.h"
+#include "lasthalf/lh2state.h"
 #include "lasthalf/command.h"
+//AI LH2Logic include for the game-2 message constants moved out of Command
+//AI (LH1Logic/LH2Logic cleanup), e.g. kOpen2DoorLocked below.
+#include "lasthalf/lh2logic.h"
 #include "lasthalf/sound.h"
 
 namespace Lasthalf {
 
 //AI Rooms of "The Last Half of Darkness II" (gameID 2), analogous to the
-//AI game-1 rooms in rooms.cpp.
+//AI game-1 rooms in lh1rooms.cpp.
 //AI 
 //AI All static room data below (background PIX file, name, description) was
 //AI machine-extracted from the original LASTHALF.EXE (compiled from PART2.BAS)
@@ -47,7 +50,7 @@ namespace Lasthalf {
 //AI first matching POI wins). Rects use the original's exclusive bounds as
 //AI POI(low, low, high, high) - same accepted 1px lower-edge deviation as
 //AI game 1 (ScummVM Rect::contains is half-open). Entries guarded by game-state
-//AI variables are active and read GameState2 (gamestate2.h) through _gs2.
+//AI variables are active and read LH2State (lh2state.h) through _gs2.
 //AI One entry (room 100, the picture) has an empty rect in the original and
 //AI never fires; it is commented out. The 17 inventory-item examine entries
 //AI (no room guard, cursor x > 300) are extracted but not emitted here - they
@@ -55,16 +58,16 @@ namespace Lasthalf {
 //AI examineGlobal()).
 //AI 
 //AI Game-2 rooms derive directly from Room (the intermediate Room2Base was
-//AI folded into Room in the GameState interface refactor); the GameState2
-//AI context lives in Room::_gs2, set via setContext2(). GameState2 derives
-//AI from the common GameState base (gamestate.h), a sibling of GameState1.
+//AI folded into Room in the GameState interface refactor); the LH2State
+//AI context lives in Room::_gs2, set via setContext2(). LH2State derives
+//AI from the common GameState base (gamestate.h), a sibling of LH1State.
 //AI 
 //AI Exit markers (exitGlyphs ctor arg) are machine-extracted from the
 //AI panel-drawing code in LASTHALF.EXE (lm 0x3ddd-0x4401): 49 marker draws,
 //AI each an 11x11 box with top-left at the draw point - the blit signature
 //AI (RT3E_137 + RT3E_88 bx=0x1884 dx=0xff04) is identical to game 1's
 //AI VRAM-verified exit glyphs, so rects are emitted as Rect(x, y, x+11, y+11)
-//AI like rooms.cpp. Markers guarded by the background-group var are emitted
+//AI like lh1rooms.cpp. Markers guarded by the background-group var are emitted
 //AI in every room whose loader sets that group (per-room notes mark them
 //AI "group guard"). Caveats for engine wiring:
 //AI - Global skip guard (lm 0x3dd8): ALL markers are hidden while the torch
@@ -90,7 +93,7 @@ namespace Lasthalf {
 //AI where a maze table (lm 0x0e57-0x2197) maps (room, passageFlag) to the
 //AI final target room. passageFlag is read ONLY by that maze table, so all
 //AI passageFlag writes are resolved statically at generation time and are not
-//AI emitted (GameState2.passageFlag remains for savegame compatibility);
+//AI emitted (LH2State.passageFlag remains for savegame compatibility);
 //AI maze-redirected moves (rooms 60/63) are noted per rule. Rects use the
 //AI original's exclusive bounds as Rect(low, low, high, high) - same accepted
 //AI 1px lower-edge deviation as examine()/game 1.
@@ -152,7 +155,7 @@ namespace Lasthalf {
 //AI   it is emitted once as takeMazeKey() below and called from each maze
 //AI   room's take(). The original also sets the write-only flag DS:0x192e
 //AI   (no readers anywhere in the listing) - not emitted.
-//AI - Room 62's woman event uses the GameState2 field womanEvent
+//AI - Room 62's woman event uses the LH2State field womanEvent
 //AI   (DS:0x2b82); the WOMAN1.PIX @(170,79) take one-shot (lm 0x75a2-0x75ec)
 //AI   is emitted as an AnimSeq plus the visit-scoped woman1Visible overlay
 //AI   in Room2_62::drawSprites (see the command-handler animation note below).
@@ -185,7 +188,7 @@ namespace Lasthalf {
 //AI - Room-49 door rules (lm 0xac50/0xace6) erase the closed door with a
 //AI   filled black rect (121,79)-(186,160) because the original's
 //AI   post-command reload (jmp 0x2aa7) does not repaint the view area;
-//AI   replicated via the visit-scoped GameState2::beggarDoorErased flag
+//AI   replicated via the visit-scoped LH2State::beggarDoorErased flag
 //AI   (fillRect in Room2_49::drawSprites, cleared on room change). The
 //AI   composer draws DOORCLSD.PIX unconditionally in room 49 (guard is
 //AI   room==49 only, lm 0x368b), so on room re-entry the closed door
@@ -261,7 +264,7 @@ namespace Lasthalf {
 //AI loads HAND2.PIX into a sprite buffer for the inventory/hand view.
 //AI 
 //AI State variables referenced in the per-room notes live at fixed DS addresses
-//AI in the original; they are mapped to GameState2 fields in gamestate2.h
+//AI in the original; they are mapped to LH2State fields in lh2state.h
 //AI (DS address noted per field).
 
 //AI "You already have a coconut!" - the original has five separate copies of
@@ -276,7 +279,7 @@ static const char kTakeMsgCoconut[] = "You already have a coconut!";
 //AI {9,15,24,31,41,42,47} && cursor x 170-220 / y 150-200. Also sets the
 //AI write-only flag DS:0x192e (no readers in the listing) and one-shot draws
 //AI (subsumed by the engine redraw) - neither emitted.
-static bool takeMazeKey(GameState2 &gs, int x, int y, CommandResult &r) {
+static bool takeMazeKey(LH2State &gs, int x, int y, CommandResult &r) {
 	const int room = gs.currentRoom;
 	if (gs.backgroundGroup == 5 && gs.keyColor == 0 &&
 		(room == 9 || room == 15 || room == 24 || room == 31 || room == 41 ||
@@ -3038,12 +3041,12 @@ public:
 		//AI (desc@DS:0x3150/0x3168, two copies in the original) + wait +
 		//AI delay + loader jump lm 0x2aa7.
 		if (Common::Rect(100, 50, 250, 170).contains(x, y) && _gs2->beggarDoor == 0) {
-			r.message = Command::kOpen2DoorLocked;
+			r.message = LH2Logic::kOpen2DoorLocked;
 			r.graphicsReload = true;
 			return true;
 		}
 		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->beggarDoor == 0) {
-			r.message = Command::kOpen2DoorLocked;
+			r.message = LH2Logic::kOpen2DoorLocked;
 			r.graphicsReload = true;
 			return true;
 		}
@@ -4443,7 +4446,7 @@ public:
 
 	//AI Composer overlay (region A lm 0x3451-0x3485): room 90 && door90b == 1
 	//AI draws buffer-A DOORISLN.PIX (loader lm 0x2ccd-0x2cdb) at (128,90),
-	//AI mode 3. Matches the door90b note in gamestate2.h.
+	//AI mode 3. Matches the door90b note in lh2state.h.
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->door90b == 1)
 			g.drawSprite("DOORISLN.PIX", 128, 90);
@@ -5103,13 +5106,13 @@ public:
 //AI One heap-allocated instance per room class, created by the engine and
 //AI registered under its room ID. Mirrors buildRoomRegistry() for game 1.
 template <typename T>
-static Room *makeRoom2(GameState2 *gs, Sound *sound) {
+static Room *makeRoom2(LH2State *gs, Sound *sound) {
 	Room *r = new T();
 	r->setContext2(gs, sound);
 	return r;
 }
 
-Common::HashMap<int, Room *> buildRoomRegistry2(GameState2 *gs, Sound *sound) {
+Common::HashMap<int, Room *> buildRoomRegistry2(LH2State *gs, Sound *sound) {
 	Common::HashMap<int, Room *> m;
 	m.setVal(0, makeRoom2<Room2_0>(gs, sound));
 	m.setVal(1, makeRoom2<Room2_1>(gs, sound));

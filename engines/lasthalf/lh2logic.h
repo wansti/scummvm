@@ -1,0 +1,130 @@
+/* ScummVM - Graphic Adventure Engine
+ *
+ * ScummVM is the legal property of its developers, whose names
+ * are too numerous to list here. Please refer to the COPYRIGHT
+ * file distributed with this source distribution.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#ifndef LASTHALF_LH2LOGIC_H
+#define LASTHALF_LH2LOGIC_H
+
+#include "common/str.h"
+
+#include "lasthalf/command.h"
+#include "lasthalf/lh2state.h"
+
+namespace Lasthalf {
+
+class Room;
+
+//AI LH2Logic — all game-2-specific game logic of "The Last Half of
+//AI Darkness II" (gameID 2), collected in one place so command.cpp and
+//AI lasthalf.cpp stay generic. Introduced in the LH1Logic/LH2Logic
+//AI architectural cleanup: the game-2 handler chains (speak lm
+//AI 0xcf81-0xd641, open lm 0xac50-0xb494, go/take fallbacks), the game-2
+//AI room-entry/new-game/post-action state logic and all game-2 string
+//AI constants live here instead of being scattered through command.cpp
+//AI and lasthalf.cpp.
+//AI
+//AI Design rule: member functions are pure apart from the class-wide
+//AI LH2State reference below — they read/write _gs and their result
+//AI structs, and take everything else (cursor position, room, sentence)
+//AI as parameters. No engine, graphics or sound access: where the
+//AI original couples logic to presentation (e.g. the room-3 GIRL.V2
+//AI voice on room entry), the function returns the voice file name and
+//AI the engine plays it.
+class LH2Logic {
+public:
+	//AI The class-wide reference to the game-2 state (see the class
+	//AI comment). Bound at construction; Command::run* stack-construct
+	//AI the class after their gameID check, LasthalfEngine holds a
+	//AI member bound to its _lh2State.
+	explicit LH2Logic(LH2State &gs) : _gs(gs) {}
+
+	//AI ----- command handlers (dispatched from Command::run*) -----
+	//AI Each mirrors the corresponding original handler chain; the
+	//AI Command::run* dispatchers stay generic and delegate here after
+	//AI their gameID check.
+	void runGo(Room *room, int x, int y, CommandResult &r);
+	void runTake(Room *room, int x, int y, CommandResult &r);
+	void runOpen(Room *room, int x, int y, CommandResult &r);
+	void runClose(Room *room, int x, int y, CommandResult &r);
+	void runSpeak(const Common::String &sentence, CommandResult &r);
+	void runOperate(Room *room, int x, int y, CommandResult &r);
+	//AI Book page prompt submit (open chain out-of-line block lm
+	//AI 0xb290-0xb34d). Sets r.bookPagePrompt = 1 when the page is
+	//AI outside 1-500 (the engine re-prompts).
+	void runOpenBookPage(int page, CommandResult &r);
+	//AI Game-2 examine specials (map print dialog check, moved from
+	//AI Command::runExamine). Returns true when a special was set.
+	bool examineSpecial(int x, int y, ExamineResult &r);
+
+	//AI ----- engine helpers (dispatched from LasthalfEngine) -----
+	//AI Game-2 room-entry state logic (moved from
+	//AI LasthalfEngine::enterRoom). Returns the voice file to play
+	//AI ("GIRL.V2") or nullptr; the engine does the sound playback.
+	const char *enterRoom(int roomId);
+	//AI New-game init (moved from LasthalfEngine::startNewGame): draws
+	//AI the magic book page number.
+	void newGame();
+	//AI Post-command tail (moved from LasthalfEngine::applyPostAction's
+	//AI game-2 branch): turn-counter increments. The animation playback
+	//AI (playAnim) stays in the engine (graphics access).
+	void postAction(const CommandResult &r);
+	//AI Book page prompt submit (moved from LasthalfEngine::
+	//AI submitBookPage): parses the entered digits and runs the page
+	//AI logic. Invalid pages signal via r.bookPagePrompt.
+	void submitBookPage(const Common::String &code, CommandResult &r);
+	//AI Prompt text for the book page modal (1 = "open the book"
+	//AI desc@DS:0x31fc, 2 = "turn to" desc@DS:0x3184; any other value
+	//AI yields the kind-1 text, matching the original's re-prompt quirk).
+	const char *bookPagePromptText(int kind) const;
+	//AI Map print query state (moved from LasthalfEngine): the original
+	//AI asks the printer question on every map click; per user request
+	//AI the question appears only until the first Y.
+	bool mapPrintQueryNeeded() const;
+	void confirmMapPrint();
+
+	//AI ----- game-2 string constants (moved from Command) -----
+	//AI Byte-exact from the original DS images; descriptor addresses in
+	//AI the trailing comments of the definitions in lh2logic.cpp.
+	static const char kExamineFallback2[];
+	static const char kGoMsgBounds2[];
+	static const char kGoMsgFeelExits2[];
+	static const char kGoMsgExitMap2[];
+	static const char kTakeMsgAlreadyHave2[];
+	static const char kTakeMsgBounds2[];
+	static const char kOpen2DoorLocked[];
+	static const char kOpen2Snooping[];
+	static const char kOpen2BookPromptOpen[];
+	static const char kOpen2BookPromptTurn[];
+	static const char kOpen2BookDollar[];
+	static const char kOpen2BookPageOne[];
+	static const char kOpen2BookPagePrefix[];
+	static const char kOpen2BookPageSuffix[];
+	static const char kMapPrintQuery[];
+	static const char kMapPrintPrinting[];
+	static const char *const kMapPrintLines[29];
+	static const char kMapPrintTrailer[];
+
+private:
+	LH2State &_gs;
+};
+
+} // End of namespace Lasthalf
+
+#endif // LASTHALF_LH2LOGIC_H
