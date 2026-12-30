@@ -1350,7 +1350,7 @@ public:
 		//AI lm 0x85e1
 		//AI groups 2 and 4 set passageFlag=2 on this rect (lm 0x85e1/0x8760);
 		//AI maze (17,2) -> 18
-		if (Common::Rect(314, 139, 325, 151).contains(x, y) && _gs2->backgroundGroup == 2 || _gs2->backgroundGroup == 4) {
+		if (Common::Rect(314, 139, 325, 151).contains(x, y) && (_gs2->backgroundGroup == 2 || _gs2->backgroundGroup == 4)) {
 			r.targetRoom = 18;
 			r.incrementTurn = true;
 			return true;
