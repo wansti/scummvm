@@ -58,6 +58,8 @@ const char LH2Logic::kOpen2BookDollar[] = "There is a dollar on this page and a 
 const char LH2Logic::kOpen2BookPageOne[] = "The words FRANK'S BOOK are written on page one.";	//AI DS:0x32d2
 const char LH2Logic::kOpen2BookPagePrefix[] = "Page ";	//AI DS:0x3306
 const char LH2Logic::kOpen2BookPageSuffix[] = " of this book contains scribbles unfamiliar to you.";	//AI DS:0x3310
+const char LH2Logic::kClose2LidWontFit[] = "The lid won't fit back on!";	//AI DS:0x3368
+const char LH2Logic::kClose2Fallback[] = "You can't close that!";	//AI DS:0x3386
 
 //AI Game-2 map print (LASTHALF.EXE lm 0xeef8-0xf10b): the printer
 //AI dialog and the ASCII-art map printout, machine-extracted from
@@ -302,11 +304,57 @@ void LH2Logic::runOpen(Room *room, int x, int y, CommandResult &r) {
 }
 
 void LH2Logic::runClose(Room *room, int x, int y, CommandResult &r) {
-	//AI Game 2's close handler chain (lm 0xb494+) is not yet extracted;
-	//AI currently only the room rules run, with no fallback message -
-	//AI matching the previous Command::runClose game-2 behavior.
+	//AI Game-2 close handler chain (LASTHALF.EXE lm 0xb494-0xb849, command
+	//AI var DS:0x1906 == 4.0, dispatcher lm 0x6ddb). Chain order = address
+	//AI order, first match wins. Two rules in the chain are DEAD in the
+	//AI original and are not emitted:
+	//AI - R1 (lm 0xb494): room==46 && x(1,50) y(80,180) && DS:0x3360==1.0
+	//AI   -> clear + jump into the maze table (lm 0x17a9). DS:0x3360 is an
+	//AI   8-byte zero gap between string descriptors that no loader record
+	//AI   and no code in any game binary ever writes (raw byte search across
+	//AI   LASTHALF/EXAM2/SAY/BJ/SHOWFILE/ENDP2/USERLIB/BRUN20), so the guard
+	//AI   is never true. Same dead-guard pattern as the composer fridge
+	//AI   block's DS:0x26de (see Room2_94::drawSprites).
+	//AI - R6 (lm 0xb66d): room==90 && x(50,200) y(20,151) && DS:0x3364==1.0
+	//AI   -> clear + post-command hub. Same never-written var (second half
+	//AI   of the same gap). Presumably meant to close the beach-house door
+	//AI   (mirror of open rule R8) but guards on the wrong var, so in the
+	//AI   original that door opens but never closes; a CLOSE click there
+	//AI   falls through to the fallback message.
+
+	//AI R2 (cond lm 0xb505, action lm 0xb513): open rum bottle (rum==4) ->
+	//AI rum=1 (odd PENDING state; the inventory slot promotion settles it
+	//AI to 2 = closed, same idiom as game 1's closeGlobal1) + loader jump
+	//AI lm 0x2aa7. QUIRK: direct je with NO room or cursor-rect guard -
+	//AI any CLOSE click anywhere closes an open rum, preempting every rule
+	//AI below it in the chain (like the coconut open rule).
+	if (_gs.rum == 4) {
+		_gs.rum = 1;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI R3 (cond lm 0xb51e, action lm 0xb582): open book (book==4 or 6) +
+	//AI book inventory slot rect x(330,380) y(30,60) strict -> book=1
+	//AI (pending; settles to 2 = closed, BOOK.PIX) + loader jump lm 0x2aa7.
+	if ((_gs.book == 4 || _gs.book == 6) && x > 330 && x < 380 && y > 30 && y < 60) {
+		_gs.book = 1;
+		r.graphicsReload = true;
+		return;
+	}
+
+	//AI Room rules R4-R9 (lm 0xb58d-0xb835) - contiguous in the original
+	//AI chain after the two global rules above, so a single room-class call
+	//AI here preserves the exact evaluation order: R4/R5 room-92 doors,
+	//AI R7/R8 room-200 coffin, R9 room-94 fridge (room class close()
+	//AI overrides in lh2rooms.cpp).
 	if (room && room->close(x, y, r))
 		return;
+
+	//AI Fallback (lm 0xb838): desc@DS:0x3386 printed with print-setup
+	//AI CALLSUB lm 0xdd44 + main-loop jump lm 0x4f05 (no turn increment,
+	//AI no reload).
+	r.message = kClose2Fallback;
 }
 
 //AI Game-2 speak rule chain (LASTHALF.EXE lm 0xcf81-0xd641), moved from

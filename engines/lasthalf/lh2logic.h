@@ -116,6 +116,8 @@ public:
 	static const char kOpen2BookPageOne[];
 	static const char kOpen2BookPagePrefix[];
 	static const char kOpen2BookPageSuffix[];
+	static const char kClose2LidWontFit[];
+	static const char kClose2Fallback[];
 	static const char kMapPrintQuery[];
 	static const char kMapPrintPrinting[];
 	static const char *const kMapPrintLines[29];

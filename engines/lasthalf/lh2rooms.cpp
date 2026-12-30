@@ -2868,6 +2868,15 @@ public:
 		return false;
 	}
 
+	//AI Close chain rule R1 (cond lm 0xb494) is NOT emitted: it guards on
+	//AI DS:0x3360==1.0, a never-written var (8-byte zero gap between string
+	//AI descriptors; no loader record and no code in any game binary writes
+	//AI it), so the rule is dead in the original. Had it been live it would
+	//AI have cleared the var and jumped into the maze table (lm 0x17a9),
+	//AI transitioning per the STALE passageFlag. A CLOSE click at this
+	//AI room's left-edge rect x(1,50) y(80,180) falls through to the
+	//AI fallback "You can't close that!".
+
 };
 
 //AI ----- room 47 — Passage -----
@@ -4538,6 +4547,15 @@ public:
 		return false;
 	}
 
+	//AI Close chain rule R6 (cond lm 0xb66d) is NOT emitted: it guards on
+	//AI DS:0x3364==1.0, a never-written var (second half of the same 8-byte
+	//AI zero gap as Room2_46's R1; no loader record and no code in any game
+	//AI binary writes it), so the rule is dead in the original. It was
+	//AI presumably meant to close the beach-house door (mirror of open rule
+	//AI R8, same rect x(50,200) y(20,151)) but guards on the wrong var -
+	//AI in the original this door opens but never closes, and a CLOSE click
+	//AI on it falls through to the fallback "You can't close that!".
+
 };
 
 //AI ----- room 92 — Hall -----
@@ -4620,6 +4638,28 @@ public:
 		if (Common::Rect(200, 20, 290, 151).contains(x, y) && _gs2->door92Left == 0) {
 			_gs2->door92Left = 1;
 			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool close(int x, int y, CommandResult &r) override {
+		//AI Close chain rule R4 (cond lm 0xb58d, action lm 0xb5f2): LEFT
+		//AI door rect x(10,100) y(20,151) strict, door92Right==1 ->
+		//AI door92Right=0 + post-command hub jump lm 0xafc (turn
+		//AI increment). Same var/screen-side crossing as the open rule:
+		//AI the LEFT rect guards door92Right.
+		if (Common::Rect(10, 20, 100, 151).contains(x, y) && _gs2->door92Right == 1) {
+			_gs2->door92Right = 0;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI Rule R5 (cond lm 0xb5fd, action lm 0xb662): RIGHT door rect
+		//AI x(200,290) y(20,151) strict, door92Left==1 -> door92Left=0 +
+		//AI post-command hub jump lm 0xafc (turn increment).
+		if (Common::Rect(200, 20, 290, 151).contains(x, y) && _gs2->door92Left == 1) {
+			_gs2->door92Left = 0;
+			r.incrementTurn = true;
 			return true;
 		}
 		return false;
@@ -4727,6 +4767,23 @@ public:
 		if (Common::Rect(200, 20, 290, 151).contains(x, y) && _gs2->door94Fridge == 0) {
 			_gs2->door94Fridge = 1;
 			r.graphicsReload = true;
+			return true;
+		}
+		return false;
+	}
+
+	bool close(int x, int y, CommandResult &r) override {
+		//AI Close chain rule R9 (cond lm 0xb7c8, action lm 0xb82d): fridge
+		//AI rect x(200,290) y(20,151) strict, door94Fridge==1 ->
+		//AI door94Fridge=2 (NOT 0: after open+close the fridge can never be
+		//AI re-opened, the open rule requires ==0) + post-command hub jump
+		//AI lm 0xafc (turn increment). The composer never reads
+		//AI door94Fridge (the open-fridge visual is the open rule's one-shot
+		//AI PUT, replicated as the ==1 drawSprites overlay), so value 2
+		//AI simply stops the overlay and matches no examine POI text.
+		if (Common::Rect(200, 20, 290, 151).contains(x, y) && _gs2->door94Fridge == 1) {
+			_gs2->door94Fridge = 2;
+			r.incrementTurn = true;
 			return true;
 		}
 		return false;
@@ -5041,8 +5098,30 @@ public:
 
 	//AI Open chain rule R12 (coffin open, cond lm 0xb139) is NOT emitted
 	//AI here: its original chain position is after the unguarded coconut
-	//AI rule (lm 0xb0a4), so it lives in Command::runOpen2 (command.cpp)
+	//AI rule (lm 0xb0a4), so it lives in LH2Logic::runOpen (lh2logic.cpp)
 	//AI with an explicit room compare - see the note there.
+
+	bool close(int x, int y, CommandResult &r) override {
+		//AI Close chain rule R7 (cond lm 0xb6dd, action lm 0xb744): coffin
+		//AI rect x(50,180) y(30,150) strict, coffin==1 (opened, creature
+		//AI inside) -> coffin=0 (closed again) + post-command hub jump
+		//AI lm 0xafc (turn increment). Same rect as open rule R12.
+		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->coffin == 1) {
+			_gs2->coffin = 0;
+			r.incrementTurn = true;
+			return true;
+		}
+		//AI Rule R8 (cond lm 0xb74f, action lm 0xb7b4): same rect,
+		//AI coffin>1 (==2, dead vampire inside) -> "The lid won't fit back
+		//AI on!" (desc@DS:0x3368) + main-loop jump lm 0x4f05 (no turn
+		//AI increment, no reload). The coffin cannot be closed with the dead
+		//AI vampire inside.
+		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->coffin > 1) {
+			r.message = LH2Logic::kClose2LidWontFit;
+			return true;
+		}
+		return false;
+	}
 
 	//AI Composer overlays (region A lm 0x360e-0x367f): room 200 coffin states.
 	//AI coffin == 2 draws buffer-B VAMP3.PIX (loader lm 0x3054-0x307b) at
