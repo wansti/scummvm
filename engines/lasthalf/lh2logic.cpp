@@ -1283,16 +1283,17 @@ void LH2Logic::advanceFrames(bool presentationTick) {
 void LH2Logic::postAction(const CommandResult &r) {
 	//AI Game-2 post-command tail, moved from
 	//AI LasthalfEngine::applyPostAction's game-2 branch: the original's
-	//AI common post-command tail (lm 0x0afc) increments the turn counters
-	//AI (DS:0x18fa at lm 0x0aff, DS:0x1950 at lm 0x0b0d) for every
-	//AI successful command. The rest of the tail (status line refresh,
-	//AI loader dispatch, timed events) is pending. The command-handler
-	//AI animation playback (playAnim) stays in the engine (graphics
-	//AI access) and runs before this call, like the original's
-	//AI draw-then-act handler order.
+	//AI common post-command tail (lm 0x0afc) increments the turn counter
+	//AI (DS:0x18fa at lm 0x0aff) for every successful command. The
+	//AI original also increments a second counter DS:0x1950 at lm 0x0b0d
+	//AI with identical code - write-only in every EXE (no readers found),
+	//AI removed from the engine per user request. The rest of the tail
+	//AI (status line refresh, loader dispatch, timed events) is pending.
+	//AI The command-handler animation playback (playAnim) stays in the
+	//AI engine (graphics access) and runs before this call, like the
+	//AI original's draw-then-act handler order.
 	if (r.incrementTurn) {
 		_gs.turnCounter += 1;
-		_gs.turnCounter2 += 1;
 	}
 }
 

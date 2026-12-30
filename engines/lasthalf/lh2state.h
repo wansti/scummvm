@@ -51,7 +51,6 @@ struct LH2DeathPreserved {
 	int32 door90;		//AI DS:0x2822
 	int32 v1954;		//AI DS:0x1954 (BJ.EXE return code)
 	int32 sacrificeStand;	//AI DS:0x1984
-	int32 turnCounter2;	//AI DS:0x1950
 	int32 passageFlag;	//AI DS:0x199c
 	int32 room54DescSkip;	//AI DS:0x23d4
 	int32 kitchenSwitch;	//AI DS:0x2662
@@ -178,10 +177,11 @@ public:
 	//AI DS:0x2b28=3.0); also read by EXAM2.EXE (chained EXEs share the DS
 	//AI layout). Previously mapped only as "room0Effect" for the room-0 use.
 	int32 turnCounter = 0;
-	//AI DS:0x1950 - second counter incremented alongside turnCounter in the
-	//AI same post-command tail (lm 0x0b0d); no reader found yet (write-only
-	//AI so far).
-	int32 turnCounter2 = 0;
+	//AI DS:0x1950 (second counter incremented alongside turnCounter in the
+	//AI same post-command tail, lm 0x0b0d) was removed per user request:
+	//AI write-only in every EXE (no readers in LASTHALF/ENDP2/BJ/EXAM2/
+	//AI SAY/SHOWFILE/USERLIB), and not reset by the death restart unlike
+	//AI turnCounter. See lh2logic.cpp postAction.
 	int32 passageFlag = 0;	//AI DS:0x199c - ==1 enables the room 15<->16 and
 	//AI room 17->7 maze transitions (value 2 also observed, effect unknown);
 	//AI the go prelude also reads it for room 2

@@ -61,7 +61,6 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	&LH2State::coffin,
 	&LH2State::sacrificeStand,
 	&LH2State::turnCounter,	//AI DS:0x18fa (renamed from room0Effect with the speak extraction)
-	&LH2State::turnCounter2,	//AI DS:0x1950 (speak extraction)
 	&LH2State::passageFlag,
 	&LH2State::group6Flag,
 	&LH2State::room54DescSkip,
@@ -145,7 +144,6 @@ void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 	p.door90 = door90;
 	p.v1954 = v1954;
 	p.sacrificeStand = sacrificeStand;
-	p.turnCounter2 = turnCounter2;
 	p.passageFlag = passageFlag;
 	p.room54DescSkip = room54DescSkip;
 	p.kitchenSwitch = kitchenSwitch;
@@ -162,7 +160,6 @@ void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
 	door90 = p.door90;
 	v1954 = p.v1954;
 	sacrificeStand = p.sacrificeStand;
-	turnCounter2 = p.turnCounter2;
 	passageFlag = p.passageFlag;
 	room54DescSkip = p.room54DescSkip;
 	kitchenSwitch = p.kitchenSwitch;
