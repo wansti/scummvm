@@ -23,9 +23,8 @@
 #define LASTHALF_COMMAND_H
 
 #include "common/scummsys.h"
+#include "common/array.h"
 #include "common/str.h"
-
-#include <initializer_list>
 
 namespace Lasthalf {
 
@@ -78,8 +77,10 @@ struct AnimSeq {
 	AnimFrame frames[4];
 };
 
-//AI Fills an AnimSeq from a brace list (at most 4 frames; extras dropped).
-inline void setAnimSeq(AnimSeq &a, std::initializer_list<AnimFrame> frames, int repeat = 1) {
+//AI Fills an AnimSeq from a Common::Array of frames (at most 4 frames;
+//AI extras dropped). Call sites pass brace lists, which convert through
+//AI Common::Array's list constructor in common/array.h.
+inline void setAnimSeq(AnimSeq &a, const Common::Array<AnimFrame> &frames, int repeat = 1) {
 	a.numFrames = 0;
 	for (const AnimFrame &f : frames) {
 		if (a.numFrames >= 4)

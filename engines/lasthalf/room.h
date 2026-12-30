@@ -28,8 +28,6 @@
 #include "common/rect.h"
 #include "common/str.h"
 
-#include <initializer_list>
-
 #include "lasthalf/command.h"
 
 namespace Lasthalf {
@@ -152,8 +150,8 @@ public:
 protected:
 	Room(int gameID, int id, const char *name, const char *pix,
 	     const char *description,
-	     std::initializer_list<Common::Rect> exitGlyphs = {},
-	     std::initializer_list<Common::Rect> doorRects = {});
+	     const Common::Array<Common::Rect> &exitGlyphs = Common::Array<Common::Rect>(),
+	     const Common::Array<Common::Rect> &doorRects = Common::Array<Common::Rect>());
 
 	// Engine context (see setContext/setContext2); exactly one of _gs/_gs2
 	// is non-null per game (Room::getGameID() says which).
