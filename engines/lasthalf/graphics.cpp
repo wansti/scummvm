@@ -227,6 +227,24 @@ void GraphicsManager::renderTitle2() {
 	drawText(0, 268, "  For a Hint Booklet to ALL of SoftLab's Adventures, Send Check for $9.95 to:", 15);
 	drawText(0, 282, "  SoftLab Laboratories P.O. BOX 4886 San Diego, CA 92164 (C) Copyrighted 1992", 15);
 	drawText(0, 310, "Please report any Copyright Violation to SoftLab Laboratories at 1-619-2-TERROR.", 15);
+
+	//AI Animated "II" below the logo (LASTHALF.EXE lm 0xe0b9 sub): the
+	//AI engine advances one frame per timer tick in the main loop
+	//AI (LH2Logic::advanceTitleAnim) and re-renders the accumulated
+	//AI pixels here - two noisy vertical bars (left x 280-289, right
+	//AI x 300-309, y 200-229) in palette colors 1 (blue) and 9 (light
+	//AI blue). Unlike the original, input is not blocked until the
+	//AI animation finishes.
+	if (_gs && _gs->gameID == 2) {
+		const LH2State &gs2 = static_cast<const LH2State &>(*_gs);
+		for (int row = 0; row < LH2State::kTitleAnimRows; row++) {
+			for (int col = 0; col < LH2State::kTitleAnimCols; col++) {
+				byte c = gs2.titleAnimPixels[row * LH2State::kTitleAnimCols + col];
+				if (c)
+					fillRect(LH2State::kTitleAnimX0 + col, LH2State::kTitleAnimY0 + row, 1, 1, c);
+			}
+		}
+	}
 }
 
 void GraphicsManager::renderGameFrame() {

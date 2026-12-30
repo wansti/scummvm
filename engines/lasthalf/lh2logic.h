@@ -90,6 +90,15 @@ public:
 	//AI New-game init (moved from LasthalfEngine::startNewGame): draws
 	//AI the magic book page number.
 	void newGame();
+	//AI Title "II" animation frame (LASTHALF.EXE lm 0xe0b9 sub):
+	//AI advances the animation by one frame (4 LCG draws, 2 pixel
+	//AI writes into LH2State::titleAnimPixels). Returns true when a
+	//AI frame was drawn, false once all 400 frames are done. Called
+	//AI from the engine main loop on a timer while the game-2 title
+	//AI screen shows; input is NOT blocked while it runs (user-requested
+	//AI deviation - the original finishes the sub before its input
+	//AI loop).
+	bool advanceTitleAnim();
 	//AI Post-command tail (moved from LasthalfEngine::applyPostAction's
 	//AI game-2 branch): turn-counter increments. The animation playback
 	//AI (playAnim) stays in the engine (graphics access).

@@ -1003,6 +1003,46 @@ void LH2Logic::newGame() {
 	_gs.bookPageNumber = _gs.drawBookPage();
 }
 
+//AI Title "II" animation, one frame per call (LASTHALF.EXE lm 0xe0b9-
+//AI 0xe27c). Each frame draws 4 consecutive values from the BASCOM
+//AI 5.60 24-bit LCG (step-then-use, result = seed/2^24 exactly - the
+//AI same generator as LH2State::drawRoll, but on the DEDICATED
+//AI titleAnimSeed so the gameplay RNG stays untouched) and plots two
+//AI single pixels:
+//AI   roll1 -> x1 = INT(rnd*10)+300, roll2 -> y1 = INT(rnd*30)+200,
+//AI   roll3 -> x2 = INT(rnd*10)+280, roll4 -> y2 = INT(rnd*30)+200;
+//AI   pixel (x1,y1): color 9 when x1>308 or y1<201, else 1;
+//AI   pixel (x2,y2): color 9 when x2>288 or y2<201, else 1.
+//AI The original re-rolls while a value lands outside its bounds, but
+//AI the INT(...)+offset formulas always land in bounds, so exactly 4
+//AI draws happen per frame (live-verified). The finished pattern was
+//AI validated pixel-exact against a DOSBox capture of the original.
+bool LH2Logic::advanceTitleAnim() {
+	if (_gs.titleAnimFrame >= LH2State::kTitleAnimFrames)
+		return false;
+
+	uint32 s = _gs.titleAnimSeed;
+	s = (s * LH2State::kRndMultiplier + LH2State::kRndIncrement) & 0xFFFFFF;
+	int x1 = (int)(((uint64)s * 10) >> 24) + 300;
+	s = (s * LH2State::kRndMultiplier + LH2State::kRndIncrement) & 0xFFFFFF;
+	int y1 = (int)(((uint64)s * 30) >> 24) + 200;
+	s = (s * LH2State::kRndMultiplier + LH2State::kRndIncrement) & 0xFFFFFF;
+	int x2 = (int)(((uint64)s * 10) >> 24) + 280;
+	s = (s * LH2State::kRndMultiplier + LH2State::kRndIncrement) & 0xFFFFFF;
+	int y2 = (int)(((uint64)s * 30) >> 24) + 200;
+	_gs.titleAnimSeed = s;
+
+	byte c1 = (x1 > 308 || y1 < 201) ? 9 : 1;
+	byte c2 = (x2 > 288 || y2 < 201) ? 9 : 1;
+	_gs.titleAnimPixels[(y1 - LH2State::kTitleAnimY0) * LH2State::kTitleAnimCols
+		+ (x1 - LH2State::kTitleAnimX0)] = c1;
+	_gs.titleAnimPixels[(y2 - LH2State::kTitleAnimY0) * LH2State::kTitleAnimCols
+		+ (x2 - LH2State::kTitleAnimX0)] = c2;
+
+	_gs.titleAnimFrame++;
+	return true;
+}
+
 void LH2Logic::postAction(const CommandResult &r) {
 	//AI Game-2 post-command tail, moved from
 	//AI LasthalfEngine::applyPostAction's game-2 branch: the original's

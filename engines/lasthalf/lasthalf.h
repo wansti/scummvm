@@ -188,6 +188,11 @@ private:
 	// Animation tick timer
 	uint32 _nextAnimTick;
 
+	//AI Game-2 title "II" animation frame timer (see the run() main
+	//AI loop); separate from _nextAnimTick because the title animation
+	//AI runs on the title screen, not in game.
+	uint32 _nextTitleAnimTick;
+
 	// Reset and start game at the beginning
 	void startNewGame();
 

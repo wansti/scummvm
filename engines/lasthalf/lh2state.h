@@ -66,8 +66,10 @@ struct LH2DeathPreserved {
 
 class LH2State : public GameState {
 public:
-	//AI identity fixed via the base ctor: gameID = 2.
-	LH2State() : GameState(2) {}
+	//AI identity fixed via the base ctor: gameID = 2. The title-anim
+	//AI pixel field (see below) is zeroed here - it is transient
+	//AI presentation state, not a game variable.
+	LH2State() : GameState(2) { memset(titleAnimPixels, 0, sizeof(titleAnimPixels)); }
 
 	//AI ----- Flow / identity -----
 	//AI (gameID, currentRoom, cursorX, cursorY are inherited from GameState)
@@ -324,6 +326,43 @@ public:
 	//AI (book page n=500 lm 0x09c8-0x09e4; room-62/72 variant rolls n=20,
 	//AI lm 0x56a8-0x56c4 / 0x55b8-0x55dc). Advances rndSeed by one LCG step.
 	int32 drawRoll(int32 n);
+
+	//AI ----- Title screen "II" animation (transient presentation state,
+	//AI not a game variable: deliberately NOT in the reset()/saveLoad()
+	//AI tables) -----
+	//AI Machine-decoded from LASTHALF.EXE lm 0xe0b9 (sub called once at
+	//AI lm 0x8ec, after the title text and sound, before the input
+	//AI loop): 400 frames, each drawing 4 consecutive values from the
+	//AI BASCOM 5.60 24-bit LCG (same constants as drawRoll) and plotting
+	//AI two single pixels below the title logo - the animated "II":
+	//AI   roll 1 -> x = INT(rnd*10)+300 (right bar, x 300-309)
+	//AI   roll 2 -> y = INT(rnd*30)+200 (both bars, y 200-229)
+	//AI   roll 3 -> x = INT(rnd*10)+280 (left bar, x 280-289)
+	//AI   roll 4 -> y = INT(rnd*30)+200
+	//AI   pixel 1 at (roll1, roll2): color 9 when x>308 or y<201, else 1
+	//AI   pixel 2 at (roll3, roll4): color 9 when x>288 or y<201, else 1
+	//AI (palette indexes: 1 = blue, 9 = light blue). The runtime starts
+	//AI the LCG at seed 5, so the pattern is identical on every fresh
+	//AI run - verified pixel-exact (451 lit cells, colors included)
+	//AI against a DOSBox capture of the original. After the 1600 draws
+	//AI the seed reads 0x00F10145; the original's title input loop then
+	//AI mixes its counter into the seed (BRUN20 int 3e fn 9), yielding
+	//AI the frozen 0x00810045 the book page draws from (kRndInitialSeed
+	//AI above). The engine runs the animation on this SEPARATE seed so
+	//AI the gameplay RNG (book page 237) stays deterministic no matter
+	//AI when the user leaves the title screen.
+	static const uint32 kTitleAnimInitialSeed = 0x00000005;
+	static const int kTitleAnimFrames = 400;
+	static const int kTitleAnimX0 = 280;	//AI pixel field left edge
+	static const int kTitleAnimY0 = 200;	//AI pixel field top edge
+	static const int kTitleAnimCols = 30;	//AI x 280-309 covers both bars
+	static const int kTitleAnimRows = 30;	//AI y 200-229
+	uint32 titleAnimSeed = kTitleAnimInitialSeed;
+	int32 titleAnimFrame = 0;
+	//AI Palette index per cell (0 = unlit, 1/9 = drawn colors), row-major
+	//AI from (kTitleAnimX0, kTitleAnimY0); last write wins, like the
+	//AI original's direct screen plots.
+	byte titleAnimPixels[kTitleAnimCols * kTitleAnimRows];
 
 	//AI ----- Operate-command state (handler chain lm 0xb84c-0xcf80) -----
 	//AI DS:0x26ac - the selected inventory item for the OPERATE command

@@ -101,6 +101,14 @@ static const uint32 kGhostFrameMs = 100;
 //AI constant if the sequences feel too fast/slow vs the original.
 static const int kAnimMsPer1000Iter = 50;
 
+//AI Game-2 title "II" animation frame interval (LASTHALF.EXE lm 0xe0b9
+//AI sub): the original busy-waits 1000 delay-loop iterations per frame
+//AI at the shipped setup speed "5" (~50 ms per frame by the
+//AI kAnimMsPer1000Iter calibration above, ~20 s for all 400 frames).
+//AI Unlike the original, input is NOT blocked while the animation runs
+//AI (user-requested deviation). Retune here if it feels too slow.
+static const uint32 kTitle2AnimFrameMs = 50;
+
 LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gameDesc)
 	: Engine(syst),
 	  _gameDescription(gameDesc),
@@ -129,7 +137,9 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 	  _deathQuery(false),
 	  _mapPrintQuery(false),
 	  _endingTimer(0),
-	  _nextAnimTick(0) {
+	  _nextAnimTick(0),
+	  //AI Game-2 title "II" animation timer (see run()).
+	  _nextTitleAnimTick(0) {
 	//AI Select the active game state and build the matching room registry
 	//AI from the detected game type (detection.cpp sets gameType). Game 2
 	//AI uses the LH2State object and the lh2rooms.cpp registry.
@@ -248,6 +258,21 @@ Common::Error LasthalfEngine::run() {
 			_needRedraw = true;
 		} else {
 			_nextAnimTick = _system->getMillis() + kAnimTickMs;
+		}
+
+		//AI Game-2 title "II" animation (LASTHALF.EXE lm 0xe0b9 sub,
+		//AI called at lm 0x8ec): one frame per kTitle2AnimFrameMs while
+		//AI the title screen shows. The original runs the sub to
+		//AI completion before its input loop; per user request
+		//AI keypresses and clicks stay live the whole time - leaving
+		//AI the title screen simply stops the advance.
+		if (_currentScreen == kScreenTitle && gameID() == 2) {
+			const uint32 now = _system->getMillis();
+			if (now >= _nextTitleAnimTick) {
+				_nextTitleAnimTick = now + kTitle2AnimFrameMs;
+				if (_lh2Logic.advanceTitleAnim())
+					_needRedraw = true;
+			}
 		}
 
 		// Pause between the last room and the ending screen
