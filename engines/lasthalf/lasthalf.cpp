@@ -250,7 +250,10 @@ Common::Error LasthalfEngine::run() {
 		//AI animation timing is not yet extracted, so both stay game-1-gated.
 		if (_currentScreen == kScreenGame && !_deathQuery && !_mapPrintQuery
 			&& (gameID() != 1 || !_lh1Logic.isReadingBook())
-			&& !_speakInput && !_accessInput && !_bookPageInput && !_headInput && !_endingTimer) {
+			&& !_speakInput && !_accessInput && !_bookPageInput && !_headInput && !_endingTimer
+			//AI Game-2 ending pre-delay blocks the animation passes too
+			//AI (the cutscene phases run on kScreenEnding2, not here).
+			&& !_lh2Ending.active()) {
 			
 			const uint32 now = _system->getMillis();
 			int catchUp = 0;
@@ -312,9 +315,20 @@ Common::Error LasthalfEngine::run() {
 		}
 
 		// Pause between the last room and the ending screen
+		//AI Game 1 only now: the game-2 ending runs through the LH2Ending
+		//AI class (trigger/update below) and never sets _endingTimer.
 		if (_endingTimer && _system->getMillis() >= _endingTimer) {
 			_endingTimer = 0;
 			setScreen(kScreenEnding);
+		}
+
+		//AI Game-2 ending (pre-delay, cutscene steps, ENDP2 frames): the
+		//AI LH2Ending class owns all timers and state; the engine only
+		//AI applies its actions. Redraw every frame while active (the step
+		//AI machine changes the scene on timer expiry).
+		if (gameID() == 2 && _lh2Ending.active()) {
+			applyEnding2Action(_lh2Ending.update(_system->getMillis()));
+			_needRedraw = true;
 		}
 
 		if (_needRedraw) {
@@ -396,6 +410,8 @@ Common::Error LasthalfEngine::loadGameStream(Common::SeekableReadStream *stream)
 	
 	// Reset ending and animation timers which aren't saved.
 	_endingTimer = 0;
+	//AI Game-2 ending state lives in the LH2Ending class (transient).
+	_lh2Ending.reset();
 	_nextAnimTick = _system->getMillis() + kAnimTickMs;
 	_needRedraw = true;
 	return Common::kNoError;
@@ -413,7 +429,10 @@ bool LasthalfEngine::canSaveGameStateCurrently(Common::U32String *msg) {
 		why = "Cannot save during the map print dialog.";
 	else if (_currentScreen == kScreenMapPrint)
 		why = "Cannot save during the map printout.";
-	else if (_endingTimer || _currentScreen == kScreenEnding)
+	//AI kScreenEnding2 and the LH2Ending pre-delay added: the game-2
+	//AI ending blocks saving like the game-1 ending screen does.
+	else if (_endingTimer || _currentScreen == kScreenEnding || _currentScreen == kScreenEnding2
+		|| _lh2Ending.active())
 		why = "Cannot save during the ending.";
 	//AI Book-reader state check moved to LH1Logic (LH1Logic/LH2Logic cleanup).
 	else if (gameID() == 1 && _lh1Logic.isReadingBook())
@@ -494,6 +513,12 @@ void LasthalfEngine::updateDisplay() {
 	case kScreenEnding:
 		renderEndingScreen();
 		break;
+	//AI Game-2 ending cutscene (lm 0xebaf step machine + ENDP2 chain);
+	//AI the LH2Ending class renders, the engine passes its death-query
+	//AI message overlay (wrong-girl text + play-again line).
+	case kScreenEnding2:
+		_lh2Ending.render(*_graphics, _message);
+		break;
 	//AI Game-2 map printout view (lm 0xeef8)
 	case kScreenMapPrint:
 		renderMapPrintout();
@@ -555,6 +580,36 @@ void LasthalfEngine::renderMapPrintout() {
 		y += 11;
 	}
 	_graphics->drawText(180, y, LH2Logic::kMapPrintTrailer, 15);
+}
+
+//AI Applies an action returned by LH2Ending::update/handleKey. The
+//AI ending class (lh2ending.h) owns all ending state, timers and
+//AI rendering; the screen switch, death query and quit machinery stay
+//AI here in the engine.
+void LasthalfEngine::applyEnding2Action(EndingAction a) {
+	switch (a) {
+	case kEndingActionEnterCutscene:
+		//AI Pre-delay expired: show the cutscene screen. Direct set like
+		//AI startMapPrint - setScreen(kScreenGame) would reset the game.
+		_currentScreen = kScreenEnding2;
+		_needRedraw = true;
+		break;
+	case kEndingActionDeathQuery:
+		//AI Wrong-girl ending (lm 0xda5b): same sequence as the death
+		//AI rooms - END.V2 voice, death melody, play-again query. The
+		//AI query runs on the cutscene screen; its Y branch returns to
+		//AI kScreenGame (handleKeyDown).
+		_sound.say("END.V2");
+		_sound.playTune(kDeathTune);
+		showDeathQuery(LH2Ending::kEnding2WrongGirl);
+		_needRedraw = true;
+		break;
+	case kEndingActionQuit:
+		_running = false;
+		break;
+	default:
+		break;
+	}
 }
 
 void LasthalfEngine::renderGameScreen() {
@@ -688,6 +743,25 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	// No input captured during the ending transition
 	if (_endingTimer) return;
 
+	//AI TEMP testing hook - REMOVE BEFORE COMMIT: F12 cycles the game-2
+	//AI ending variants (no girl / little girl / volcano girl) and
+	//AI restarts the cutscene immediately, so all three endings can be
+	//AI reviewed without a full playthrough. Works from any screen,
+	//AI including during the cutscene itself.
+	if (gameID() == 2 && kbd.keycode == Common::KEYCODE_F12) {
+		static int variant = 0;
+		LH2State &gs2 = static_cast<LH2State &>(*_state);
+		gs2.girlState = (variant == 1) ? 1 : (variant == 2 ? 5 : 0);
+		gs2.girlPresent = (variant == 2) ? 2 : 0;
+		variant = (variant + 1) % 3;
+		_deathQuery = false;
+		_sound.stop();
+		_lh2Ending.start(_system->getMillis(), gs2.girlState, gs2.girlPresent);
+		_currentScreen = kScreenEnding2;
+		_needRedraw = true;
+		return;
+	}
+
 	// On the title screen, any key will advance to the game
 	//AI Game 2's original waits for a non-empty key press (lm 0x0984-0x0996);
 	//AI any-key is close enough meanwhile. Game-2-specific input mapping
@@ -729,9 +803,26 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 			} else {
 				startNewGame();
 			}
+			//AI Wrong-girl ending: the query ran on the cutscene screen
+			//AI (kScreenEnding2); Y returns to the game screen. Direct
+			//AI set - setScreen(kScreenGame) would re-run startNewGame.
+			if (_currentScreen == kScreenEnding2) {
+				_currentScreen = kScreenGame;
+				_lh2Ending.reset();
+			}
 		} else if (kbd.ascii == 'n' || kbd.ascii == 'N') {
 			_running = false;
 		}
+		_needRedraw = true;
+		return;
+	}
+
+	//AI Game-2 ending input: while the LH2Ending class is active it owns
+	//AI the keys (pre-delay swallow, step skip, input loop, ENDP2 frames).
+	//AI The death-query check above runs first, so the wrong-girl Y/N
+	//AI works on the cutscene screen too.
+	if (gameID() == 2 && _lh2Ending.active()) {
+		applyEnding2Action(_lh2Ending.handleKey(kbd, _system->getMillis()));
 		_needRedraw = true;
 		return;
 	}
@@ -908,7 +999,7 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 }
 
 void LasthalfEngine::handleMouseMove(int x, int y) {
-	if (_currentScreen == kScreenGame && !_endingTimer) {
+	if (_currentScreen == kScreenGame && !_endingTimer && !_lh2Ending.active()) {
 		_cursorX = x;
 		_cursorY = y;
 		// confine the in-game cursor to the screen borders
@@ -925,6 +1016,11 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 	// No clicks registered while transitioning to the ending screen
 	if (_endingTimer)
 		return;
+	//AI Game-2 ending (pre-delay + cutscene, LH2Ending class) blocks clicks.
+	if (_lh2Ending.active()) {
+		_needRedraw = true;
+		return;
+	}
 
 	if (_currentScreen == kScreenTitle) {
 		// Any click advances from title to game
@@ -1131,6 +1227,17 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 		//AI LH2Logic::postAction (LH1Logic/LH2Logic cleanup).
 		playAnim(res.anim);
 		_lh2Logic.postAction(res);
+		//AI Game-2 ending trigger (operate chain P1 rule lm 0xc3d3, room
+		//AI 102): the pirate message is already shown by processOperate;
+		//AI the original then busy-waits (50000 iterations) and jumps to
+		//AI the cutscene (lm 0xebaf). The LH2Ending class owns the
+		//AI wall-clock pre-delay and the whole sequence from here; the
+		//AI girl state is snapshotted at trigger time (downcast safe:
+		//AI the gameID()==2 branch guarantees _state is the LH2State).
+		if (res.startEnding) {
+			const LH2State &gs2 = static_cast<const LH2State &>(*_state);
+			_lh2Ending.trigger(_system->getMillis(), gs2.girlState, gs2.girlPresent);
+		}
 		return;
 	}
 
@@ -1297,6 +1404,8 @@ void LasthalfEngine::startNewGame() {
 	_bookPagePromptKind = 0;
 	_deathQuery = false;
 	_endingTimer = 0;
+	//AI Game-2 ending sequence reset (state lives in the LH2Ending class).
+	_lh2Ending.reset();
 	_cursorX = 50;
 	_cursorY = 50;
 	//AI cursorX/cursorY are GameState base fields.

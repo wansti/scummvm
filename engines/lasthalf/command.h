@@ -150,6 +150,13 @@ struct CommandResult {
 	//AI (NSDMI) and explicitly initialized in the run* init blocks like
 	//AI the other scalar fields.
 	int headPrompt = 0;
+	//AI Game-2 ending trigger (operate chain P1 rule, cond lm 0xc36e /
+	//AI action lm 0xc3d3, room 102): MIXED DRINK on the pirate -> pirate
+	//AI message + busy-wait + jump to the ending cutscene (lm 0xebaf).
+	//AI Set by Room2_102::operate; LasthalfEngine::applyPostAction starts
+	//AI the pre-cutscene delay (_endingTimer) when set. False by default
+	//AI (NSDMI), so no run* init block needs to touch it.
+	bool startEnding = false;
 };
 
 // Command — static class consolidating all command dispatchers of the original game

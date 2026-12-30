@@ -7,6 +7,10 @@ MODULE := engines/lasthalf
 #AI of command.cpp/lasthalf.cpp.
 #AI blackjack.o: BlackjackGame, the BJ.EXE minigame reimplementation
 #AI (not wired into the game flow yet).
+#AI lh2ending.o: LH2Ending, the game-2 ending sequence as a self-contained
+#AI class (trigger pre-delay, cutscene step machine, ENDP2 chain) owning all
+#AI ending logic, texts and timers; the girl state is passed at trigger/start
+#AI and the engine only applies its EndingActions.
 MODULE_OBJS := \
 	detection.o \
 	command.o \
@@ -16,6 +20,7 @@ MODULE_OBJS := \
 	lasthalf.o \
 	lh1logic.o \
 	lh2logic.o \
+	lh2ending.o \
 	blackjack.o \
 	metaengine.o \
 	pix.o \

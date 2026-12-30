@@ -42,6 +42,10 @@ namespace Common { class Serializer; }
 //AI can delegate game-specific logic without downcasts at every call site.
 #include "lasthalf/lh1logic.h"
 #include "lasthalf/lh2logic.h"
+//AI Game-2 ending sequence as a self-contained class (lh2ending.h): the
+//AI engine only triggers it, pumps update()/handleKey() and applies the
+//AI returned actions; all ending state and timers live in the class.
+#include "lasthalf/lh2ending.h"
 #include "lasthalf/command.h"
 #include "lasthalf/sound.h"
 
@@ -66,7 +70,11 @@ enum GameScreen {
 	kScreenEnding,
 	//AI Game-2 map printout view (lm 0xeef8; ScummVM shows the LPT1
 	//AI printout full-screen since there is no printer)
-	kScreenMapPrint
+	kScreenMapPrint,
+	//AI Game-2 ending cutscene (LASTHALF.EXE lm 0xebaf step machine plus
+	//AI the ENDP2.EXE chain at lm 0xf10e). Appended last so existing save
+	//AI files' serialized screen values keep their meaning.
+	kScreenEnding2
 };
 
 class LasthalfEngine : public Engine {
@@ -120,6 +128,10 @@ private:
 	//AI = init order).
 	LH1Logic _lh1Logic;
 	LH2Logic _lh2Logic;
+	//AI Game-2 ending sequence (lh2ending.h), self-contained: the girl
+	//AI state is passed at trigger/start, all ending logic, texts and
+	//AI timers live in the class. The engine applies its EndingActions.
+	LH2Ending _lh2Ending;
 	Sound _sound;
 
 	// Room registry: owned by the engine, built at construction.
@@ -246,6 +258,10 @@ private:
 	void renderEndingScreen();
 	//AI Game-2 map printout view (lm 0xeef8-0xf10b)
 	void renderMapPrintout();
+	//AI Applies an action returned by LH2Ending::update/handleKey (screen
+	//AI switch, death query, quit) - the ending class decides, the engine
+	//AI owns the machinery.
+	void applyEnding2Action(EndingAction a);
 	//AI Takes the base GameState& so the same function serves both games;
 	//AI each state's virtual inventorySlots() supplies its own slot table.
 	void drawInventory(GameState &state);

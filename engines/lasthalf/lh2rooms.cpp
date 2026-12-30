@@ -5274,13 +5274,15 @@ public:
 		//AI Operate chain rule P1 (cond lm 0xc36e, action lm 0xc3d3):
 		//AI MIXED DRINK on the pirate rect x(1,290) y(20,180) strict ->
 		//AI deselect + "The pirate takes the mixed drink..."
-		//AI (desc@DS:0x3796) + busy-wait (50000 iterations, skipped) +
-		//AI jump to the ENDING sequence (lm 0xebaf - not yet extracted,
-		//AI engine gap like the game-2 death query; the game continues
-		//AI after the message). No turn increment (not via lm 0xafc).
+		//AI (desc@DS:0x3796) + busy-wait (50000 iterations, replaced by
+		//AI the engine's wall-clock pre-delay) + jump to the ENDING
+		//AI cutscene (lm 0xebaf) - signalled via r.startEnding, wired in
+		//AI LasthalfEngine::applyPostAction. No turn increment (not via
+		//AI lm 0xafc).
 		if (Common::Rect(1, 20, 290, 180).contains(x, y) && _gs2->selectedItem == 16) {
 			_gs2->selectedItem = 0;
 			r.message = LH2Logic::kOperate2PirateTakes;
+			r.startEnding = true;
 			return true;
 		}
 		//AI Operate chain rule P2 (cond lm 0xc411, action lm 0xc484): same
