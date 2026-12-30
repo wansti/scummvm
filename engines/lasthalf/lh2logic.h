@@ -99,6 +99,18 @@ public:
 	//AI deviation - the original finishes the sub before its input
 	//AI loop).
 	bool advanceTitleAnim();
+	//AI Game-2 per-frame main-loop animation state advance (original
+	//AI "region B", LASTHALF.EXE lm 0x513c-0x6491): room-0 lightning,
+	//AI room-91 ghost, group-6 torch flicker, room-72 sword, room-62
+	//AI woman, room-64 jail+eyes, room-52 ghoul, rooms 69/101/74
+	//AI flickers. Called from the engine main loop while in game and
+	//AI idle, once per emulated original pass (~kLH2PassMs of wall
+	//AI time); rolls use the dedicated animation RNG stream
+	//AI (LH2State::drawAnimRoll) so gameplay RNG stays deterministic.
+	//AI presentationTick is true for the first advance of each
+	//AI presented frame - the multi-frame sequences (lightning burst,
+	//AI eyes flash) advance only on those so every frame is shown.
+	void advanceFrames(bool presentationTick);
 	//AI Post-command tail (moved from LasthalfEngine::applyPostAction's
 	//AI game-2 branch): turn-counter increments. The animation playback
 	//AI (playAnim) stays in the engine (graphics access).

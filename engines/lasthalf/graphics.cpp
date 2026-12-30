@@ -286,6 +286,31 @@ void GraphicsManager::drawSprite(const char *file, int x, int y) {
 		blitPix(pix, x, y, false);
 }
 
+//AI XOR blit (original BLIT mode 4): palette-index XOR, color-0 pixels
+//AI are no-ops - used for the game-2 ghost (GHST1-3, white-on-black
+//AI pix) and the room-64 eyes flash, which the original draws with
+//AI mode-4 XOR blits (region B, lm 0x51d6-0x53b1 / 0x583b-0x5909).
+void GraphicsManager::drawSpriteXor(const char *file, int x, int y) {
+	PixImage *pix = _engine->getPix(file);
+	if (!pix || !pix->getPixels())
+		return;
+	int w = pix->getWidth();
+	int h = pix->getHeight();
+	const byte *src = pix->getPixels();
+	for (int row = 0; row < h; row++) {
+		int dy = y + row;
+		if (dy < 0 || dy >= kScreenHeight)
+			continue;
+		byte *dst = _framebuffer + dy * _pitch;
+		for (int col = 0; col < w; col++) {
+			int dx = x + col;
+			if (dx < 0 || dx >= kScreenWidth)
+				continue;
+			dst[dx] ^= src[row * w + col];
+		}
+	}
+}
+
 void GraphicsManager::renderCommands(int armedCmd) {
 	for (int i = 0; i < kNumCommands; i++) {
 		int y = kCommandY + i * kCommandRowH;

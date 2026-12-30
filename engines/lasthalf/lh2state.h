@@ -248,14 +248,16 @@ public:
 	//AI 0x56a8-0x56c4) and draws WOMAN2.PIX @(173,76) on roll==1 resp.
 	//AI WOMAN3.PIX @(235,93) on roll==2 (both also requiring womanEvent==0,
 	//AI lm 0x56cb-0x572a / 0x5733-0x57a3) - a per-frame flicker apparition.
-	//AI The engine rolls once per room-62 entry instead (LasthalfEngine::
-	//AI enterRoom), a stable approximation; the flicker is a deferred
-	//AI animation quirk. Rolled via drawRoll(20).
+	//AI Rolled every emulated pass via drawAnimRoll(20) in
+	//AI LH2Logic::advanceFrames(); the drawn overlays
+	//AI (womanBodyVisible/womanFaceVariant below) persist between hits
+	//AI like the original's direct draws.
 	int32 roll62 = 0;
 	//AI DS:0x2b7a - room-72 variant roll, same mechanism (roll lm
 	//AI 0x55b8-0x55dc): roll==1 draws buffer-A SWORD1.PIX @(137,71),
 	//AI roll==2 draws buffer-B SWORD2.PIX @(137,71) (lm 0x55f6-0x5615 /
-	//AI 0x5635-0x5697). Rolled once per room-72 entry via drawRoll(20).
+	//AI 0x5635-0x5697). Rolled every animation tick via drawAnimRoll(20)
+	//AI in LH2Logic::advanceFrames(); swordFrame (below) persists.
 	int32 roll72 = 0;
 	//AI DS:0x196c - sound output device setting (2 = SoundMaster II,
 	//AI 3 = Covox Speech Thing, 4 = PC Speaker; 0 = not configured).
@@ -326,6 +328,9 @@ public:
 	//AI (book page n=500 lm 0x09c8-0x09e4; room-62/72 variant rolls n=20,
 	//AI lm 0x56a8-0x56c4 / 0x55b8-0x55dc). Advances rndSeed by one LCG step.
 	int32 drawRoll(int32 n);
+	//AI Animation rolls use a DEDICATED RNG stream (animSeed below)
+	//AI so gameplay RNG stays deterministic; same LCG as drawRoll.
+	int32 drawAnimRoll(int32 n);
 
 	//AI ----- Title screen "II" animation (transient presentation state,
 	//AI not a game variable: deliberately NOT in the reset()/saveLoad()
@@ -363,6 +368,85 @@ public:
 	//AI from (kTitleAnimX0, kTitleAnimY0); last write wins, like the
 	//AI original's direct screen plots.
 	byte titleAnimPixels[kTitleAnimCols * kTitleAnimRows];
+
+	//AI ----- Per-frame main-loop animation state (original "region B",
+	//AI LASTHALF.EXE lm 0x513c-0x6491) -----
+	//AI Transient presentation state advanced once per animation tick by
+	//AI LH2Logic::advanceFrames() while in game and idle; deliberately NOT
+	//AI in the reset()/saveLoad() tables (same policy as the title anim
+	//AI above; kSaveVersion bump still pending). Fields modeling original
+	//AI DS vars note their addresses; engine-side helpers are marked.
+	//AI Dedicated animation RNG stream: the original's per-frame rolls
+	//AI share the gameplay RND generator, which would make the book page
+	//AI depend on idle time; the engine rolls animations from this
+	//AI separate stream (seeded like the gameplay generator at game
+	//AI start) to keep gameplay RNG deterministic.
+	uint32 animSeed = kRndInitialSeed;
+	//AI DS:0x2b6e - shared counter var: room-0 lightning roll result and
+	//AI the group-6 torch flicker counter (the original reuses the var;
+	//AI the two uses are mutually exclusive by room/group).
+	int32 animVar2b6e = 0;
+	//AI Engine-side: room-0 lightning burst frame (0 = idle, 1-4 = burst;
+	//AI the original plays the whole 4-frame burst inline within one pass
+	//AI using busy-wait delays, lm 0x53b4-0x554e).
+	int32 lightningFrame = 0;
+	//AI DS:0x276a - room-91 ghost frame counter (cycles 1,2,3; the ==3
+	//AI block resets it to 0, lm 0x51dc-0x5294).
+	int32 ghostFrame = 0;
+	//AI DS:0x2766 - room-91 ghost direction (1=+x, 2=-x, 3=+y, 4=-y).
+	int32 ghostDir = 0;
+	//AI DS:0x2b86 - room-64 counter (+= 1 per pass in room 64; ==50 draws
+	//AI JAIL1, ==100 draws JAIL2 and resets to 0, lm 0x57ac-0x582a).
+	int32 room64Counter = 0;
+	//AI Engine-side: room-64 jail overlay frame (0 = none yet, 1 = JAIL1,
+	//AI 2 = JAIL2) - persists like the original's direct screen draws.
+	int32 jailFrame = 0;
+	//AI Engine-side: room-64 eyes flash countdown (2 = XOR invert phase,
+	//AI 1 = PSET phase; the original does both inline with a 2000-iteration
+	//AI delay, lm 0x583b-0x5909).
+	int32 eyesFlash = 0;
+	//AI Engine-side: room-64 eyes visible flag (set by the first flash,
+	//AI cleared on room change; the original's PSET draw persists on
+	//AI screen until the next full redraw).
+	int32 eyesVisible = 0;
+	//AI DS:0x2b9a - room-52 ghoul counter (+= 1 per pass while room==52
+	//AI && ring!=0; ==1/2/3 draw GHOUL1/2/3, ==3 resets to 0,
+	//AI lm 0x5930-0x5a91).
+	int32 ghoulCounter = 0;
+	//AI Engine-side: room-52 ghoul frame drawn this tick (1-3).
+	int32 ghoulFrame = 0;
+	//AI Engine-side: room-69 blond overlay frame (1 = BLOND1 persistent
+	//AI composer draw, 2 = BLOND2 flash; lm 0x5b2c-0x5bd6).
+	int32 blondFrame = 1;
+	//AI Engine-side: room-101 hand overlay frame (1 = HAND1, 2 = HAND2
+	//AI persistent composer draw, 3 = background erase; lm 0x5bdc-0x5cd1).
+	int32 handFrame = 2;
+	//AI Engine-side: room-74 shovel overlay frame (0 = none yet,
+	//AI 1 = SHOVEL1, 2 = SHOVEL2; lm 0x5cd7-0x5d81).
+	int32 shovelFrame = 0;
+	//AI Engine-side: room-72 sword overlay frame (0 = none yet,
+	//AI 1 = SWORD1, 2 = SWORD2; lm 0x55b8-0x5697).
+	int32 swordFrame = 0;
+	//AI Engine-side: room-62 woman overlays (lm 0x56a0-0x57a6). The
+	//AI original's roll==1/roll==2 draws are opaque PSET blits that
+	//AI ACCUMULATE on screen until the next full redraw - WOMAN2.PIX
+	//AI @(173,76) is the complete woman, WOMAN3.PIX @(235,93) a 22x21
+	//AI facial-detail variant stamped on top of her head. Two
+	//AI independent flags model the accumulation (an alternating
+	//AI single frame made the body vanish whenever the face variant
+	//AI was drawn - user-reported bug).
+	int32 womanBodyVisible = 0;
+	int32 womanFaceVariant = 0;
+	//AI Engine-side: group-6 torch overlay frame (1 = TORCH1, 2 = TORCH2;
+	//AI lm 0x5a9d-0x5b02).
+	int32 torchFrame = 1;
+	//AI DS:0x26e2 - room-101 flicker gate var (tested ==0, lm 0x5bdc);
+	//AI no writers found in the listing - defaults to 0 like the
+	//AI original's init.
+	int32 room101Flag = 0;
+	//AI DS:0x2ba6 - room-74 flicker gate var (tested ==0, lm 0x5cd7);
+	//AI no writers found - defaults to 0.
+	int32 room74Flag = 0;
 
 	//AI ----- Operate-command state (handler chain lm 0xb84c-0xcf80) -----
 	//AI DS:0x26ac - the selected inventory item for the OPERATE command

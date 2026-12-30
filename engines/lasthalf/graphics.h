@@ -121,6 +121,7 @@ public:
 	void drawExitMarker(const Common::Rect &r) override;
 	// Draw state-dependent sprites of the current room
 	void drawSprite(const char *file, int x, int y) override;
+	void drawSpriteXor(const char *file, int x, int y) override;
 	void renderCursor(const PixImage *cursorPix, int x, int y);
 
 	// Present framebuffer to screen

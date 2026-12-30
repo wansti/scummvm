@@ -918,24 +918,90 @@ const char *LH2Logic::enterRoom(int roomId) {
 	//AI to play or nullptr; the engine does the sound playback (sound
 	//AI access stays in the engine per the purity rule).
 
-	//AI Game-2 room-91 entry (original room-entry code lm 0x37ec-0x37fa):
-	//AI the ghost position vars are reset to (100,100) on every entry.
+	//AI Game-2 room loader backgroundGroup wiring (original room loader
+	//AI chain lm 0x219d-0x2900): the original stores a background group
+	//AI number per room when loading the room picture; ~52 engine rules
+	//AI (maze-key take, Room2_16 exits, torch operate, composer draws)
+	//AI guard on it. Confirmed room->group map for rooms 0-49 below.
+	//AI Rooms 50+ use group consts that decode as non-canonical zeros in
+	//AI the reconstructed DS image (possibly stale) and are NOT wired
+	//AI yet - those rooms keep their previous group (inherit), like the
+	//AI original's rooms without loader blocks (0, 1, 16, 50, 79).
+	//AI The passageFlag maze remaps (lm 0x2003-0x219a) are already
+	//AI resolved statically in the rooms' go() exits, so roomId here is
+	//AI always the post-remap room, matching the original's rewritten
+	//AI room var.
+	static const struct { int room; int group; } kRoomGroups[] = {
+		{ 2, 2 }, { 22, 2 }, { 25, 2 }, { 6, 2 }, { 11, 2 }, { 14, 2 },
+		{ 18, 2 }, { 29, 2 }, { 36, 2 }, { 43, 2 }, { 48, 2 },
+		{ 4, 3 }, { 10, 3 }, { 5, 3 }, { 21, 3 }, { 35, 3 }, { 39, 3 },
+		{ 44, 3 }, { 46, 3 },
+		{ 3, 4 }, { 8, 4 }, { 12, 4 }, { 19, 4 }, { 27, 4 }, { 30, 4 },
+		{ 37, 4 }, { 40, 4 }, { 45, 4 },
+		{ 9, 5 }, { 13, 5 }, { 15, 5 }, { 24, 5 }, { 31, 5 }, { 33, 5 },
+		{ 41, 5 }, { 42, 5 }, { 47, 5 },
+		{ 7, 6 }, { 20, 6 }, { 23, 6 }, { 26, 6 }, { 28, 6 }, { 32, 6 },
+		{ 34, 6 }, { 38, 6 },
+		{ 49, 7 },
+	};
+	for (int i = 0; i < ARRAYSIZE(kRoomGroups); i++) {
+		if (kRoomGroups[i].room == roomId) {
+			_gs.backgroundGroup = kRoomGroups[i].group;
+			break;
+		}
+	}
+	//AI Group-6 rooms set group6Flag to 1 on entry (original loader lm
+	//AI 0x2517-0x2529 / 0x2591-0x25a3); the region-B torch counter then
+	//AI advances it to 5 on the first animation tick.
+	if (_gs.backgroundGroup == 6 && (roomId == 7 || roomId == 20 || roomId == 23
+		|| roomId == 26 || roomId == 28 || roomId == 32 || roomId == 34
+		|| roomId == 38))
+		_gs.group6Flag = 1;
+
+	//AI Game-2 room-91 entry (original room-entry code lm 0x37ec-0x37fa +
+	//AI loader lm 0x37c9-0x3822): the ghost position vars are reset to
+	//AI (100,100) and ghostDir to 1 on every entry; the loader also
+	//AI XOR-draws GHST3.PIX at (100,100) once - mimicked by starting the
+	//AI frame cycle at 3 (deviation: the original's frame counter
+	//AI DS:0x276a is not reset on re-entry, the engine restarts the
+	//AI cycle).
 	if (roomId == 91) {
 		_gs.ghostX = 100;
 		_gs.ghostY = 100;
+		_gs.ghostDir = 1;
+		_gs.ghostFrame = 3;
 	}
 
-	//AI Game-2 room-entry variant rolls: the original main loop re-rolls
-	//AI INT(RND(1)*20)+1 into DS:0x2b7e (room 62, lm 0x56a8-0x56c4) resp.
-	//AI DS:0x2b7a (room 72, lm 0x55b8-0x55dc) on every pass while in the
-	//AI room (a per-frame flicker); the engine rolls once per room entry
-	//AI instead - stable approximation, flicker deferred as animation quirk.
-	if (roomId == 62 || roomId == 72) {
-		if (roomId == 62)
-			_gs.roll62 = _gs.drawRoll(20);
-		else
-			_gs.roll72 = _gs.drawRoll(20);
+	//AI Game-2 per-frame animation overlays (region B, see
+	//AI LH2Logic::advanceFrames): the per-pass rolls (roll62/roll72)
+	//AI now happen every animation tick in advanceFrames instead of once
+	//AI per room entry. The overlay frames persist across ticks like the
+	//AI original's direct screen draws and are cleared when leaving
+	//AI their room (deviation: the original's post-command composer
+	//AI redraw also clears them until the next roll hit).
+	if (roomId != 0)
+		_gs.lightningFrame = 0;
+	if (roomId != 62) {
+		_gs.womanBodyVisible = 0;
+		_gs.womanFaceVariant = 0;
 	}
+	if (roomId != 72)
+		_gs.swordFrame = 0;
+	if (roomId != 64) {
+		_gs.jailFrame = 0;
+		_gs.eyesFlash = 0;
+		_gs.eyesVisible = 0;
+	}
+	if (roomId != 52)
+		_gs.ghoulFrame = 0;
+	if (roomId != 69)
+		_gs.blondFrame = 1;
+	if (roomId != 101)
+		_gs.handFrame = 2;
+	if (roomId != 74)
+		_gs.shovelFrame = 0;
+	if (_gs.backgroundGroup != 6)
+		_gs.torchFrame = 1;
 
 	//AI Game-2 room-52 CREAT2.PIX speak overlay (engine-side flag, see
 	//AI lh2state.h): cleared when leaving room 52. Deviation from the
@@ -1041,6 +1107,177 @@ bool LH2Logic::advanceTitleAnim() {
 
 	_gs.titleAnimFrame++;
 	return true;
+}
+
+//AI Game-2 per-pass main-loop animation state advance (original "region
+//AI B", LASTHALF.EXE lm 0x513c-0x6491): the original runs these blocks
+//AI on every main-loop pass when no input is pending (~2 ms per pass);
+//AI the engine calls this once per emulated pass (wall-time catch-up in
+//AI LasthalfEngine::run). Each block mirrors its original gate; rolls
+//AI use the dedicated animation RNG stream (LH2State::drawAnimRoll) so
+//AI gameplay RNG stays deterministic. Overlay "frames" persist across
+//AI passes like the original's direct screen draws; they are cleared on
+//AI room change (LH2Logic::enterRoom) - deviation: the original's
+//AI composer redraw after each command also clears them until the next
+//AI roll hit. presentationTick marks the first advance of each
+//AI presented frame; multi-frame sequences advance only on those.
+void LH2Logic::advanceFrames(bool presentationTick) {
+	const int room = _gs.currentRoom;
+
+	//AI Room 0 lightning (gate lm 0x51c0 -> 0x53b4-0x554e): roll
+	//AI INT(RND*300)+1 -> DS:0x2b6e every pass; on roll==1 a 4-frame
+	//AI burst alternates LIGHTING.PIX/LIGHTN2.PIX at (121,77) with
+	//AI busy-wait delays between frames. The engine spreads the burst
+	//AI over 4 ticks (lightningFrame).
+	if (room == 0) {
+		_gs.animVar2b6e = _gs.drawAnimRoll(300);
+		if (_gs.lightningFrame == 0) {
+			if (_gs.animVar2b6e == 1)
+				_gs.lightningFrame = 1;
+		} else if (presentationTick) {
+			//AI Burst frames advance only on presented frames so each of
+			//AI the 4 frames is actually shown (the original shows each
+			//AI ~5 ms via its inline delay loop).
+			if (++_gs.lightningFrame > 4)
+				_gs.lightningFrame = 0;
+		}
+	}
+
+	//AI Room 91 ghost (gate lm 0x51ce -> 0x51d6-0x53b1): frame counter
+	//AI DS:0x276a cycles 1,2,3 (==3 resets to 0); direction roll
+	//AI INT(RND*100)+1 -> DS:0x2b62, <5 picks a new direction DS:0x2766
+	//AI (1=+x 2=-x 3=+y 4=-y, 5px steps); bounce bounds x 10..200,
+	//AI y 30..120 (consts DS:0x1ed0=5, DS:0x2b66=-5, DS:0x1fd6=10,
+	//AI DS:0x2392=200, DS:0x201e=30, DS:0x2b6a=120).
+	if (room == 91) {
+		_gs.ghostFrame = _gs.ghostFrame % 3 + 1;
+		int roll = _gs.drawAnimRoll(100);
+		if (roll < 5)
+			_gs.ghostDir = roll;
+		switch (_gs.ghostDir) {
+		case 1: _gs.ghostX += 5; break;
+		case 2: _gs.ghostX -= 5; break;
+		case 3: _gs.ghostY += 5; break;
+		case 4: _gs.ghostY -= 5; break;
+		default: break;
+		}
+		if (_gs.ghostX < 10) _gs.ghostX += 5;
+		if (_gs.ghostX > 200) _gs.ghostX -= 5;
+		if (_gs.ghostY < 30) _gs.ghostY += 5;
+		if (_gs.ghostY > 120) _gs.ghostY -= 5;
+	}
+
+	//AI Group-6 torch (lm 0x554e-0x55b2 entry, 0x5a9d-0x5b02 counter):
+	//AI on the first pass with group6Flag==1 the original resets
+	//AI DS:0x2b6e to 0 and advances group6Flag to 5; afterwards the
+	//AI counter increments every pass, drawing TORCH1.PIX at (67,91)
+	//AI when it hits 10, TORCH2.PIX at 20, and resetting to 9 at 30.
+	if (_gs.backgroundGroup == 6 && _gs.group6Flag == 1) {
+		_gs.animVar2b6e = 0;
+		_gs.group6Flag = 5;
+	} else if (_gs.backgroundGroup == 6 && _gs.group6Flag == 5) {
+		if (++_gs.animVar2b6e == 10)
+			_gs.torchFrame = 1;
+		else if (_gs.animVar2b6e == 20)
+			_gs.torchFrame = 2;
+		else if (_gs.animVar2b6e == 30)
+			_gs.animVar2b6e = 9;
+	}
+
+	//AI Room 72 sword flicker (lm 0x55b8-0x5697): roll INT(RND*20)+1 ->
+	//AI DS:0x2b7a every pass; roll==1 draws SWORD1.PIX, roll==2
+	//AI SWORD2.PIX at (137,71) (direct draws persist between hits).
+	if (room == 72) {
+		_gs.roll72 = _gs.drawAnimRoll(20);
+		if (_gs.roll72 == 1)
+			_gs.swordFrame = 1;
+		else if (_gs.roll72 == 2)
+			_gs.swordFrame = 2;
+	}
+
+	//AI Room 62 woman flicker (lm 0x56a0-0x57a6): roll INT(RND*20)+1 ->
+	//AI DS:0x2b7e every pass; roll==1 draws WOMAN2.PIX at (173,76),
+	//AI roll==2 WOMAN3.PIX at (235,93), both gated on womanEvent==0.
+	if (room == 62) {
+		_gs.roll62 = _gs.drawAnimRoll(20);
+		if (_gs.womanEvent == 0) {
+			//AI The original's draws accumulate on screen (opaque PSET,
+			//AI no erase) until the next full redraw: roll==1 stamps the
+			//AI complete woman (WOMAN2.PIX), roll==2 stamps the facial
+			//AI variant (WOMAN3.PIX) on top of her head.
+			if (_gs.roll62 == 1)
+				_gs.womanBodyVisible = 1;
+			else if (_gs.roll62 == 2)
+				_gs.womanFaceVariant = 1;
+		}
+	}
+
+	//AI Room 64 jail counter + eyes flash (lm 0x57ac-0x5909): counter
+	//AI DS:0x2b86 += 1 per pass; ==50 draws JAIL1.PIX at (55,77), ==100
+	//AI draws JAIL2.PIX and resets to 0. Eyes roll INT(RND*50)+1 ->
+	//AI DS:0x2b8a; roll==1 XOR-flashes EYES.PIX at (200,100), waits,
+	//AI then PSET-draws it (persists until the next full redraw).
+	if (room == 64) {
+		if (++_gs.room64Counter == 50)
+			_gs.jailFrame = 1;
+		else if (_gs.room64Counter == 100) {
+			_gs.room64Counter = 0;
+			_gs.jailFrame = 2;
+		}
+		if (_gs.drawAnimRoll(50) == 1) {
+			_gs.eyesFlash = 2;
+			_gs.eyesVisible = 1;
+		} else if (presentationTick && _gs.eyesFlash > 0) {
+			//AI Countdown only on presented frames (and only when no new
+			//AI flash fired this pass), so the XOR phase (eyesFlash == 2)
+			//AI renders for one presented frame before the PSET phase
+			//AI (eyesFlash == 1).
+			_gs.eyesFlash--;
+		}
+	}
+
+	//AI Room 52 ghoul cycle (lm 0x590c-0x5a91): while room==52 && ring!=0
+	//AI the original sets room52RingEvent (DS:0x2b96) to 1 every pass and
+	//AI increments DS:0x2b9a; ==1 draws GHOUL1.PIX at (56,70), ==2
+	//AI GHOUL2.PIX at (57,70), ==3 GHOUL3.PIX at (57,70) and resets.
+	if (room == 52 && _gs.ring != 0) {
+		_gs.room52RingEvent = 1;
+		if (++_gs.ghoulCounter == 1)
+			_gs.ghoulFrame = 1;
+		else if (_gs.ghoulCounter == 2)
+			_gs.ghoulFrame = 2;
+		else if (_gs.ghoulCounter == 3) {
+			_gs.ghoulFrame = 3;
+			_gs.ghoulCounter = 0;
+		}
+	}
+
+	//AI Rooms 69/101/74 flickers (torch gate lm 0x5b02-0x5b26 -> blocks
+	//AI 0x5b2c-0x5d81): all three are skipped while torch==1 or torch==2
+	//AI (the original jumps to lm 0x5d84); otherwise each rolls
+	//AI INT(RND*10)+1 per pass and draws its overlay frames on rolls
+	//AI 1/2 (room 101 also erases to the background on roll 3).
+	if (_gs.torch != 1 && _gs.torch != 2) {
+		if (room == 69 && _gs.sacrificeStand == 0) {
+			int roll = _gs.drawAnimRoll(10);
+			if (roll == 1)
+				_gs.blondFrame = 1;
+			else if (roll == 2)
+				_gs.blondFrame = 2;
+		}
+		if (room == 101 && _gs.room101Flag == 0) {
+			int roll = _gs.drawAnimRoll(10);
+			if (roll >= 1 && roll <= 3)
+				_gs.handFrame = roll;
+		}
+		if (room == 74 && _gs.room74Flag == 0) {
+			int roll = _gs.drawAnimRoll(10);
+			if (roll == 1)
+				_gs.shovelFrame = 1;
+			else if (roll == 2)
+				_gs.shovelFrame = 2;
+		}
+	}
 }
 
 void LH2Logic::postAction(const CommandResult &r) {

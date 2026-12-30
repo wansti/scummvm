@@ -53,6 +53,11 @@ public:
 	virtual void drawExitMarker(const Common::Rect &r) = 0;
 	// Draw one sprite file at absolute screen coordinates
 	virtual void drawSprite(const char *file, int x, int y) = 0;
+	//AI XOR draw (the original's BLIT mode 4): palette-index XOR into
+	//AI the framebuffer, so color-0 pixels are no-ops like the original's
+	//AI XOR blits. Used for the game-2 ghost (GHST1-3) and room-64 eyes
+	//AI flash animations (region B, lm 0x51d6-0x53b1 / 0x583b-0x5909).
+	virtual void drawSpriteXor(const char *file, int x, int y) = 0;
 	//AI Filled rectangle (the original's fn132/133/134 rect draws use filled
 	//AI black rects as erases, e.g. the room-3 girl take erasing the hole
 	//AI eyes lm 0x742f-0x7449). w/h in pixels from (x,y).

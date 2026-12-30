@@ -121,6 +121,15 @@ int32 LH2State::drawRoll(int32 n) {
 	return (int32)(((uint64)rndSeed * (uint32)n) >> 24) + 1;
 }
 
+//AI Dedicated animation roll - same LCG as drawRoll but on the separate
+//AI animSeed stream (see lh2state.h): INT(rnd * n) + 1. Used by
+//AI LH2Logic::advanceFrames() for the per-frame animation rolls so the
+//AI gameplay RNG (book page) stays deterministic.
+int32 LH2State::drawAnimRoll(int32 n) {
+	animSeed = (animSeed * kRndMultiplier + kRndIncrement) & 0xFFFFFF;
+	return (int32)(((uint64)animSeed * (uint32)n) >> 24) + 1;
+}
+
 //AI Savegame serialization
 void LH2State::saveLoad(Common::Serializer &ser) {
 	for (int i = 0; i < ARRAYSIZE(kGame2VarPtrs); i++)
