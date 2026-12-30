@@ -947,6 +947,20 @@ const char *LH2Logic::enterRoom(int roomId) {
 	for (int i = 0; i < ARRAYSIZE(kRoomGroups); i++) {
 		if (kRoomGroups[i].room == roomId) {
 			_gs.backgroundGroup = kRoomGroups[i].group;
+			//AI Dog event appearance roll (original room loader lm
+			//AI 0x240e-0x2452): on entry to a group-4 room the loader
+			//AI rolls dogHead := INT(RND(1) * 2) + 1 (RND at lm 0x2411,
+			//AI the x2 via runtime fn 0xad operand 0x01 = MBF exponent
+			//AI +1 at lm 0x2414, INT at lm 0x241d, +1 at lm 0x2421,
+			//AI store DS:0x18e2 at lm 0x2429) - a 50% coin flip per
+			//AI entry. Room 3 is excluded by the loader's room!=3 gate
+			//AI (lm 0x2402-0x240b). On dogHead==1 with dogEventStage!=3
+			//AI the loader BLOADs DOG.PIX as the room picture (lm
+			//AI 0x244f); the rooms' getPixFile() overrides mirror that.
+			//AI drawRoll(2) is exactly INT(RND(1)*2)+1 on the gameplay
+			//AI LCG stream (same stream as the book page draw).
+			if (kRoomGroups[i].group == 4 && roomId != 3)
+				_gs.dogHead = _gs.drawRoll(2);
 			break;
 		}
 	}
@@ -1045,6 +1059,84 @@ const char *LH2Logic::enterRoom(int roomId) {
 	    _gs.soundDevice >= 2 && _gs.soundDevice <= 4)
 		voice = "GIRL.V2";
 	return voice;
+}
+
+bool LH2Logic::isViewDark() const {
+	//AI Unlit-torch dark view (original room-draw routine lm
+	//AI 0x31a1-0x31f1): with the torch var (DS:0x197c) at 1 or 2 the
+	//AI routine fills the view area (2,21)-(288,185) black and skips
+	//AI the picture draw, EXCEPT in the lit rooms — backgroundGroup==6
+	//AI (the wall-torch passages), room 0, 22 or 25 (guard lm
+	//AI 0x3155-0x319e reads the group/room vars at runtime, so
+	//AI inherited groups count). The engine's per-frame clear already
+	//AI blacks the area, so renderGameScreen just skips the picture.
+	if (_gs.torch != 1 && _gs.torch != 2)
+		return false;
+	return !(_gs.backgroundGroup == 6 || _gs.currentRoom == 0 ||
+	         _gs.currentRoom == 22 || _gs.currentRoom == 25);
+}
+
+//AI Game-2 unlit-torch exit-marker hover rules (original main-loop
+//AI chain lm 0x5d84-0x6364, gated on torch==1||2 at lm 0x5b02-0x5b23).
+//AI Each rule XOR-draws one exit-map marker when its room/group
+//AI condition holds (terms ORed) and the cursor is inside the rule's
+//AI hover box. Box bounds are the original's strict compares
+//AI (consts DS:0x2bce/0x2bca/0x2bb6/0x2bb2/0x2bd6/0x2bd2/0x2bda columns,
+//AI DS:0x2bc6/0x2bc2/0x2bbe/0x2bba rows); the engine tests them
+//AI half-open, keeping the established 1px deviation. -1 terminates
+//AI the term lists (room/group values are always >= 0).
+static const struct HoverRule {
+	int markerX, markerY;   // marker draw position on the exit map
+	int roomTerms[3];       // room== terms (ORed)
+	int groupTerms[3];      // backgroundGroup== terms (ORed)
+	int boxL, boxT, boxR, boxB;
+} kHoverRules[] = {
+	//AI r1 lm 0x5d84: room==0 || group==5
+	{ 350, 195, { 0, -1, -1 }, { 5, -1, -1 }, 340, 185, 370, 220 },
+	//AI r2 lm 0x5e05: room==1 || group==6 || group==7
+	{ 350, 140, { 1, -1, -1 }, { 6, 7, -1 }, 340, 130, 370, 160 },
+	//AI r3 lm 0x5e99: room==1 || group==6 || group==7
+	{ 350, 195, { 1, -1, -1 }, { 6, 7, -1 }, 340, 185, 370, 220 },
+	//AI r4 lm 0x5f2d: group==2 || room==51 || room==0
+	{ 315, 140, { 51, 0, -1 }, { 2, -1, -1 }, 310, 130, 335, 160 },
+	//AI r5 lm 0x5fbf: group==2 || room==51 || room==0
+	{ 350, 195, { 51, 0, -1 }, { 2, -1, -1 }, 340, 185, 370, 220 },
+	//AI r6: group==3
+	{ 410, 140, { -1, -1, -1 }, { 3, -1, -1 }, 400, 130, 430, 160 },
+	//AI r7: group==3
+	{ 350, 195, { -1, -1, -1 }, { 3, -1, -1 }, 340, 185, 370, 220 },
+	//AI r8: group==4 (box x-lo 305 = DS:0x2bda, unlike r4's 310)
+	{ 315, 140, { -1, -1, -1 }, { 4, -1, -1 }, 305, 130, 335, 160 },
+	//AI r9: group==4
+	{ 410, 140, { -1, -1, -1 }, { 4, -1, -1 }, 400, 130, 430, 160 },
+	//AI r10: group==4
+	{ 350, 195, { -1, -1, -1 }, { 4, -1, -1 }, 340, 185, 370, 220 },
+	//AI r11: room==50
+	{ 410, 140, { 50, -1, -1 }, { -1, -1, -1 }, 400, 130, 430, 160 },
+	//AI r12: room==50
+	{ 350, 195, { 50, -1, -1 }, { -1, -1, -1 }, 340, 185, 370, 220 },
+};
+
+bool LH2Logic::exitGlyphHovered(const LH2State &gs, const Common::Rect &glyph) {
+	//AI A glyph matches a rule when the rule's marker draw position
+	//AI lies inside the glyph rect — this absorbs the room-data
+	//AI extraction's 1px rect variants (e.g. Rect(314,139,...) for the
+	//AI (315,140) marker). Glyphs containing no rule position have no
+	//AI hover rule in the original and never reveal.
+	for (int i = 0; i < ARRAYSIZE(kHoverRules); i++) {
+		const HoverRule &rule = kHoverRules[i];
+		if (!glyph.contains(rule.markerX, rule.markerY))
+			continue;
+		bool cond = false;
+		for (int t = 0; t < 3 && rule.roomTerms[t] >= 0; t++)
+			cond = cond || gs.currentRoom == rule.roomTerms[t];
+		for (int t = 0; t < 3 && rule.groupTerms[t] >= 0; t++)
+			cond = cond || gs.backgroundGroup == rule.groupTerms[t];
+		if (cond && gs.cursorX >= rule.boxL && gs.cursorX < rule.boxR &&
+		    gs.cursorY >= rule.boxT && gs.cursorY < rule.boxB)
+			return true;
+	}
+	return false;
 }
 
 void LH2Logic::newGame() {

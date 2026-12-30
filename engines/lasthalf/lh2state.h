@@ -118,10 +118,18 @@ public:
 	//AI 0 = strange sound only
 	int32 ring = 0;	//AI DS:0x18d6 - ==2 ring in inventory; also guards the
 	//AI room-52 ghoul/creature overlays (value semantics there not yet mapped)
-	int32 dogHead = 0;	//AI DS:0x18e2 - ==1 caretaker's dog with the head
-	//AI (random event in group-4 rooms)
+	int32 dogHead = 0;	//AI DS:0x18e2 - dog-event roll result: rolled on entry
+	//AI to group-4 rooms (except room 3) as INT(RND(1)*2)+1, i.e. a 50%
+	//AI coin flip in {1,2} (loader lm 0x240e-0x2429; the x2 is runtime fn
+	//AI 0xad operand 1 = MBF exponent+1). ==1 = caretaker's dog with the
+	//AI head present (DOG.PIX picture + description line 7, gated on
+	//AI dogEventStage!=3); ==2 = failed roll (no dog). Cleared to 0 by
+	//AI the dog attack go-rule and on death.
 	int32 dogEventStage = 0;	//AI DS:0x18e6 - dog-event stage: !=3 required for the
-	//AI dog-with-head variant (which sets it to 2); ==3 suppresses that variant
+	//AI dog-with-head variant (which sets it to 2, arming the attack:
+	//AI any GO with torch==4 in a group-4 context then moves to room 56);
+	//AI ==3 (set by dousing the lit torch) suppresses the variant and the
+	//AI attack until death resets it to 0
 	int32 axeFellow = 0;	//AI DS:0x1968 - rooms 22/25 axe fellow: ==0 blocking
 	//AI (initial), !=0 passed; the go prelude resets it to 0 on entry to
 	//AI rooms 23/26

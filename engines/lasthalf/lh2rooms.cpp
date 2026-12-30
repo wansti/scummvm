@@ -292,6 +292,43 @@ static bool takeMazeKey(LH2State &gs, int x, int y, CommandResult &r) {
 	return false;
 }
 
+//AI Dog event (group-4 "Passage" rooms 3/8/12/19/27/30/37/40/45): TEXT2.DAT
+//AI line 7, verbatim including the original spacing ("I ambut" and the
+//AI double space in "a  ring" are in the original). Printed by description
+//AI dispatch block 2 (lm 0x47e9-0x4831) when dogHead==1 && dogEventStage!=3,
+//AI which also sets dogEventStage:=2 as a side effect (lm 0x482c-0x4831).
+static const char kDogEventLine[] = "It's the caretaker's dog... Holding the caretaker's HEAD! The head speaks; 'I ambut just a head; but the other three know; a taste of a  ring will let you go!'";
+
+//AI Dog event room-picture swap: the group-4 loader BLOADs DOG.PIX (a full
+//AI 289x167 room picture, same geometry as ROM004.PIX - a replacement, not
+//AI an overlay) when dogHead==1 && dogEventStage!=3 (gate lm 0x2430-0x2452,
+//AI BLOAD lm 0x244f). Room 3 never gets the DOG.PIX BLOAD (loader room!=3
+//AI gate lm 0x2402-0x240b skips the whole roll block). Deviation: the
+//AI original's picture buffer persists once loaded, so dousing and
+//AI relighting the torch inside a dog room keeps DOG.PIX on screen there;
+//AI the engine re-evaluates the gate on every redraw.
+static const char *dogEventPix(const LH2State &gs, const char *base) {
+	return (gs.dogHead == 1 && gs.dogEventStage != 3) ? "DOG.PIX" : base;
+}
+
+//AI Dog event description variant (description dispatch blocks lm
+//AI 0x47ab-0x4831): block 2 (dogHead==1 && stage!=3) prints line 7 and
+//AI sets dogEventStage:=2 (the encounter-arming side effect); block 1
+//AI (dogHead==0 || stage==3) prints the normal line 6. On a failed roll
+//AI (dogHead==2, stage 0/2) the original prints NO description (the
+//AI dispatch resets its line var to 0.0 at lm 0x4645 and no block fires);
+//AI user-approved deviation: the engine keeps the normal line 6 text
+//AI there. The stage:=2 write happens here (not in enterRoom) because the
+//AI original sets it in the description dispatch, which also runs on
+//AI later re-prints; it is idempotent.
+static const char *dogEventDescription(LH2State &gs, const char *base) {
+	if (gs.dogHead == 1 && gs.dogEventStage != 3) {
+		gs.dogEventStage = 2;
+		return kDogEventLine;
+	}
+	return base;
+}
+
 
 //AI ----- room 0 — Strange Room  -----
 //AI Overlays: LIGHTING.PIX, LIGHTN2.PIX (room-0 guards). Opening room; state var DS:0x18fa==1
@@ -492,10 +529,13 @@ public:
 
 //AI ----- room 3 — Passage -----
 //AI Group 4. Primary: line 5, printed inline with a GIRL.V2 scream when state var DS:0x18f6==0
-//AI (initial). Variants: line 6 when var 0x18e2==0, line 7 (caretaker's dog with the HEAD)
-//AI when var 0x18e2==1 and var 0x18e6!=3. Overlays: HOLE1.PIX always; HOLE2.PIX only when
-//AI group!=5. A random event in group-4 rooms can load DOG.PIX as the background and set var
-//AI 0x18e2=1 (dog-with-head state, description line 7).
+//AI (initial). Variants via the group-4 dog blocks (lm 0x47ab-0x4831): line 6
+//AI when var 0x18e2==0 or 0x18e6==3, line 7 (caretaker's dog with the HEAD,
+//AI see kDogEventLine) when var 0x18e2==1 and var 0x18e6!=3 - which also sets
+//AI 0x18e6:=2. Room 3 itself never rolls 0x18e2 (loader room!=3 gate lm
+//AI 0x2402), so the line-7 variant here only fires on a dogHead==1 carried
+//AI over from another passage room; room 3 also never gets the DOG.PIX
+//AI background. Overlays: HOLE1.PIX always; HOLE2.PIX only when group!=5.
 //AI Exit markers: lm 0x3f84 (group guard) (11x11 boxes, see header)
 class Room2_3 : public Room {
 public:
@@ -602,17 +642,18 @@ public:
 	}
 
 	//AI State-dependent description (original description dispatch lm
-	//AI 0x46e1-0x4766): TEXT2.DAT line 5 (the constructor text) prints only
-	//AI while the wall is intact (group==4 && room==3 && room3Wall==0, as an
-	//AI inline print with a wait and the GIRL.V2 voice); once the wall is
-	//AI broken (room3Wall==1) the room falls through to the group-4 dog
-	//AI passages - line 6 while dogHead==0. The line-7 dog variant (dogHead==1)
-	//AI and its dogEventStage=2 side effect are a pre-existing engine-wide
-	//AI gap: all group-4 rooms hardcode line 6.
+	//AI 0x46e1-0x4766 + dog blocks lm 0x47ab-0x4831): TEXT2.DAT line 5
+	//AI (the constructor text) prints only while the wall is intact
+	//AI (group==4 && room==3 && room3Wall==0, as an inline print with a
+	//AI wait and the GIRL.V2 voice); once the wall is broken
+	//AI (room3Wall==1) the room falls through to the group-4 dog blocks,
+	//AI same as the other passage rooms (dogEventDescription, line 6
+	//AI base text). Room 3 never rolls dogHead itself (loader gate lm
+	//AI 0x2402), so the dog variant fires only on a carried dogHead==1.
 	const char *getDescription() const override {
 		if (_gs2->room3Wall == 0)
 			return baseDescription();
-		return "This passage travels either left or right.";
+		return dogEventDescription(*_gs2, "This passage travels either left or right.");
 	}
 
 	//AI Room-3 wall hole overlay: the hit rule's last animation frame
@@ -900,6 +941,12 @@ public:
 		}
 	) {}
 
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
+
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75
 		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
@@ -1091,6 +1138,12 @@ public:
 			Common::Rect(350, 195, 361, 206),
 		}
 	) {}
+
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
 
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75
@@ -1474,6 +1527,12 @@ public:
 			Common::Rect(350, 195, 361, 206),
 		}
 	) {}
+
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
 
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75
@@ -1998,6 +2057,12 @@ public:
 		}
 	) {}
 
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
+
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75
 		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
@@ -2156,6 +2221,12 @@ public:
 			Common::Rect(350, 195, 361, 206),
 		}
 	) {}
+
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
 
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75
@@ -2502,6 +2573,12 @@ public:
 		}
 	) {}
 
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
+
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75
 		//AI handler entry rule (lm 0x7f75), no cursor rect: fires on any GO
@@ -2660,6 +2737,12 @@ public:
 			Common::Rect(350, 195, 361, 206),
 		}
 	) {}
+
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
 
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75
@@ -2900,6 +2983,12 @@ public:
 			Common::Rect(350, 195, 361, 206),
 		}
 	) {}
+
+	//AI Dog event variants (helpers above): DOG.PIX picture and the
+	//AI line-7 description with its dogEventStage:=2 side effect while
+	//AI dogHead==1 && dogEventStage!=3.
+	const char *getPixFile() const override { return dogEventPix(*_gs2, basePixFile()); }
+	const char *getDescription() const override { return dogEventDescription(*_gs2, baseDescription()); }
 
 	bool go(int x, int y, CommandResult &r) override {
 		//AI lm 0x7f75

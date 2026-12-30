@@ -103,7 +103,11 @@ public:
 	//AI line 6 - original description dispatch lm 0x46e1-0x4766) can
 	//AI override it; the base returns the constructor text.
 	virtual const char *getDescription() const { return _description; }
-	const char *getPixFile() const { return _pix; }
+	//AI Virtual for the same reason as getDescription(): game-2 group-4
+	//AI rooms swap their room picture to DOG.PIX in the random dog event
+	//AI (original loader BLOAD lm 0x244f); the base returns the
+	//AI constructor pix.
+	virtual const char *getPixFile() const { return _pix; }
 	int getGameID() const { return _gameID; }
 
 	// ----- command execution -----
@@ -172,6 +176,9 @@ protected:
 	//AI Constructor description text, for subclasses whose getDescription()
 	//AI override switches texts by state (game-2 room 3).
 	const char *baseDescription() const { return _description; }
+	//AI Constructor pix file, for subclasses whose getPixFile() override
+	//AI swaps the picture by state (game-2 group-4 dog event).
+	const char *basePixFile() const { return _pix; }
 
 private:
 	const int _id;			   // room id

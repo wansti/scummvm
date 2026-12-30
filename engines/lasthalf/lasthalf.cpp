@@ -635,8 +635,17 @@ void LasthalfEngine::renderGameScreen() {
 	_graphics->renderRoomName(room->getName() ? room->getName() : "Unknown");
 
 	// Room picture
+	//AI Game-2 unlit-torch dark view (LH2Logic::isViewDark; original
+	//AI room-draw routine lm 0x31a1-0x31f1): with the torch out the view
+	//AI stays black outside the lit rooms (group-6 wall torch, rooms
+	//AI 0/22/25). User-verified in the original: the view is fully dark —
+	//AI no picture AND no sprite overlays — so both draws are skipped
+	//AI (the per-frame clear already blacks the area). The exit-map
+	//AI panel, description and inventory are outside the view and keep
+	//AI drawing (the hover-reveal mechanic needs the panel).
+	const bool dark2 = gameID() == 2 && _lh2Logic.isViewDark();
 	const char *pixFile = room->getPixFile();
-	if (pixFile) {
+	if (pixFile && !dark2) {
 		PixImage *pic = getPix(pixFile);
 		_graphics->renderRoomPicture(pic);
 	}
@@ -650,7 +659,9 @@ void LasthalfEngine::renderGameScreen() {
 		_graphics->drawRect(kRoomPicX, kRoomPicY, kRoomPicW, kRoomPicH, 15);
 
 	// State-dependent sprites (items, open doors, scenery) of the current room
-	room->drawSprites(*_graphics);
+	//AI Skipped in the game-2 dark view (user-verified: no sprites in the dark).
+	if (!dark2)
+		room->drawSprites(*_graphics);
 
 	// Draw the room's exits on the exit map
 	room->drawExitGlyphs(*_graphics);
@@ -742,25 +753,6 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	
 	// No input captured during the ending transition
 	if (_endingTimer) return;
-
-	//AI TEMP testing hook - REMOVE BEFORE COMMIT: F12 cycles the game-2
-	//AI ending variants (no girl / little girl / volcano girl) and
-	//AI restarts the cutscene immediately, so all three endings can be
-	//AI reviewed without a full playthrough. Works from any screen,
-	//AI including during the cutscene itself.
-	if (gameID() == 2 && kbd.keycode == Common::KEYCODE_F12) {
-		static int variant = 0;
-		LH2State &gs2 = static_cast<LH2State &>(*_state);
-		gs2.girlState = (variant == 1) ? 1 : (variant == 2 ? 5 : 0);
-		gs2.girlPresent = (variant == 2) ? 2 : 0;
-		variant = (variant + 1) % 3;
-		_deathQuery = false;
-		_sound.stop();
-		_lh2Ending.start(_system->getMillis(), gs2.girlState, gs2.girlPresent);
-		_currentScreen = kScreenEnding2;
-		_needRedraw = true;
-		return;
-	}
 
 	// On the title screen, any key will advance to the game
 	//AI Game 2's original waits for a non-empty key press (lm 0x0984-0x0996);

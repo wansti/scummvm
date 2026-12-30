@@ -23,6 +23,7 @@
 #define LASTHALF_LH2LOGIC_H
 
 #include "common/str.h"
+#include "common/rect.h"
 
 #include "lasthalf/command.h"
 #include "lasthalf/lh2state.h"
@@ -83,6 +84,19 @@ public:
 	bool examineSpecial(int x, int y, ExamineResult &r);
 
 	//AI ----- engine helpers (dispatched from LasthalfEngine) -----
+	//AI Game-2 unlit-torch dark view (original room-draw routine lm
+	//AI 0x31a1-0x31f1): true while the torch var (DS:0x197c) is 1 or 2
+	//AI outside the lit rooms (backgroundGroup==6 wall-torch passages,
+	//AI rooms 0/22/25). The engine skips the room picture draw then.
+	bool isViewDark() const;
+	//AI Game-2 unlit-torch exit-marker hover test (original main-loop
+	//AI hover chain: torch gate lm 0x5b02-0x5b23, 12 rules lm
+	//AI 0x5d84-0x6364). Static — takes the state explicitly so
+	//AI Room::drawExitGlyphs (which holds only the state pointer) can
+	//AI call it. True when the glyph rect contains a rule's marker
+	//AI position, the rule's room/group condition holds and the state
+	//AI cursor is inside the rule's hover box.
+	static bool exitGlyphHovered(const LH2State &gs, const Common::Rect &glyph);
 	//AI Game-2 room-entry state logic (moved from
 	//AI LasthalfEngine::enterRoom). Returns the voice file to play
 	//AI ("GIRL.V2") or nullptr; the engine does the sound playback.
