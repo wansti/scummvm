@@ -42,6 +42,28 @@ namespace Lasthalf {
 //AI EXAM2.EXE (compiled from PART2.BAS); each field notes its fixed DS address
 //AI in the original. The original initializes all of them to 0. Semantics
 //AI marked "unknown" are observed uses only, not yet fully reverse engineered.
+//AI Snapshot of the LH2State fields the original's death restart does NOT
+//AI reset: the "play again" Y branch (lm 0xdba6-0xdd01) resets ~40 vars and
+//AI jumps to the new-game init (lm 0x998), but these mapped vars are absent
+//AI from its list and therefore persist across deaths. Saved/restored around
+//AI LasthalfEngine::startNewGame() in the death-query Y handler (game 2 only).
+struct LH2DeathPreserved {
+	int32 door90;		//AI DS:0x2822
+	int32 v1954;		//AI DS:0x1954 (BJ.EXE return code)
+	int32 sacrificeStand;	//AI DS:0x1984
+	int32 turnCounter2;	//AI DS:0x1950
+	int32 passageFlag;	//AI DS:0x199c
+	int32 room54DescSkip;	//AI DS:0x23d4
+	int32 kitchenSwitch;	//AI DS:0x2662
+	int32 ghostX;		//AI DS:0x2756
+	int32 ghostY;		//AI DS:0x275a
+	int32 madamTimazSpoken;	//AI DS:0x3aa2
+	int32 roll62;		//AI DS:0x2b7e
+	int32 roll72;		//AI DS:0x2b7a
+	int32 selectedItem;	//AI DS:0x26ac
+	int32 selectedNameIdx;	//AI model of name var DS:0x3854
+};
+
 class LH2State : public GameState {
 public:
 	//AI identity fixed via the base ctor: gameID = 2.
@@ -352,6 +374,9 @@ public:
 	//AI Savegame serialization for the ScummVM framework
 	void saveLoad(Common::Serializer &ser) override;
 
+	//AI Death-restart preservation (see LH2DeathPreserved above).
+	void saveDeathPreserved(LH2DeathPreserved &p) const;
+	void restoreDeathPreserved(const LH2DeathPreserved &p);
 };
 
 } // End of namespace Lasthalf

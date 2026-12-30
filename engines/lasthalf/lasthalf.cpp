@@ -70,9 +70,16 @@ static const char kMsgPlayAgain[] = "Would you like to play again? [Y/N]";
 //AI QB PLAY notation of the title melody, extracted from the game
 //AI executables (game 2 LASTHALF.EXE DS:0x1dd8; game 1 lasthalf.exe
 //AI DS:0x1eaa holds the identical string). Played at the game-2 title
-//AI via Sound::playTune; the death melody (game 2 DS:0x401a, game 1
-//AI DS:0x3602, also identical) gets wired with the game-2 death flow.
+//AI via Sound::playTune; the death melody (kDeathTune below) is wired
+//AI with the game-2 death flow (LasthalfEngine::enterRoom).
 static const char kTitleTune[] = "MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A";
+
+//AI QB PLAY notation of the death melody (game 2 LASTHALF.EXE DS:0x401a;
+//AI game 1 DS:0x3602 holds the identical string). The original plays it
+//AI on death only when the setup-menu music flag (DS:0x192a) is 1; the
+//AI engine has no setup menu, so it plays unconditionally like the title
+//AI tune. Wired in LasthalfEngine::enterRoom's game-2 death-room check.
+static const char kDeathTune[] = "L4 O0 G P16 G P16 L8 G P32 L2 G L2 A+ P64 A P64 L4 G P32 G P32 L2 G- L1 G";
 
 // Savegame payload version. Bump when the serialized layout changes.
 // Backwards compatibility is not supported at this stage.
@@ -393,6 +400,22 @@ void LasthalfEngine::enterRoom(int roomId) {
 		const char *voice = _lh2Logic.enterRoom(roomId);
 		if (voice)
 			_sound.say(voice);
+
+		//AI Game-2 death rooms: the original's description dispatch
+		//AI (lm 0x45ff-0x4e49) prints the room's TEXT2.DAT line on entry
+		//AI and jumps straight into the death flow (lm 0xda5b: END.V2
+		//AI voice, death melody, "Would you like to play again? [Y/N]"
+		//AI line input) for the rooms whose dispatch block ends in
+		//AI JMP 0xda5b - marked via Room::death() in lh2rooms.cpp. Hooked
+		//AI here (not in applyPostAction) because processExamine moves
+		//AI rooms (94->95, 91->104, 59->66) without calling it.
+		Room *room = getRoom(roomId);
+		if (room && room->death()) {
+			_sound.say("END.V2");
+			_sound.playTune(kDeathTune);
+			const char *text = room->deathText();
+			showDeathQuery(text ? text : room->getDescription());
+		}
 	}
 }
 
@@ -632,7 +655,19 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	if (_deathQuery) {
 		if (kbd.ascii == 'y' || kbd.ascii == 'Y') {
 			_sound.stop();  // interrupt the death melody on restart
-			startNewGame();
+			//AI Game-2 death restart: the original's Y branch (lm
+			//AI 0xdba6-0xdd01) resets only ~40 vars before the new-game
+			//AI init (lm 0x998); the LH2DeathPreserved vars persist across
+			//AI deaths there, so save/restore them around startNewGame's
+			//AI full reset. Game 1 keeps its existing full-reset behavior.
+			if (gameID() == 2) {
+				LH2DeathPreserved p;
+				static_cast<LH2State &>(*_state).saveDeathPreserved(p);
+				startNewGame();
+				static_cast<LH2State &>(*_state).restoreDeathPreserved(p);
+			} else {
+				startNewGame();
+			}
 		} else if (kbd.ascii == 'n' || kbd.ascii == 'N') {
 			_running = false;
 		}

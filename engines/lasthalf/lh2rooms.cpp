@@ -3451,12 +3451,25 @@ public:
 		"That particular head didn't seem like it wanted a ring shoved into it's mouth!"
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4922-0x495a, room==54 ->
+	//AI TEXT2.DAT line 17) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again
+	//AI query). Only reachable via the dead third-head operate rule
+	//AI (lm 0xbc3a, always preempted by O6) - marked per the dispatch
+	//AI table anyway.
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 56 — (unnamed) -----
 //AI Event room (caretaker's dog attack): the loader has a room==56 block that loads DOG2.PIX
 //AI as the background. Description line 15 is the dog attack text. (DOG.PIX is a separate
 //AI random-event background for group-4 rooms, see room 3.)
+//AI ORIGINAL BUG, fixed here per user request: the dispatch maps room 56 -> line 15 via a
+//AI copy-only block (common print lm 0x4dcc, no JMP 0xda5b) and the attack action (lm
+//AI 0x7fb0) jumps to the turn hub lm 0xafc, so the original shows the dog death text
+//AI WITHOUT the play-again query and leaves the player stuck in the attack room (no
+//AI exits) - a softlock. The engine treats room 56 as a death room like the others.
 class Room2_56 : public Room {
 public:
 	Room2_56() : Room(
@@ -3468,6 +3481,8 @@ public:
 		"eyes. He begins to tear you leg off as you try to escape; but   it's no use..."
 	) {}
 
+	// This death trigger is missing in the original, softlocking the game.
+	bool death() override { return true; }
 };
 
 //AI ----- room 59 — (unnamed) -----
@@ -3923,6 +3938,11 @@ public:
 		"with each strike."
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4a59-0x4a97, room==66 ->
+	//AI TEXT2.DAT line 24) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again query).
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 67 — Dungeon -----
@@ -4304,6 +4324,11 @@ public:
 		"against him. He quickly slices your heart with one blow to the      chest."
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4b52-0x4b90, room==73 ->
+	//AI TEXT2.DAT line 30) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again query).
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 74 — Island -----
@@ -4971,6 +4996,11 @@ public:
 		"useless as she begins to stab your chest."
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4c0c-0x4c44, room==95 ->
+	//AI TEXT2.DAT line 36) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again query).
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 100 — Room -----
@@ -5158,6 +5188,11 @@ public:
 		"kindly to thieves as she slowly begins to dismember you body limb   from limb."
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4c92-0x4cca, room==103 ->
+	//AI TEXT2.DAT line 40) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again query).
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 104 — (unnamed) -----
@@ -5174,6 +5209,11 @@ public:
 		"heart from your body the sounds of horror echo throughout the sky."
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4cd3-0x4d0b, room==104 ->
+	//AI TEXT2.DAT line 41) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again query).
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 105 — (unnamed) -----
@@ -5191,6 +5231,11 @@ public:
 		"to fly towards your head; killing you instantly."
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4d14-0x4d4c, room==105 ->
+	//AI TEXT2.DAT line 43) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again query).
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 200 — (unnamed) -----
@@ -5380,6 +5425,11 @@ public:
 		"the door; he grabs you and begins to bite your neck..."
 	) {}
 
+	//AI Death room: the description dispatch block (lm 0x4d6c-0x4da4, room==201 ->
+	//AI TEXT2.DAT line 45) prints the line on entry and jumps to the
+	//AI death flow lm 0xda5b (END.V2 voice + death melody + play-again query).
+	//AI Checked via Room::death() in LasthalfEngine::enterRoom (game-2 branch).
+	bool death() override { return true; }
 };
 
 //AI ----- room 202 — (unnamed) -----

@@ -127,6 +127,45 @@ void LH2State::saveLoad(Common::Serializer &ser) {
 		ser.syncAsSint32LE(this->*kGame2VarPtrs[i]);
 }
 
+//AI Death-restart preservation: fields the original's "play again" Y branch
+//AI (lm 0xdba6-0xdd01) does not reset, saved/restored around
+//AI LasthalfEngine::startNewGame() so they persist across deaths like the
+//AI original. backgroundGroup (DS:0x1998) is also absent from the original's
+//AI list but is re-set by the room loader on entry, so it is not preserved.
+void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
+	p.door90 = door90;
+	p.v1954 = v1954;
+	p.sacrificeStand = sacrificeStand;
+	p.turnCounter2 = turnCounter2;
+	p.passageFlag = passageFlag;
+	p.room54DescSkip = room54DescSkip;
+	p.kitchenSwitch = kitchenSwitch;
+	p.ghostX = ghostX;
+	p.ghostY = ghostY;
+	p.madamTimazSpoken = madamTimazSpoken;
+	p.roll62 = roll62;
+	p.roll72 = roll72;
+	p.selectedItem = selectedItem;
+	p.selectedNameIdx = selectedNameIdx;
+}
+
+void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
+	door90 = p.door90;
+	v1954 = p.v1954;
+	sacrificeStand = p.sacrificeStand;
+	turnCounter2 = p.turnCounter2;
+	passageFlag = p.passageFlag;
+	room54DescSkip = p.room54DescSkip;
+	kitchenSwitch = p.kitchenSwitch;
+	ghostX = p.ghostX;
+	ghostY = p.ghostY;
+	madamTimazSpoken = p.madamTimazSpoken;
+	roll62 = p.roll62;
+	roll72 = p.roll72;
+	selectedItem = p.selectedItem;
+	selectedNameIdx = p.selectedNameIdx;
+}
+
 //AI ----- inventory slot table -----
 //AI Machine-extracted from LASTHALF.EXE (addresses in lh2state.h). The
 //AI original vars are MBF floats; they are stored here as int32 with the
