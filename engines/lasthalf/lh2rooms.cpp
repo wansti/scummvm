@@ -3482,6 +3482,8 @@ public:
 	) {}
 
 	// This death trigger is missing in the original, softlocking the game.
+	// ...except, due to another engine bug, you can always escape by speaking "timaz"
+	// Should we keep this here or not?
 	bool death() override { return true; }
 };
 
