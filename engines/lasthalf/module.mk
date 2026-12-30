@@ -5,6 +5,8 @@ MODULE := engines/lasthalf
 #AI lh1logic.o/lh2logic.o: per-game logic classes (LH1Logic/LH2Logic cleanup) -
 #AI game-specific handler paths, engine helpers and string constants moved out
 #AI of command.cpp/lasthalf.cpp.
+#AI blackjack.o: BlackjackGame, the BJ.EXE minigame reimplementation
+#AI (not wired into the game flow yet).
 MODULE_OBJS := \
 	detection.o \
 	command.o \
@@ -14,6 +16,7 @@ MODULE_OBJS := \
 	lasthalf.o \
 	lh1logic.o \
 	lh2logic.o \
+	blackjack.o \
 	metaengine.o \
 	pix.o \
 	play.o \
