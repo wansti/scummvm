@@ -72,8 +72,11 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	&LH2State::madamTimazSpoken,	//AI added with the speak extraction (DS:0x3aa2)
 	&LH2State::room52RingEvent,	//AI added with the speak extraction (DS:0x2b96)
 	&LH2State::bookPageNumber,	//AI added with the speak extraction (DS:0x18ce)
-	&LH2State::roll62,	//AI added with the drawSprites batch 2 (DS:0x2b7e)
-	&LH2State::roll72,	//AI added with the drawSprites batch 2 (DS:0x2b7a)
+	//AI roll62/roll72 (DS:0x2b7e/0x2b7a) removed from the table with the
+	//AI LH2Animation extraction: they moved into LH2Animation (written and
+	//AI read inline within advanceFrames every pass, so serializing them
+	//AI was pointless). The save stream shrinks by 8 bytes; kSaveVersion
+	//AI bump still pending per user instruction.
 	&LH2State::creaturePointing,	//AI engine-side addition (room-52 CREAT2.PIX overlay, no DS var)
 	&LH2State::mapPrintConfirmed,	//AI engine-side addition (map print query, no DS var)
 	&LH2State::hole3Visible,	//AI engine-side addition (room-3 HOLE3.PIX overlay, no DS var)
@@ -120,14 +123,8 @@ int32 LH2State::drawRoll(int32 n) {
 	return (int32)(((uint64)rndSeed * (uint32)n) >> 24) + 1;
 }
 
-//AI Dedicated animation roll - same LCG as drawRoll but on the separate
-//AI animSeed stream (see lh2state.h): INT(rnd * n) + 1. Used by
-//AI LH2Logic::advanceFrames() for the per-frame animation rolls so the
-//AI gameplay RNG (book page) stays deterministic.
-int32 LH2State::drawAnimRoll(int32 n) {
-	animSeed = (animSeed * kRndMultiplier + kRndIncrement) & 0xFFFFFF;
-	return (int32)(((uint64)animSeed * (uint32)n) >> 24) + 1;
-}
+//AI The dedicated animation roll (drawAnimRoll) moved to LH2Animation
+//AI (lh2animation.cpp) with the animation extraction.
 
 //AI Savegame serialization
 void LH2State::saveLoad(Common::Serializer &ser) {
@@ -150,8 +147,8 @@ void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 	p.ghostX = ghostX;
 	p.ghostY = ghostY;
 	p.madamTimazSpoken = madamTimazSpoken;
-	p.roll62 = roll62;
-	p.roll72 = roll72;
+	p.roll62 = anim.roll62;
+	p.roll72 = anim.roll72;
 	p.selectedItem = selectedItem;
 	p.selectedNameIdx = selectedNameIdx;
 }
@@ -166,8 +163,8 @@ void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
 	ghostX = p.ghostX;
 	ghostY = p.ghostY;
 	madamTimazSpoken = p.madamTimazSpoken;
-	roll62 = p.roll62;
-	roll72 = p.roll72;
+	anim.roll62 = p.roll62;
+	anim.roll72 = p.roll72;
 	selectedItem = p.selectedItem;
 	selectedNameIdx = p.selectedNameIdx;
 }

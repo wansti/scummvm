@@ -230,18 +230,18 @@ void GraphicsManager::renderTitle2() {
 
 	//AI Animated "II" below the logo (LASTHALF.EXE lm 0xe0b9 sub): the
 	//AI engine advances one frame per timer tick in the main loop
-	//AI (LH2Logic::advanceTitleAnim) and re-renders the accumulated
-	//AI pixels here - two noisy vertical bars (left x 280-289, right
-	//AI x 300-309, y 200-229) in palette colors 1 (blue) and 9 (light
-	//AI blue). Unlike the original, input is not blocked until the
-	//AI animation finishes.
+	//AI (LH2Animation::advanceTitleAnim, driven via pollTitleAnim) and
+	//AI re-renders the accumulated pixels here - two noisy vertical bars
+	//AI (left x 280-289, right x 300-309, y 200-229) in palette colors
+	//AI 1 (blue) and 9 (light blue). Unlike the original, input is not
+	//AI blocked until the animation finishes.
 	if (_gs && _gs->gameID == 2) {
 		const LH2State &gs2 = static_cast<const LH2State &>(*_gs);
-		for (int row = 0; row < LH2State::kTitleAnimRows; row++) {
-			for (int col = 0; col < LH2State::kTitleAnimCols; col++) {
-				byte c = gs2.titleAnimPixels[row * LH2State::kTitleAnimCols + col];
+		for (int row = 0; row < LH2Animation::kTitleAnimRows; row++) {
+			for (int col = 0; col < LH2Animation::kTitleAnimCols; col++) {
+				byte c = gs2.anim.titleAnimPixels[row * LH2Animation::kTitleAnimCols + col];
 				if (c)
-					fillRect(LH2State::kTitleAnimX0 + col, LH2State::kTitleAnimY0 + row, 1, 1, c);
+					fillRect(LH2Animation::kTitleAnimX0 + col, LH2Animation::kTitleAnimY0 + row, 1, 1, c);
 			}
 		}
 	}

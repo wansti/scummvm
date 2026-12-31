@@ -101,23 +101,9 @@ static const uint32 kGhostFrameMs = 100;
 //AI constant if the sequences feel too fast/slow vs the original.
 static const int kAnimMsPer1000Iter = 50;
 
-//AI Game-2 title "II" animation frame interval (LASTHALF.EXE lm 0xe0b9
-//AI sub): the original busy-waits 1000 delay-loop iterations per frame
-//AI at the shipped setup speed "5" (~50 ms per frame by the
-//AI kAnimMsPer1000Iter calibration above, ~20 s for all 400 frames).
-//AI Unlike the original, input is NOT blocked while the animation runs
-//AI (user-requested deviation). Retune here if it feels too slow.
-static const uint32 kTitle2AnimFrameMs = 50;
-//AI Game-2 emulated original main-loop pass interval (region B, lm
-//AI 0x513c-0x6491, runs every pass when idle). Calibrated estimate:
-//AI ~135 BRUN20 runtime calls execute per idle pass and one runtime
-//AI call costs ~15 us in DOSBox (derived from the title animation's
-//AI 1000-iteration delay loop = 50 ms at setup speed 5, 3 runtime
-//AI calls per iteration), giving ~2 ms per pass. The engine advances
-//AI the animation state once per kLH2PassMs of elapsed wall time with
-//AI catch-up, so rolls and counters run at the original's rate;
-//AI retune here if the animations feel too slow/fast vs the original.
-static const uint32 kLH2PassMs = 2;
+//AI The game-2 title "II" frame interval (kTitle2AnimFrameMs) and the
+//AI emulated main-loop pass interval (kLH2PassMs) moved into
+//AI lh2animation.cpp with the LH2Animation extraction.
 
 LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gameDesc)
 	: Engine(syst),
@@ -147,11 +133,7 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 	  _deathQuery(false),
 	  _mapPrintQuery(false),
 	  _endingTimer(0),
-	  _nextAnimTick(0),
-	  //AI Game-2 title "II" animation timer (see run()).
-	  _nextTitleAnimTick(0),
-	  //AI Game-2 in-game animation pass baseline (see run()).
-	  _lh2LastPassMs(0) {
+	  _nextAnimTick(0) {
 	//AI Select the active game state and build the matching room registry
 	//AI from the detected game type (detection.cpp sets gameType). Game 2
 	//AI uses the LH2State object and the lh2rooms.cpp registry.
@@ -272,22 +254,17 @@ Common::Error LasthalfEngine::run() {
 
 			//AI Game-2 per-pass animation state (original region B, lm
 			//AI 0x513c-0x6491): the original runs these blocks once per
-			//AI main-loop pass (~kLH2PassMs); the engine emulates that
-			//AI pass rate with wall-time catch-up - several advances per
-			//AI presented frame when the frame takes longer than one
-			//AI pass. The first advance of each batch is flagged as the
-			//AI presentation tick so multi-frame sequences (lightning
-			//AI burst, eyes flash) show every frame.
+			//AI main-loop pass (~2 ms); the engine emulates that pass
+			//AI rate with wall-time catch-up via LH2Animation::passesDue
+			//AI (moved out of this loop with the animation extraction) -
+			//AI several advances per presented frame when the frame takes
+			//AI longer than one pass. The first advance of each batch is
+			//AI flagged as the presentation tick so multi-frame sequences
+			//AI (lightning burst, eyes flash) show every frame.
 			if (gameID() == 2) {
-				const uint32 now2 = _system->getMillis();
-				uint32 due = (now2 - _lh2LastPassMs) / kLH2PassMs;
-				if (due > 50)
-					due = 50;	//AI hitch cap
-				if (due > 0) {
-					_lh2LastPassMs += due * kLH2PassMs;
-					for (uint32 i = 0; i < due; i++)
-						_lh2Logic.advanceFrames(i == 0);
-				}
+				const uint32 due = _lh2State.anim.passesDue(_system->getMillis());
+				for (uint32 i = 0; i < due; i++)
+					_lh2State.anim.advanceFrames(i == 0);
 			}
 			
 			_needRedraw = true;
@@ -296,22 +273,19 @@ Common::Error LasthalfEngine::run() {
 			//AI No animation passes while a modal/input blocks the main
 			//AI loop (the original's loop is blocked too) - rebase the
 			//AI pass clock so no catch-up burst fires on return.
-			_lh2LastPassMs = _system->getMillis();
+			_lh2State.anim.rebasePassClock(_system->getMillis());
 		}
 
 		//AI Game-2 title "II" animation (LASTHALF.EXE lm 0xe0b9 sub,
-		//AI called at lm 0x8ec): one frame per kTitle2AnimFrameMs while
-		//AI the title screen shows. The original runs the sub to
-		//AI completion before its input loop; per user request
-		//AI keypresses and clicks stay live the whole time - leaving
-		//AI the title screen simply stops the advance.
+		//AI called at lm 0x8ec): one frame per timer tick while the
+		//AI title screen shows, via LH2Animation::pollTitleAnim (moved
+		//AI out of this loop with the animation extraction). The
+		//AI original runs the sub to completion before its input loop;
+		//AI per user request keypresses and clicks stay live the whole
+		//AI time - leaving the title screen simply stops the advance.
 		if (_currentScreen == kScreenTitle && gameID() == 2) {
-			const uint32 now = _system->getMillis();
-			if (now >= _nextTitleAnimTick) {
-				_nextTitleAnimTick = now + kTitle2AnimFrameMs;
-				if (_lh2Logic.advanceTitleAnim())
-					_needRedraw = true;
-			}
+			if (_lh2State.anim.pollTitleAnim(_system->getMillis()))
+				_needRedraw = true;
 		}
 
 		// Pause between the last room and the ending screen
@@ -413,6 +387,11 @@ Common::Error LasthalfEngine::loadGameStream(Common::SeekableReadStream *stream)
 	//AI Game-2 ending state lives in the LH2Ending class (transient).
 	_lh2Ending.reset();
 	_nextAnimTick = _system->getMillis() + kAnimTickMs;
+	//AI Rebase the game-2 animation pass clock too (it lives in
+	//AI LH2Animation since the extraction): without this a long load
+	//AI dialog would fire up to 50 catch-up passes in one frame on
+	//AI return, skipping animation frames.
+	_lh2State.anim.rebasePassClock(_system->getMillis());
 	_needRedraw = true;
 	return Common::kNoError;
 }

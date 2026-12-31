@@ -395,12 +395,12 @@ public:
 	//AI Region-B lightning (lm 0x53b4-0x554e): on a 1/300 roll the
 	//AI original plays a 4-frame burst alternating LIGHTING.PIX/
 	//AI LIGHTN2.PIX at (121,77); the engine spreads it over 4 animation
-	//AI ticks (lightningFrame, advanced by LH2Logic::advanceFrames).
+	//AI ticks (lightningFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		g.drawSprite("LASTHAF5.PIX", 0, 187);
-		if (_gs2->lightningFrame == 1 || _gs2->lightningFrame == 3)
+		if (_gs2->anim.lightningFrame == 1 || _gs2->anim.lightningFrame == 3)
 			g.drawSprite("LIGHTING.PIX", 121, 77);
-		else if (_gs2->lightningFrame == 2 || _gs2->lightningFrame == 4)
+		else if (_gs2->anim.lightningFrame == 2 || _gs2->anim.lightningFrame == 4)
 			g.drawSprite("LIGHTN2.PIX", 121, 77);
 	}
 
@@ -912,12 +912,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -1641,12 +1641,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -1840,12 +1840,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -2029,12 +2029,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -2153,12 +2153,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -2366,12 +2366,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -2463,12 +2463,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -2669,12 +2669,12 @@ public:
 	//AI rooms while group6Flag == 1. Runtime group guard like the original.
 	//AI Region-B flicker (lm 0x5a9d-0x5b02): once group6Flag advances to 5
 	//AI the per-frame counter alternates TORCH1.PIX/TORCH2.PIX at (67,91)
-	//AI (torchFrame, advanced by LH2Logic::advanceFrames).
+	//AI (torchFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 1)
 			g.drawSprite("TORCH1.PIX", 67, 91);
 		else if (_gs2->backgroundGroup == 6 && _gs2->group6Flag == 5)
-			g.drawSprite(_gs2->torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
+			g.drawSprite(_gs2->anim.torchFrame == 2 ? "TORCH2.PIX" : "TORCH1.PIX", 67, 91);
 	}
 
 };
@@ -3554,13 +3554,13 @@ public:
 		//AI Region-B ghoul cycle (lm 0x590c-0x5a91): while ring != 0 the
 		//AI per-frame counter cycles GHOUL1.PIX @(56,70), GHOUL2.PIX
 		//AI @(57,70), GHOUL3.PIX @(57,70) (ghoulFrame, advanced by
-		//AI LH2Logic::advanceFrames).
+		//AI LH2Animation::advanceFrames).
 		if (_gs2->ring != 0) {
-			if (_gs2->ghoulFrame == 1)
+			if (_gs2->anim.ghoulFrame == 1)
 				g.drawSprite("GHOUL1.PIX", 56, 70);
-			else if (_gs2->ghoulFrame == 2)
+			else if (_gs2->anim.ghoulFrame == 2)
 				g.drawSprite("GHOUL2.PIX", 57, 70);
-			else if (_gs2->ghoulFrame == 3)
+			else if (_gs2->anim.ghoulFrame == 3)
 				g.drawSprite("GHOUL3.PIX", 57, 70);
 		}
 	}
@@ -3880,7 +3880,7 @@ public:
 	}
 
 	//AI Room-62 woman (region B lm 0x56a0-0x57a6): the per-pass roll
-	//AI (roll62, DS:0x2b7e, advanced by LH2Logic::advanceFrames) hits
+	//AI (roll62, DS:0x2b7e, advanced by LH2Animation::advanceFrames) hits
 	//AI 1/20 each. The original's draws are opaque PSET blits that
 	//AI ACCUMULATE on screen until the next full redraw: roll==1 stamps
 	//AI the complete woman WOMAN2.PIX @(173,76) (via the 0x19be area,
@@ -3891,9 +3891,9 @@ public:
 	//AI the accumulation - an alternating single frame made the body
 	//AI vanish whenever the face variant was drawn.
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->womanEvent == 0 && _gs2->womanBodyVisible)
+		if (_gs2->womanEvent == 0 && _gs2->anim.womanBodyVisible)
 			g.drawSprite("WOMAN2.PIX", 173, 76);
-		if (_gs2->womanEvent == 0 && _gs2->womanFaceVariant)
+		if (_gs2->womanEvent == 0 && _gs2->anim.womanFaceVariant)
 			g.drawSprite("WOMAN3.PIX", 235, 93);
 		//AI Take-event overlay: the WOMAN1.PIX @(170,79) one-shot (lm 0x75c7)
 		//AI persists until room change in the original; visit-scoped flag
@@ -4011,15 +4011,15 @@ public:
 	//AI (jailFrame); a 1/50 roll XOR-flashes EYES.PIX at (200,100)
 	//AI (eyesFlash == 2, original mode-4 XOR blit) which then persists
 	//AI as a plain draw (eyesVisible) - advanced by
-	//AI LH2Logic::advanceFrames, cleared on room change.
+	//AI LH2Animation::advanceFrames, cleared on room change.
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->jailFrame == 1)
+		if (_gs2->anim.jailFrame == 1)
 			g.drawSprite("JAIL1.PIX", 55, 77);
-		else if (_gs2->jailFrame == 2)
+		else if (_gs2->anim.jailFrame == 2)
 			g.drawSprite("JAIL2.PIX", 55, 77);
-		if (_gs2->eyesFlash == 2)
+		if (_gs2->anim.eyesFlash == 2)
 			g.drawSpriteXor("EYES.PIX", 200, 100);
-		else if (_gs2->eyesFlash == 1 || _gs2->eyesVisible)
+		else if (_gs2->anim.eyesFlash == 1 || _gs2->anim.eyesVisible)
 			g.drawSprite("EYES.PIX", 200, 100);
 	}
 
@@ -4302,10 +4302,10 @@ public:
 	//AI sacrificeStand == 0 draws buffer-A BLOND1.PIX (loader lm 0x2c88-0x2c96)
 	//AI at (44,56), mode 3. Region-B flicker (lm 0x5b2c-0x5bd6): 1/10
 	//AI rolls per frame flash BLOND2.PIX over the persistent BLOND1.PIX
-	//AI draw (blondFrame, advanced by LH2Logic::advanceFrames).
+	//AI draw (blondFrame, advanced by LH2Animation::advanceFrames).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->sacrificeStand == 0)
-			g.drawSprite(_gs2->blondFrame == 2 ? "BLOND2.PIX" : "BLOND1.PIX", 44, 56);
+			g.drawSprite(_gs2->anim.blondFrame == 2 ? "BLOND2.PIX" : "BLOND1.PIX", 44, 56);
 	}
 
 	bool operate(int x, int y, CommandResult &r) override {
@@ -4469,14 +4469,14 @@ public:
 
 	//AI Room-72 sword flicker (region B lm 0x55b8-0x5697): the per-frame
 	//AI roll (roll72, DS:0x2b7a, advanced every animation tick by
-	//AI LH2Logic::advanceFrames) hits 1/20 each; the drawn frame
+	//AI LH2Animation::advanceFrames) hits 1/20 each; the drawn frame
 	//AI (swordFrame) persists between hits like the original's direct
 	//AI draws: frame 1 draws buffer-A SWORD1.PIX (loader lm 0x2c9f-0x2cad)
 	//AI at (137,71), frame 2 buffer-B SWORD2.PIX (loader lm 0x2f6d-0x2f7b).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->swordFrame == 1)
+		if (_gs2->anim.swordFrame == 1)
 			g.drawSprite("SWORD1.PIX", 137, 71);
-		else if (_gs2->swordFrame == 2)
+		else if (_gs2->anim.swordFrame == 2)
 			g.drawSprite("SWORD2.PIX", 137, 71);
 	}
 
@@ -4522,13 +4522,13 @@ public:
 
 	//AI Region-B shovel flicker (lm 0x5cd7-0x5d81): 1/10 rolls per frame
 	//AI draw SHOVEL1.PIX/SHOVEL2.PIX at (125,69) (shovelFrame, advanced
-	//AI by LH2Logic::advanceFrames); gated on torch not in {1,2} and
+	//AI by LH2Animation::advanceFrames); gated on torch not in {1,2} and
 	//AI DS:0x2ba6 == 0 (room74Flag) like the original.
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->torch != 1 && _gs2->torch != 2 && _gs2->room74Flag == 0) {
-			if (_gs2->shovelFrame == 1)
+		if (_gs2->torch != 1 && _gs2->torch != 2 && _gs2->anim.room74Flag == 0) {
+			if (_gs2->anim.shovelFrame == 1)
 				g.drawSprite("SHOVEL1.PIX", 125, 69);
-			else if (_gs2->shovelFrame == 2)
+			else if (_gs2->anim.shovelFrame == 2)
 				g.drawSprite("SHOVEL2.PIX", 125, 69);
 		}
 	}
@@ -4842,15 +4842,15 @@ public:
 
 	//AI Region-B ghost (lm 0x51d6-0x53b1): the per-frame counter cycles
 	//AI GHST1.PIX/GHST2.PIX/GHST3.PIX at the moving ghost position
-	//AI (ghostFrame/ghostX/ghostY, advanced by LH2Logic::advanceFrames).
+	//AI (ghostFrame/ghostX/ghostY, advanced by LH2Animation::advanceFrames).
 	//AI The original draws them with mode-4 XOR blits (the pix are
 	//AI white-on-black), so the engine uses drawSpriteXor.
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->ghostFrame == 1)
+		if (_gs2->anim.ghostFrame == 1)
 			g.drawSpriteXor("GHST1.PIX", _gs2->ghostX, _gs2->ghostY);
-		else if (_gs2->ghostFrame == 2)
+		else if (_gs2->anim.ghostFrame == 2)
 			g.drawSpriteXor("GHST2.PIX", _gs2->ghostX, _gs2->ghostY);
-		else if (_gs2->ghostFrame == 3)
+		else if (_gs2->anim.ghostFrame == 3)
 			g.drawSpriteXor("GHST3.PIX", _gs2->ghostX, _gs2->ghostY);
 	}
 
@@ -4861,7 +4861,7 @@ public:
 		//AI to room 104 (ghost death scene, TEXT2.DAT line 41). Emitted before
 		//AI the EXAM2.EXE hotspots (original pre-rule order); the box
 		//AI tracks the moving ghost position (region-B animation,
-		//AI LH2Logic::advanceFrames).
+		//AI LH2Animation::advanceFrames).
 		if (x > _gs2->ghostX && x < _gs2->ghostX + 40 &&
 			    y > _gs2->ghostY && y < _gs2->ghostY + 50) {
 			r.targetRoom = 104;
@@ -4909,7 +4909,7 @@ public:
 		//AI RT3F_161/RT3F_159; strict bounds) - moves to room 104 (ghost death
 		//AI scene, TEXT2.DAT line 41). The box tracks the moving ghost
 		//AI position (region-B animation lm 0x51d6-0x53b1, wired in
-		//AI LH2Logic::advanceFrames).
+		//AI LH2Animation::advanceFrames).
 		if (x > _gs2->ghostX && x < _gs2->ghostX + 40 &&
 			    y > _gs2->ghostY && y < _gs2->ghostY + 50) {
 			r.targetRoom = 104;
@@ -5288,12 +5288,12 @@ public:
 	//AI the persistent draw is HAND2.PIX at (158,136); 1/10 rolls per
 	//AI frame flash HAND1.PIX (handFrame == 1) or erase to the
 	//AI background (handFrame == 3) - advanced by
-	//AI LH2Logic::advanceFrames.
+	//AI LH2Animation::advanceFrames.
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->room101Flag == 0) {
-			if (_gs2->handFrame == 1)
+		if (_gs2->anim.room101Flag == 0) {
+			if (_gs2->anim.handFrame == 1)
 				g.drawSprite("HAND1.PIX", 158, 136);
-			else if (_gs2->handFrame != 3)
+			else if (_gs2->anim.handFrame != 3)
 				g.drawSprite("HAND2.PIX", 158, 136);
 		}
 	}

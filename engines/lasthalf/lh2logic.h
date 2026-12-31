@@ -104,27 +104,11 @@ public:
 	//AI New-game init (moved from LasthalfEngine::startNewGame): draws
 	//AI the magic book page number.
 	void newGame();
-	//AI Title "II" animation frame (LASTHALF.EXE lm 0xe0b9 sub):
-	//AI advances the animation by one frame (4 LCG draws, 2 pixel
-	//AI writes into LH2State::titleAnimPixels). Returns true when a
-	//AI frame was drawn, false once all 400 frames are done. Called
-	//AI from the engine main loop on a timer while the game-2 title
-	//AI screen shows; input is NOT blocked while it runs (user-requested
-	//AI deviation - the original finishes the sub before its input
-	//AI loop).
-	bool advanceTitleAnim();
-	//AI Game-2 per-frame main-loop animation state advance (original
-	//AI "region B", LASTHALF.EXE lm 0x513c-0x6491): room-0 lightning,
-	//AI room-91 ghost, group-6 torch flicker, room-72 sword, room-62
-	//AI woman, room-64 jail+eyes, room-52 ghoul, rooms 69/101/74
-	//AI flickers. Called from the engine main loop while in game and
-	//AI idle, once per emulated original pass (~kLH2PassMs of wall
-	//AI time); rolls use the dedicated animation RNG stream
-	//AI (LH2State::drawAnimRoll) so gameplay RNG stays deterministic.
-	//AI presentationTick is true for the first advance of each
-	//AI presented frame - the multi-frame sequences (lightning burst,
-	//AI eyes flash) advance only on those so every frame is shown.
-	void advanceFrames(bool presentationTick);
+	//AI The title "II" animation (advanceTitleAnim) and the per-frame
+	//AI main-loop animation advance (advanceFrames) moved to LH2Animation
+	//AI (lh2animation.h) with the animation extraction; the engine main
+	//AI loop drives them via _lh2State.anim. enterRoom() delegates the
+	//AI region-B overlay clears to LH2Animation::onRoomEnter().
 	//AI Post-command tail (moved from LasthalfEngine::applyPostAction's
 	//AI game-2 branch): turn-counter increments. The animation playback
 	//AI (playAnim) stays in the engine (graphics access).

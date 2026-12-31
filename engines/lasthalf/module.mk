@@ -11,11 +11,15 @@ MODULE := engines/lasthalf
 #AI class (trigger pre-delay, cutscene step machine, ENDP2 chain) owning all
 #AI ending logic, texts and timers; the girl state is passed at trigger/start
 #AI and the engine only applies its EndingActions.
+#AI lh2animation.o: LH2Animation, the game-2 animation system as a
+#AI self-contained class (title "II" anim, region-B per-frame state, variant
+#AI rolls, animation timers) owned as an LH2State member.
 MODULE_OBJS := \
 	detection.o \
 	command.o \
 	lh1state.o \
 	lh2state.o \
+	lh2animation.o \
 	graphics.o \
 	lasthalf.o \
 	lh1logic.o \

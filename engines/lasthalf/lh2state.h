@@ -25,6 +25,9 @@
 #include "common/scummsys.h"
 
 #include "lasthalf/gamestate.h"
+//AI LH2Animation is included here because LH2State owns it as a member
+//AI (the game-2 animation system extraction; see lh2animation.h).
+#include "lasthalf/lh2animation.h"
 
 namespace Common { class Serializer; }
 
@@ -42,11 +45,13 @@ namespace Lasthalf {
 //AI EXAM2.EXE (compiled from PART2.BAS); each field notes its fixed DS address
 //AI in the original. The original initializes all of them to 0. Semantics
 //AI marked "unknown" are observed uses only, not yet fully reverse engineered.
-//AI Snapshot of the LH2State fields the original's death restart does NOT
+//AI Snapshot of the fields the original's death restart does NOT
 //AI reset: the "play again" Y branch (lm 0xdba6-0xdd01) resets ~40 vars and
 //AI jumps to the new-game init (lm 0x998), but these mapped vars are absent
 //AI from its list and therefore persist across deaths. Saved/restored around
 //AI LasthalfEngine::startNewGame() in the death-query Y handler (game 2 only).
+//AI roll62/roll72 live in LH2Animation since the animation extraction
+//AI (accessed via the anim member in save/restoreDeathPreserved).
 struct LH2DeathPreserved {
 	int32 door90;		//AI DS:0x2822
 	int32 v1954;		//AI DS:0x1954 (BJ.EXE return code)
@@ -65,10 +70,19 @@ struct LH2DeathPreserved {
 
 class LH2State : public GameState {
 public:
-	//AI identity fixed via the base ctor: gameID = 2. The title-anim
-	//AI pixel field (see below) is zeroed here - it is transient
-	//AI presentation state, not a game variable.
-	LH2State() : GameState(2) { memset(titleAnimPixels, 0, sizeof(titleAnimPixels)); }
+	//AI identity fixed via the base ctor: gameID = 2. The animation
+	//AI system (title "II" anim, region-B per-frame state, variant rolls,
+	//AI animation timers) lives in the LH2Animation member below since
+	//AI the LH2Animation extraction; its ctor zeroes the title-anim pixel
+	//AI field and seeds the dedicated animation RNG stream.
+	LH2State() : GameState(2), anim(*this) {}
+
+	//AI The game-2 animation system (lh2animation.h): transient
+	//AI presentation state, deliberately NOT in the reset()/saveLoad()
+	//AI tables. Rooms read it via _gs2->anim.<field>, the engine drives
+	//AI it via _lh2State.anim.<method>(). Holds a reference back to this
+	//AI state (bound above) for the gameplay vars its blocks use.
+	LH2Animation anim;
 
 	//AI ----- Flow / identity -----
 	//AI (gameID, currentRoom, cursorX, cursorY are inherited from GameState)
@@ -251,22 +265,10 @@ public:
 	//AI (open handler lm 0xb2f0-0xb2f6). Guards the room-5 beggar's page
 	//AI hint (speak lm 0xd537: hint prints only when book!=6 AND page!=501).
 	int32 bookPageNumber = 0;
-	//AI DS:0x2b7e - room-62 variant roll. The original main loop rolls
-	//AI INT(RND(1)*20)+1 into this var on every pass while room==62 (lm
-	//AI 0x56a8-0x56c4) and draws WOMAN2.PIX @(173,76) on roll==1 resp.
-	//AI WOMAN3.PIX @(235,93) on roll==2 (both also requiring womanEvent==0,
-	//AI lm 0x56cb-0x572a / 0x5733-0x57a3) - a per-frame flicker apparition.
-	//AI Rolled every emulated pass via drawAnimRoll(20) in
-	//AI LH2Logic::advanceFrames(); the drawn overlays
-	//AI (womanBodyVisible/womanFaceVariant below) persist between hits
-	//AI like the original's direct draws.
-	int32 roll62 = 0;
-	//AI DS:0x2b7a - room-72 variant roll, same mechanism (roll lm
-	//AI 0x55b8-0x55dc): roll==1 draws buffer-A SWORD1.PIX @(137,71),
-	//AI roll==2 draws buffer-B SWORD2.PIX @(137,71) (lm 0x55f6-0x5615 /
-	//AI 0x5635-0x5697). Rolled every animation tick via drawAnimRoll(20)
-	//AI in LH2Logic::advanceFrames(); swordFrame (below) persists.
-	int32 roll72 = 0;
+	//AI roll62/roll72 (DS:0x2b7e/0x2b7a, the room-62/72 variant rolls)
+	//AI moved to LH2Animation with the animation extraction - they are
+	//AI written and read inline within LH2Animation::advanceFrames() only
+	//AI and are no longer serialized (see lh2animation.h).
 	//AI DS:0x196c - sound output device setting (2 = SoundMaster II,
 	//AI 3 = Covox Speech Thing, 4 = PC Speaker; 0 = not configured).
 	//AI Persisted by the original in SETUP2.LST and chosen in the setup
@@ -336,125 +338,17 @@ public:
 	//AI (book page n=500 lm 0x09c8-0x09e4; room-62/72 variant rolls n=20,
 	//AI lm 0x56a8-0x56c4 / 0x55b8-0x55dc). Advances rndSeed by one LCG step.
 	int32 drawRoll(int32 n);
-	//AI Animation rolls use a DEDICATED RNG stream (animSeed below)
-	//AI so gameplay RNG stays deterministic; same LCG as drawRoll.
-	int32 drawAnimRoll(int32 n);
+	//AI The dedicated animation roll (drawAnimRoll) moved to LH2Animation
+	//AI with the animation extraction - it runs on that class's own
+	//AI animSeed stream.
 
-	//AI ----- Title screen "II" animation (transient presentation state,
-	//AI not a game variable: deliberately NOT in the reset()/saveLoad()
-	//AI tables) -----
-	//AI Machine-decoded from LASTHALF.EXE lm 0xe0b9 (sub called once at
-	//AI lm 0x8ec, after the title text and sound, before the input
-	//AI loop): 400 frames, each drawing 4 consecutive values from the
-	//AI BASCOM 5.60 24-bit LCG (same constants as drawRoll) and plotting
-	//AI two single pixels below the title logo - the animated "II":
-	//AI   roll 1 -> x = INT(rnd*10)+300 (right bar, x 300-309)
-	//AI   roll 2 -> y = INT(rnd*30)+200 (both bars, y 200-229)
-	//AI   roll 3 -> x = INT(rnd*10)+280 (left bar, x 280-289)
-	//AI   roll 4 -> y = INT(rnd*30)+200
-	//AI   pixel 1 at (roll1, roll2): color 9 when x>308 or y<201, else 1
-	//AI   pixel 2 at (roll3, roll4): color 9 when x>288 or y<201, else 1
-	//AI (palette indexes: 1 = blue, 9 = light blue). The runtime starts
-	//AI the LCG at seed 5, so the pattern is identical on every fresh
-	//AI run - verified pixel-exact (451 lit cells, colors included)
-	//AI against a DOSBox capture of the original. After the 1600 draws
-	//AI the seed reads 0x00F10145; the original's title input loop then
-	//AI mixes its counter into the seed (BRUN20 int 3e fn 9), yielding
-	//AI the frozen 0x00810045 the book page draws from (kRndInitialSeed
-	//AI above). The engine runs the animation on this SEPARATE seed so
-	//AI the gameplay RNG (book page 237) stays deterministic no matter
-	//AI when the user leaves the title screen.
-	static const uint32 kTitleAnimInitialSeed = 0x00000005;
-	static const int kTitleAnimFrames = 400;
-	static const int kTitleAnimX0 = 280;	//AI pixel field left edge
-	static const int kTitleAnimY0 = 200;	//AI pixel field top edge
-	static const int kTitleAnimCols = 30;	//AI x 280-309 covers both bars
-	static const int kTitleAnimRows = 30;	//AI y 200-229
-	uint32 titleAnimSeed = kTitleAnimInitialSeed;
-	int32 titleAnimFrame = 0;
-	//AI Palette index per cell (0 = unlit, 1/9 = drawn colors), row-major
-	//AI from (kTitleAnimX0, kTitleAnimY0); last write wins, like the
-	//AI original's direct screen plots.
-	byte titleAnimPixels[kTitleAnimCols * kTitleAnimRows];
-
-	//AI ----- Per-frame main-loop animation state (original "region B",
-	//AI LASTHALF.EXE lm 0x513c-0x6491) -----
-	//AI Transient presentation state advanced once per animation tick by
-	//AI LH2Logic::advanceFrames() while in game and idle; deliberately NOT
-	//AI in the reset()/saveLoad() tables (same policy as the title anim
-	//AI above; kSaveVersion bump still pending). Fields modeling original
-	//AI DS vars note their addresses; engine-side helpers are marked.
-	//AI Dedicated animation RNG stream: the original's per-frame rolls
-	//AI share the gameplay RND generator, which would make the book page
-	//AI depend on idle time; the engine rolls animations from this
-	//AI separate stream (seeded like the gameplay generator at game
-	//AI start) to keep gameplay RNG deterministic.
-	uint32 animSeed = kRndInitialSeed;
-	//AI DS:0x2b6e - shared counter var: room-0 lightning roll result and
-	//AI the group-6 torch flicker counter (the original reuses the var;
-	//AI the two uses are mutually exclusive by room/group).
-	int32 animVar2b6e = 0;
-	//AI Engine-side: room-0 lightning burst frame (0 = idle, 1-4 = burst;
-	//AI the original plays the whole 4-frame burst inline within one pass
-	//AI using busy-wait delays, lm 0x53b4-0x554e).
-	int32 lightningFrame = 0;
-	//AI DS:0x276a - room-91 ghost frame counter (cycles 1,2,3; the ==3
-	//AI block resets it to 0, lm 0x51dc-0x5294).
-	int32 ghostFrame = 0;
-	//AI DS:0x2766 - room-91 ghost direction (1=+x, 2=-x, 3=+y, 4=-y).
-	int32 ghostDir = 0;
-	//AI DS:0x2b86 - room-64 counter (+= 1 per pass in room 64; ==50 draws
-	//AI JAIL1, ==100 draws JAIL2 and resets to 0, lm 0x57ac-0x582a).
-	int32 room64Counter = 0;
-	//AI Engine-side: room-64 jail overlay frame (0 = none yet, 1 = JAIL1,
-	//AI 2 = JAIL2) - persists like the original's direct screen draws.
-	int32 jailFrame = 0;
-	//AI Engine-side: room-64 eyes flash countdown (2 = XOR invert phase,
-	//AI 1 = PSET phase; the original does both inline with a 2000-iteration
-	//AI delay, lm 0x583b-0x5909).
-	int32 eyesFlash = 0;
-	//AI Engine-side: room-64 eyes visible flag (set by the first flash,
-	//AI cleared on room change; the original's PSET draw persists on
-	//AI screen until the next full redraw).
-	int32 eyesVisible = 0;
-	//AI DS:0x2b9a - room-52 ghoul counter (+= 1 per pass while room==52
-	//AI && ring!=0; ==1/2/3 draw GHOUL1/2/3, ==3 resets to 0,
-	//AI lm 0x5930-0x5a91).
-	int32 ghoulCounter = 0;
-	//AI Engine-side: room-52 ghoul frame drawn this tick (1-3).
-	int32 ghoulFrame = 0;
-	//AI Engine-side: room-69 blond overlay frame (1 = BLOND1 persistent
-	//AI composer draw, 2 = BLOND2 flash; lm 0x5b2c-0x5bd6).
-	int32 blondFrame = 1;
-	//AI Engine-side: room-101 hand overlay frame (1 = HAND1, 2 = HAND2
-	//AI persistent composer draw, 3 = background erase; lm 0x5bdc-0x5cd1).
-	int32 handFrame = 2;
-	//AI Engine-side: room-74 shovel overlay frame (0 = none yet,
-	//AI 1 = SHOVEL1, 2 = SHOVEL2; lm 0x5cd7-0x5d81).
-	int32 shovelFrame = 0;
-	//AI Engine-side: room-72 sword overlay frame (0 = none yet,
-	//AI 1 = SWORD1, 2 = SWORD2; lm 0x55b8-0x5697).
-	int32 swordFrame = 0;
-	//AI Engine-side: room-62 woman overlays (lm 0x56a0-0x57a6). The
-	//AI original's roll==1/roll==2 draws are opaque PSET blits that
-	//AI ACCUMULATE on screen until the next full redraw - WOMAN2.PIX
-	//AI @(173,76) is the complete woman, WOMAN3.PIX @(235,93) a 22x21
-	//AI facial-detail variant stamped on top of her head. Two
-	//AI independent flags model the accumulation (an alternating
-	//AI single frame made the body vanish whenever the face variant
-	//AI was drawn - user-reported bug).
-	int32 womanBodyVisible = 0;
-	int32 womanFaceVariant = 0;
-	//AI Engine-side: group-6 torch overlay frame (1 = TORCH1, 2 = TORCH2;
-	//AI lm 0x5a9d-0x5b02).
-	int32 torchFrame = 1;
-	//AI DS:0x26e2 - room-101 flicker gate var (tested ==0, lm 0x5bdc);
-	//AI no writers found in the listing - defaults to 0 like the
-	//AI original's init.
-	int32 room101Flag = 0;
-	//AI DS:0x2ba6 - room-74 flicker gate var (tested ==0, lm 0x5cd7);
-	//AI no writers found - defaults to 0.
-	int32 room74Flag = 0;
+	//AI ----- Animation system (moved to LH2Animation, lh2animation.h) -----
+	//AI The title screen "II" animation state, the per-frame main-loop
+	//AI animation state (original "region B", LASTHALF.EXE lm 0x513c-0x6491)
+	//AI and the variant rolls roll62/roll72 now live in the LH2Animation
+	//AI member above (access via anim.<field>); none of it is in the
+	//AI reset()/saveLoad() tables (transient presentation state, see the
+	//AI LH2Animation class comment for the serialization policy).
 
 	//AI ----- Operate-command state (handler chain lm 0xb84c-0xcf80) -----
 	//AI DS:0x26ac - the selected inventory item for the OPERATE command

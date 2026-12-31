@@ -200,17 +200,9 @@ private:
 	// Animation tick timer
 	uint32 _nextAnimTick;
 
-	//AI Game-2 title "II" animation frame timer (see the run() main
-	//AI loop); separate from _nextAnimTick because the title animation
-	//AI runs on the title screen, not in game.
-	uint32 _nextTitleAnimTick;
-
-	//AI Game-2 in-game animation pass baseline (region B, see run()):
-	//AI ms timestamp of the last emulated original pass; the main loop
-	//AI advances LH2Logic::advanceFrames() once per kLH2PassMs of
-	//AI elapsed wall time (with catch-up), following the original's
-	//AI ~2 ms main-loop pass instead of a fixed timer.
-	uint32 _lh2LastPassMs;
+	//AI The game-2 animation timers (title "II" frame timer, in-game pass
+	//AI clock) moved into LH2Animation (lh2animation.h) with the animation
+	//AI extraction; the main loop drives them via _lh2State.anim.
 
 	// Reset and start game at the beginning
 	void startNewGame();
