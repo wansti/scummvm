@@ -74,7 +74,11 @@ enum GameScreen {
 	//AI Game-2 ending cutscene (LASTHALF.EXE lm 0xebaf step machine plus
 	//AI the ENDP2.EXE chain at lm 0xf10e). Appended last so existing save
 	//AI files' serialized screen values keep their meaning.
-	kScreenEnding2
+	kScreenEnding2,
+	//AI Game-2 blackjack minigame (BJ.EXE, chained from room 52;
+	//AI blackjack wire-in). Appended LAST so existing save files'
+	//AI serialized screen values keep their meaning.
+	kScreenBlackjack
 };
 
 class LasthalfEngine : public Engine {
@@ -193,6 +197,16 @@ private:
 	//AI Game-2 map print (lm 0xeef8): Y/N query state and printout view
 	bool _mapPrintQuery;
 	void startMapPrint();
+
+	//AI Game-2 blackjack minigame (BJ.EXE, wire-in): the session lives
+	//AI in the engine's persistent _lh2Logic member (LH2Logic owns the
+	//AI BlackjackGame); the engine routes screen/input and applies the
+	//AI chain-back. _bjBetCode is the typed bet echo while BJ's phase
+	//AI is kPhaseBet (the modal is derived from the phase, no separate
+	//AI bool needed).
+	Common::String _bjBetCode;
+	void submitBlackjackBet();
+	void applyBlackjackChainBack();
 
 	// Timer for the ending sequence
 	uint32 _endingTimer;

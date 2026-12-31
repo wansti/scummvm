@@ -65,6 +65,8 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	&LH2State::group6Flag,
 	&LH2State::room54DescSkip,
 	&LH2State::trapEvent,
+	&LH2State::money,	//AI added with the blackjack wire-in (DS:0x18de)
+	&LH2State::bjVisited,	//AI added with the blackjack wire-in (DS:0x18da)
 	&LH2State::womanEvent,	//AI added with the take-command extraction (DS:0x2b82)
 	&LH2State::kitchenSwitch,	//AI added with the hit-command extraction (DS:0x2662)
 	&LH2State::ghostX,	//AI added with the hit-command extraction (DS:0x2756)

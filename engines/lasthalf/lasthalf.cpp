@@ -181,6 +181,10 @@ Common::Error LasthalfEngine::run() {
 		warning("Failed to initialize graphics manager");
 		return Common::kUnknownError;
 	}
+	//AI Blackjack wire-in: the minigame renders itself through the
+	//AI graphics pointer (user-approved deviation from the pure-logic
+	//AI rule). Harmless for game 1 — its session is never entered.
+	_lh2Logic.blackjack().setGraphics(_graphics);
 
 	// Reset game state
 	//AI Resets whichever game's state is active (_state).
@@ -386,6 +390,12 @@ Common::Error LasthalfEngine::loadGameStream(Common::SeekableReadStream *stream)
 	_endingTimer = 0;
 	//AI Game-2 ending state lives in the LH2Ending class (transient).
 	_lh2Ending.reset();
+	//AI Blackjack wire-in: abandon any running minigame session on load
+	//AI (mid-session progress is not saved — saving on the blackjack
+	//AI screen is blocked; the class re-syncs from _gs at the next
+	//AI enterSession).
+	_lh2Logic.blackjack().reset();
+	_bjBetCode.clear();
 	_nextAnimTick = _system->getMillis() + kAnimTickMs;
 	//AI Rebase the game-2 animation pass clock too (it lives in
 	//AI LH2Animation since the extraction): without this a long load
@@ -408,6 +418,11 @@ bool LasthalfEngine::canSaveGameStateCurrently(Common::U32String *msg) {
 		why = "Cannot save during the map print dialog.";
 	else if (_currentScreen == kScreenMapPrint)
 		why = "Cannot save during the map printout.";
+	//AI Blackjack wire-in: mid-session progress is only synced to the
+	//AI shared state at the chain-back, so saving on the blackjack
+	//AI screen would lose it.
+	else if (_currentScreen == kScreenBlackjack)
+		why = "Cannot save during the blackjack game.";
 	//AI kScreenEnding2 and the LH2Ending pre-delay added: the game-2
 	//AI ending blocks saving like the game-1 ending screen does.
 	else if (_endingTimer || _currentScreen == kScreenEnding || _currentScreen == kScreenEnding2
@@ -501,6 +516,25 @@ void LasthalfEngine::updateDisplay() {
 	//AI Game-2 map printout view (lm 0xeef8)
 	case kScreenMapPrint:
 		renderMapPrintout();
+		break;
+	//AI Game-2 blackjack minigame (BJ.EXE, wire-in): the original draws
+	//AI over the still-visible game screen (VRAM persists across the
+	//AI CHAIN — user-verified), so the game screen is rendered first and
+	//AI the minigame overlays its viewport (1,20)-(288,250) on top; the
+	//AI right-hand panels stay visible. The BlackjackGame renders itself
+	//AI through its graphics pointer; the engine passes the typed bet
+	//AI echo (empty outside the bet phase).
+	case kScreenBlackjack:
+		renderGameScreen();
+		//AI User request: no game text underneath the blackjack overlay.
+		//AI The game screen's description/message band (kDescY=240 down
+		//AI to the bottom border) is blanked after the game screen
+		//AI render — the BJ viewport blank (1,20)-(289,250) alone left
+		//AI description lines visible below y=250 and right of x=289.
+		//AI The band stops at y=320 so the lasthaf4.pix bottom border
+		//AI and the right-hand panels stay intact.
+		_graphics->fillRect(0, 240, 640, 80, 0);
+		_lh2Logic.blackjack().render(*_graphics, _bjBetCode);
 		break;
 	}
 
@@ -798,6 +832,64 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 		return;
 	}
 
+	//AI Game-2 blackjack minigame (BJ.EXE, wire-in): while on the
+	//AI blackjack screen the minigame owns all input. Bet phase: digit
+	//AI line input with echo (lm 0x761 "ENTER YOUR BET:"), ENTER
+	//AI submits, BACKSPACE deletes. Insurance/quit queries: Y/N.
+	//AI Player prompt: H/S/P/D/Q (case-insensitive, lm 0x2211-0x2260;
+	//AI other printable keys are ignored by the class like the
+	//AI original's re-prompt loop). ESCAPE requests the quit query
+	//AI from any phase (engine convenience — the original only has
+	//AI the hidden 'Q' key at the player prompt; documented
+	//AI deviation). F9/F10 pass through to the save/load dialogs
+	//AI (saving is blocked on this screen, loading resets the session).
+	if (_currentScreen == kScreenBlackjack) {
+		BlackjackGame &bj = _lh2Logic.blackjack();
+		if (kbd.keycode == Common::KEYCODE_F9 || kbd.keycode == Common::KEYCODE_F10) {
+			if (kbd.keycode == Common::KEYCODE_F9)
+				saveGameDialog();
+			else
+				loadGameDialog();
+			return;
+		}
+		if (bj.phase() == BlackjackGame::kPhaseBet) {
+			if (kbd.keycode == Common::KEYCODE_RETURN || kbd.keycode == Common::KEYCODE_KP_ENTER) {
+				submitBlackjackBet();
+			} else if (kbd.keycode == Common::KEYCODE_BACKSPACE) {
+				if (!_bjBetCode.empty())
+					_bjBetCode.erase(_bjBetCode.size() - 1);
+			} else if (kbd.keycode == Common::KEYCODE_ESCAPE) {
+				bj.requestQuit();
+			} else if (kbd.ascii >= '0' && kbd.ascii <= '9' && _bjBetCode.size() < 5) {
+				_bjBetCode += (char)kbd.ascii;
+			}
+		} else if (bj.phase() == BlackjackGame::kPhaseInsurance) {
+			if (kbd.ascii == 'y' || kbd.ascii == 'Y')
+				bj.answerInsurance(true);
+			else if (kbd.ascii == 'n' || kbd.ascii == 'N')
+				bj.answerInsurance(false);
+			else if (kbd.keycode == Common::KEYCODE_ESCAPE)
+				bj.requestQuit();
+		} else if (bj.phase() == BlackjackGame::kPhaseQuitQuery) {
+			if (kbd.ascii == 'y' || kbd.ascii == 'Y')
+				bj.confirmQuit(true);
+			else if (kbd.ascii == 'n' || kbd.ascii == 'N' || kbd.keycode == Common::KEYCODE_ESCAPE)
+				bj.confirmQuit(false);
+		} else if (bj.phase() == BlackjackGame::kPhasePlayer || bj.phase() == BlackjackGame::kPhasePlayerSplit) {
+			if (kbd.keycode == Common::KEYCODE_ESCAPE)
+				bj.requestQuit();
+			else if (kbd.ascii >= 32 && kbd.ascii < 127)
+				bj.playerAction((char)kbd.ascii);
+		}
+		//AI After every input the session may have chained back (quit
+		//AI confirmed, out of money, session won) — apply LASTHALF's
+		//AI chain-return path.
+		if (!bj.active())
+			applyBlackjackChainBack();
+		_needRedraw = true;
+		return;
+	}
+
 	//AI Game-2 map print query (lm 0xeef8): Y confirms the printer and
 	//AI remembers it (LH2State::mapPrintConfirmed, so the question is
 	//AI not asked again); N aborts back to the game. Other keys re-ask
@@ -1014,6 +1106,13 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 		return;
 	}
 
+	//AI Game-2 blackjack screen (wire-in): clicks are ignored — BJ.EXE
+	//AI takes keyboard input only (its CURSOR.PIX is cosmetic).
+	if (_currentScreen == kScreenBlackjack) {
+		_needRedraw = true;
+		return;
+	}
+
 	// No clicks registered while waiting for "play again?" input
 	if (_deathQuery) {
 		_needRedraw = true;
@@ -1185,6 +1284,68 @@ void LasthalfEngine::playAnim(const AnimSeq &anim) {
 	}
 }
 
+//AI ----- game-2 blackjack minigame (BJ.EXE, wire-in) -----
+
+void LasthalfEngine::submitBlackjackBet() {
+	//AI Bet submit: parsing + submission live in LH2Logic (same split
+	//AI as submitBookPage); the engine keeps the modal echo state. The
+	//AI deal may chain back immediately (e.g. betting everything and
+	//AI busting -> out of money) — the caller's active() check applies
+	//AI the return path.
+	_lh2Logic.submitBlackjackBet(_bjBetCode);
+	_bjBetCode.clear();
+	_needRedraw = true;
+}
+
+void LasthalfEngine::applyBlackjackChainBack() {
+	//AI Replicates LASTHALF's chain-return entry path (lm 0x40-0xb5)
+	//AI after BJ.EXE chains back. BlackjackGame::chainBack already
+	//AI handed money/ring/bjVisited/RND seed back to _gs (BJ side).
+	LH2State &gs2 = static_cast<LH2State &>(*_state);
+	BlackjackGame &bj = _lh2Logic.blackjack();
+
+	//AI 1. Ring promotion (lm 0x4b-0x5e): ring == 1.0 -> ring := 2.0
+	//AI (const DS:0x19aa) — the session-win reward.
+	if (gs2.ring == 1)
+		gs2.ring = 2;
+	//AI 2. v1954 dispatch (lm 0x9f-0xb5): == 1.0 -> clear it
+	//AI (:= [DS:0x19c6] = 0.0) and jump to the turn hub (lm 0xafc);
+	//AI == 2.0 -> main loop directly. BJ never writes v1954, so the
+	//AI return always takes the == 1 path (LASTHALF set it before
+	//AI chaining): clear + one turn increment per session.
+	gs2.v1954 = 0;
+	//AI 3. Chain-back message: the original prints it before
+	//AI CHAINing; the engine shows it in the game message area after
+	//AI the return. The "Room" print (win/quit paths) is skipped as
+	//AI a leftover debug print (documented deviation).
+	if (!bj.message().empty() && bj.message() != "Room")
+		showMessage(bj.message());
+	//AI 4. Back to the game screen. Direct _currentScreen set —
+	//AI setScreen(kScreenGame) would re-run startNewGame(). The room
+	//AI is still 52 (BJ sets room := 52 before every chain-back; the
+	//AI engine never left), and the original's room-pic reload
+	//AI (lm 0x6f-0x9c) is covered by the full redraw. enterRoom() is
+	//AI deliberately NOT called: the original's chain-return reloads
+	//AI the picture directly, without the room-entry logic (which
+	//AI would e.g. un-break the room-3 wall).
+	_currentScreen = kScreenGame;
+	_bjBetCode.clear();
+	//AI 5. Turn hub (lm 0xafc): the post-command tail runs once per
+	//AI session — one turn increment (the go command that chained was
+	//AI abandoned mid-handler in the original).
+	CommandResult res;
+	res.message = nullptr;
+	res.voiceFile = nullptr;
+	res.targetRoom = -1;
+	res.incrementTurn = true;
+	res.graphicsReload = false;
+	res.graphicsCounter = false;
+	res.clearMessage = false;
+	res.chainExamine = false;
+	applyPostAction(res);
+	_needRedraw = true;
+}
+
 void LasthalfEngine::applyPostAction(const CommandResult &res) {
 	//AI Game-2 branch: the original's common post-command tail (lm 0x0afc)
 	//AI increments the turn counters (DS:0x18fa at lm 0x0aff, DS:0x1950 at
@@ -1208,6 +1369,29 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 		if (res.startEnding) {
 			const LH2State &gs2 = static_cast<const LH2State &>(*_state);
 			_lh2Ending.trigger(_system->getMillis(), gs2.girlState, gs2.girlPresent);
+		}
+		//AI Game-2 blackjack trigger (room-52 GO chain sites lm
+		//AI 0x90e6/0x914e, blackjack wire-in): the room rule already
+		//AI set v1954 := 1.0 like the original's chain sites; the
+		//AI original then CHAINs BJ.EXE mid-command (the go handler
+		//AI is abandoned — no post-command tail runs at entry; the
+		//AI turn hub runs on the chain RETURN, see
+		//AI applyBlackjackChainBack). Enter the session and switch
+		//AI screens directly (setScreen(kScreenGame) would re-run
+		//AI startNewGame; kScreenBlackjack has no such hook, but
+		//AI direct assignment matches the map-print/ending paths).
+		//AI enterSession may chain back immediately (no money /
+		//AI house broke / session already won) — apply the return
+		//AI path right away in that case.
+		if (res.startBlackjack) {
+			_lh2Logic.enterBlackjack();
+			_bjBetCode.clear();
+			if (_lh2Logic.blackjack().active()) {
+				_currentScreen = kScreenBlackjack;
+			} else {
+				applyBlackjackChainBack();
+			}
+			_needRedraw = true;
 		}
 		return;
 	}

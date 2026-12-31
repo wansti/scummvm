@@ -1192,4 +1192,30 @@ void LH2Logic::confirmMapPrint() {
 	_gs.mapPrintConfirmed = 1;
 }
 
+//AI ----- blackjack minigame (BJ.EXE, wire-in) -----
+
+void LH2Logic::enterBlackjack() {
+	//AI Room-52 GO chain sites (lm 0x90e6/0x914e): the original sets
+	//AI v1954 := 1.0 (const DS:0x19a6; set by the room rule here) and
+	//AI CHAINs 'BJ.EXE' with an EMPTY chain string (DS:0x1980 len=0 in
+	//AI the live DS dump; no writes to it exist anywhere in LASTHALF),
+	//AI so BJ's house-code compares (lm 0x4e-0xcf) never match and the
+	//AI bankroll var stays untouched. enterSession(0) mirrors that.
+	//AI The call may chain back immediately (no money / house broke /
+	//AI session already won) — the engine checks active() after.
+	_blackjack.enterSession(0);
+}
+
+void LH2Logic::submitBlackjackBet(const Common::String &code) {
+	//AI Bet parsing (the engine keeps the modal state, same split as
+	//AI submitBookPage): manual digit parse — Common::String has no
+	//AI toInt. Empty input submits 0, which submitBet rejects
+	//AI (bet < 1 -> re-prompt, lm 0x796).
+	int dollars = 0;
+	for (uint i = 0; i < code.size(); i++)
+		if (code[i] >= '0' && code[i] <= '9')
+			dollars = dollars * 10 + (code[i] - '0');
+	_blackjack.submitBet(dollars);
+}
+
 } // End of namespace Lasthalf

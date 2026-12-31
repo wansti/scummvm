@@ -27,6 +27,12 @@
 
 #include "lasthalf/command.h"
 #include "lasthalf/lh2state.h"
+//AI BlackjackGame is owned as a member (blackjack wire-in): the
+//AI engine's persistent _lh2Logic instance drives the minigame
+//AI session; the stack-constructed copies in Command::run* also
+//AI construct one (trivial cost, never used — see the member
+//AI comment below).
+#include "lasthalf/blackjack.h"
 
 namespace Lasthalf {
 
@@ -54,7 +60,7 @@ public:
 	//AI comment). Bound at construction; Command::run* stack-construct
 	//AI the class after their gameID check, LasthalfEngine holds a
 	//AI member bound to its _lh2State.
-	explicit LH2Logic(LH2State &gs) : _gs(gs) {}
+	explicit LH2Logic(LH2State &gs) : _gs(gs), _blackjack(gs) {}
 
 	//AI ----- command handlers (dispatched from Command::run*) -----
 	//AI Each mirrors the corresponding original handler chain; the
@@ -127,6 +133,26 @@ public:
 	bool mapPrintQueryNeeded() const;
 	void confirmMapPrint();
 
+	//AI ----- blackjack minigame (BJ.EXE, wire-in) -----
+	//AI The minigame object. ONLY the engine's persistent _lh2Logic
+	//AI member's copy is ever driven — Command::run* stack-construct
+	//AI LH2Logic per dispatch (after their gameID check), and those
+	//AI copies carry their own unused _blackjack (trivial construction
+	//AI cost; all session state lives in the engine member's copy).
+	BlackjackGame &blackjack() { return _blackjack; }
+	//AI Enter the minigame from the room-52 GO chain sites (lm
+	//AI 0x90e6/0x914e): the original sets v1954 := 1.0 (set by the
+	//AI room rule) and CHAINs 'BJ.EXE' with an EMPTY chain string
+	//AI (DS:0x1980 len=0 in the live DS; no writes to it exist in
+	//AI LASTHALF), so BJ's house-code compares never match and the
+	//AI bankroll stays untouched — enterSession(0) mirrors that.
+	//AI May chain back immediately (no money / house broke / session
+	//AI already won): the engine checks active() after the call.
+	void enterBlackjack();
+	//AI Bet submit (engine keeps the modal state, like
+	//AI submitBookPage): parses the typed digits and submits the bet.
+	void submitBlackjackBet(const Common::String &code);
+
 	//AI ----- game-2 string constants (moved from Command) -----
 	//AI Byte-exact from the original DS images; descriptor addresses in
 	//AI the trailing comments of the definitions in lh2logic.cpp.
@@ -175,6 +201,10 @@ private:
 	void operate2Tail(LH2State &gs, CommandResult &r);
 
 	LH2State &_gs;
+	//AI Declared after _gs so the ctor init list order (_gs, then
+	//AI _blackjack) matches the declaration order. See the accessor
+	//AI comment above for the ownership model.
+	BlackjackGame _blackjack;
 };
 
 } // End of namespace Lasthalf

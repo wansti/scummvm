@@ -28,25 +28,35 @@
 
 namespace Lasthalf {
 
+class GraphicsManager;
+
 //AI BlackjackGame — reimplementation of BJ.EXE, the blackjack minigame
 //AI of "The Last Half of Darkness II" (chained from room 52; LASTHALF
-//AI chain sites lm 0x90e6/0x914e set retcode DS:0x1954 := 1 and CHAIN
-//AI to 'BJ.EXE'). NOT WIRED IN YET: nothing in lasthalf.cpp/command.cpp
-//AI references this class so far; the room-52 GO hotspots remain the
-//AI documented entry points for later wiring.
+//AI chain sites lm 0x90e6/0x914e set retcode DS:0x1954 := 1.0 and CHAIN
+//AI to 'BJ.EXE'). Wired in since the blackjack wire-in: Room2_52::go
+//AI sets CommandResult::startBlackjack, the engine switches to
+//AI kScreenBlackjack and routes input/render through this class, owned
+//AI as a member of the engine's persistent _lh2Logic (LH2Logic).
 //AI
 //AI Source: recursive-descent disassembly of BJ.EXE (game code lm
 //AI 0x40-0x3569, lm = file offset - 0x200) annotated against a live
 //AI 64KB DGROUP dump. All lm/DS references in the comments below come
 //AI from that annotated listing; DS addresses are BJ's DGROUP, which
-//AI is shared with LASTHALF across the chain (same layout), so the
-//AI money/ring/room variables below are the very same DS slots
-//AI LASTHALF uses.
+//AI shares its COMMON block (DS:0x1896-0x18fa: room, v1954, ring, book,
+//AI money, bjVisited, turnCounter) with LASTHALF across the chain — same
+//AI offsets in both programs (verified against LASTHALF's death-restart
+//AI reset list lm 0xdc00-0xdc70 and live DS dumps).
 //AI
-//AI Design rule (same as LH1Logic/LH2Logic): member functions are pure
-//AI apart from the class-wide LH2State reference — the class computes
-//AI game state and messages, the engine presents them (card PIX
-//AI blits, text, input). No graphics/sound access here.
+//AI Design rule (same as LH1Logic/LH2Logic, extended with the wire-in
+//AI per user request): member functions are pure apart from the
+//AI class-wide LH2State reference and the GraphicsManager pointer —
+//AI the class computes game state and messages AND renders itself via
+//AI render() (skeleton first pass; pixel-fidelity TODOs marked). The
+//AI shared DGROUP vars (money DS:0x18de, ring DS:0x18d6, bjVisited
+//AI DS:0x18da, book DS:0x18aa, RND seed) are synced with _gs at the
+//AI session boundaries: enterSession loads them, chainBack stores them
+//AI back — mirroring the original's CHAIN semantics. Saving during the
+//AI minigame is blocked engine-side (mid-session progress would be lost).
 //AI
 //AI Decoded vs open: entry/exit chain-backs, money model, bet
 //AI validation, card draw (RND + per-rank counters), ace handling,
@@ -54,15 +64,22 @@ namespace Lasthalf {
 //AI split/double bet arithmetic are decoded from the disassembly.
 //AI Still open (marked //AI TODO at the respective spots): exact
 //AI split flow order, suit selection per drawn card, deal-blackjack
-//AI bonus payout, post-hand loop details, quit flow details.
+//AI bonus payout, post-hand loop details, quit flow details, card
+//AI slot->screen position mapping (render uses approximate rows).
 class BlackjackGame {
 public:
 	//AI The class-wide reference to the game-2 state (see the class
-	//AI comment). Used for the RND seed handoff: BASCOM's RND seed
-	//AI lives in DGROUP, which is shared across the CHAIN, so BJ's
-	//AI stream continues from LASTHALF's seed (assumption, marked
-	//AI at the seed field below).
+	//AI comment). Used for the shared-DGROUP sync at the session
+	//AI boundaries: enterSession loads money/ring/bjVisited/book/RND
+	//AI seed from _gs, chainBack stores them back (the original's
+	//AI CHAIN shares the DGROUP COMMON block both ways).
 	explicit BlackjackGame(LH2State &gs) : _gs(gs), _rndSeed(gs.rndSeed) {}
+
+	//AI Graphics pointer for self-rendering (wire-in, user-approved
+	//AI deviation from the pure-logic rule). Set by the engine after
+	//AI constructing the GraphicsManager; render() is a no-op without
+	//AI it. Not owned.
+	void setGraphics(GraphicsManager *g) { _graphics = g; }
 
 	//AI Minigame phases, mirroring the original's state-machine
 	//AI islands (deal loop head lm 0x885, player-action loop head
@@ -136,6 +153,29 @@ public:
 	void playerAction(char action);
 	//AI Quit query answer (lm 0x3437-0x353f).
 	void confirmQuit(bool yes);
+	//AI Quit request from any active phase (engine ESC convenience —
+	//AI the original only offers the hidden 'Q' key at the player
+	//AI prompt, lm 0x2211-0x2260). Remembers the current phase so
+	//AI confirmQuit(false) returns to it. Documented deviation.
+	void requestQuit();
+	//AI Abandon the session without a chain-back (savegame load while
+	//AI on the blackjack screen): back to inactive, message cleared.
+	//AI The next enterSession re-initializes everything.
+	void reset() {
+		_phase = kPhaseInactive;
+		_lastResult = kResultNone;
+		_message.clear();
+	}
+
+	//AI ----- presentation (wire-in) -----
+	//AI Skeleton render (first pass): clears the screen, draws the
+	//AI title, the HOOD.PIX table backdrop, both hands as card sprites
+	//AI with rank/suit labels, the message area, the bet prompt with
+	//AI the typed echo and a status line. Card row positions are
+	//AI APPROXIMATE — the original's slot->position dispatch
+	//AI (lm 0x999-0xf15) is not yet decoded (//AI TODO). betCode is the
+	//AI engine's typed bet echo (empty when not entering a bet).
+	void render(GraphicsManager &g, const Common::String &betCode);
 
 	//AI ----- accessors for the presentation layer -----
 	bool active() const { return _phase != kPhaseInactive; }
@@ -225,19 +265,35 @@ private:
 	void setMessage(const char *msg) { _message = msg; }
 
 	LH2State &_gs;
+	//AI Graphics pointer for render() (setGraphics, not owned).
+	GraphicsManager *_graphics = nullptr;
 
 	Phase _phase = kPhaseInactive;
 	Result _lastResult = kResultNone;
 	Common::String _message;
+	//AI Phase to return to when the quit query is answered 'N'
+	//AI (requestQuit/playerAction('Q') remember it; original quit is
+	//AI only reachable from the player prompt, lm 0x3437).
+	Phase _quitReturnPhase = kPhaseInactive;
 
-	//AI Money model (DS slots shared with LASTHALF across the chain):
-	int _playerMoney = 0;    //AI DS:0x18DE; first visit sets 30 (lm 0x13b-0x177)
-	int _houseBankroll = 0;  //AI DS:0x19A6; from chain string, lm 0x51-0xcf
-	int _ring = 0;           //AI DS:0x18D6; BJ sets 1 on session win (lm 0x4d9),
-	//AI LASTHALF promotes 1->2 on chain-return (the reward); ring == 2
-	//AI at entry means "HOUSE IS BROKE!" (lm 0x68a).
-	bool _firstVisit = false; //AI DS:0x18AA chain code == 6 (first visit)
-	bool _visited = false;    //AI DS:0x18DA; set to 1 by the first-visit init
+	//AI Money model (DS slots in the shared COMMON block, synced with
+	//AI _gs at the session boundaries — see the class comment):
+	int32 _playerMoney = 0;    //AI DS:0x18DE; loaded from _gs.money at
+	//AI enterSession, stored back at chainBack; first visit sets 30
+	//AI (lm 0x13b-0x177)
+	int32 _houseBankroll = 0;  //AI DS:0x19A6 (BJ-private var); from the
+	//AI chain string DS:0x1980, lm 0x51-0xcf. The chain string is EMPTY
+	//AI at both LASTHALF chain sites (live DS verified, no writes exist),
+	//AI so no compare matches and the bankroll stays untouched.
+	int32 _ring = 0;           //AI DS:0x18D6 (shared); loaded from
+	//AI _gs.ring at enterSession; BJ sets 1 on the session-win path
+	//AI (lm 0x4d9), LASTHALF's chain-return promotes 1->2 (lm 0x59,
+	//AI engine-side); ring == 2 at entry means "HOUSE IS BROKE!" (lm 0x68a).
+	bool _firstVisit = false; //AI gate mirror: loaded from _gs.book == 6
+	//AI (magic dollar page open) at enterSession — BJ's entry check
+	//AI reads the shared book var DS:0x18AA (lm 0x13b-0x14a)
+	bool _visited = false;    //AI DS:0x18DA mirror: loaded from
+	//AI _gs.bjVisited at enterSession, set to 1 by the first-visit init
 
 	int _bet = 0;           //AI DS:0x1BF0
 	int _insuranceBet = 0;  //AI DS:0x22EA := bet * 0.5 (lm 0x3243-0x3246)
@@ -257,10 +313,11 @@ private:
 
 	//AI BJ's RND stream. BASCOM RND is the same 24-bit LCG as
 	//AI LH2State::drawRoll (seed = seed * 0x000343FD + 0x001A9EC3
-	//AI mod 2^24, result = seed / 2^24, step-then-use). //AI TODO:
-	//AI assumption — the seed is taken over from _gs.rndSeed because
-	//AI DGROUP is shared across the CHAIN; whether BASCOM keeps the
-	//AI RND seed in DGROUP (vs runtime-internal state) is unverified.
+	//AI mod 2^24, result = seed / 2^24, step-then-use). The seed lives
+	//AI in the shared DGROUP across the CHAIN, so enterSession re-syncs
+	//AI it from _gs.rndSeed (the constructor-time copy would be stale
+	//AI at entry) and chainBack stores it back — wire-in fix for the
+	//AI former TODO.
 	uint32 _rndSeed;
 
 	Card _playerCards[8];

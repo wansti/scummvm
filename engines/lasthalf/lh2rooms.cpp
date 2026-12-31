@@ -3522,18 +3522,26 @@ public:
 			r.incrementTurn = true;
 			return true;
 		}
-		//AI lm 0x90e1
-		//AI click rect (410,139)-(430,151):
-		//AI original (lm 0x90e1): sets v1954=1 and chains to
-		//AI BJ.EXE (blackjack minigame, RT3E_14), then falls
-		//AI through to the next rule; needs engine support for
-		//AI the minigame - not emitted
-		//AI lm 0x9149
-		//AI click rect (200,20)-(280,180):
-		//AI original (lm 0x9149): sets v1954=1 and chains to
-		//AI BJ.EXE (blackjack minigame, RT3E_14), then falls
-		//AI through to the next rule; needs engine support for
-		//AI the minigame - not emitted
+		//AI lm 0x90e1 chain site 1 (strict rect x 410-430, y 139-151;
+		//AI consts DS:0x3030=410, DS:0x2bd2=430, DS:0x2f46=139,
+		//AI DS:0x2ce8=151; gated on room==[DS:0x19c2] marker):
+		//AI original sets v1954 := 1.0 (const DS:0x19a6) and CHAINs
+		//AI BJ.EXE (RT3E_14) — engine: start the blackjack minigame.
+		//AI Engine Rect is half-open (accepted 1px deviation).
+		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
+			_gs2->v1954 = 1;
+			r.startBlackjack = true;
+			return true;
+		}
+		//AI lm 0x9149 chain site 2 (strict rect x 200-280, y 20-180;
+		//AI consts DS:0x2392=200, DS:0x2eb4=280, DS:0x1ffa=20,
+		//AI DS:0x2d8e=180; same room marker gate): same v1954 := 1.0
+		//AI + CHAIN BJ.EXE.
+		if (Common::Rect(200, 20, 280, 180).contains(x, y)) {
+			_gs2->v1954 = 1;
+			r.startBlackjack = true;
+			return true;
+		}
 		return false;
 	}
 

@@ -213,6 +213,24 @@ public:
 	int32 trapEvent = 0;	//AI DS:0x214e - ==1 shows the room-59 trap
 	//AI description (random trap event can trigger in any group-5 room)
 
+	//AI ----- Blackjack minigame economy (BJ.EXE shared vars) -----
+	//AI Both live in the DGROUP COMMON block (DS:0x1896-0x18fa) that
+	//AI LASTHALF.EXE and BJ.EXE share across the CHAIN — same offsets
+	//AI in both programs (verified: BJ's entry gate reads turnCounter
+	//AI DS:0x18fa, its money/ring/room writes land on LASTHALF's vars).
+	//AI DS:0x18de - blackjack player money. BJ initializes it to 30 on
+	//AI the first visit (entry lm 0x13b-0x177, gated on book==6 &&
+	//AI bjVisited==0) and settles bets against it; LASTHALF's death
+	//AI restart resets it (lm 0xdc57, you lose your winnings on death).
+	//AI Synced with BlackjackGame at the session boundaries (enterSession
+	//AI loads, chainBack stores) — saving during the minigame is blocked.
+	int32 money = 0;
+	//AI DS:0x18da - blackjack first-visit flag: BJ sets it to 1 when the
+	//AI first-visit money init fires (lm 0x168) and gates the init on
+	//AI ==0; LASTHALF's death restart resets it (lm 0xdc5d), so the $30
+	//AI stake re-arms after a death (original quirk, replicated).
+	int32 bjVisited = 0;
+
 	//AI ----- Take-command event state -----
 	//AI DS:0x2b82 - room 62 shelf/woman event stage: 0 = not triggered,
 	//AI 1 = the woman got up (set by the take rule lm 0x759d; the stage-2

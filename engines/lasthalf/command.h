@@ -157,6 +157,13 @@ struct CommandResult {
 	//AI the pre-cutscene delay (_endingTimer) when set. False by default
 	//AI (NSDMI), so no run* init block needs to touch it.
 	bool startEnding = false;
+	//AI Game-2 blackjack trigger (room-52 GO chain sites lm 0x90e6 /
+	//AI 0x914e): clicking the casino hotspots sets v1954 := 1.0 and
+	//AI CHAINs BJ.EXE in the original. Set by Room2_52::go;
+	//AI LasthalfEngine::applyPostAction enters the minigame
+	//AI (kScreenBlackjack) when set. False by default (NSDMI), so no
+	//AI run* init block needs to touch it.
+	bool startBlackjack = false;
 };
 
 // Command — static class consolidating all command dispatchers of the original game

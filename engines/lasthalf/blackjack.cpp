@@ -21,6 +21,8 @@
 
 #include "lasthalf/blackjack.h"
 
+#include "lasthalf/graphics.h"
+
 namespace Lasthalf {
 
 //AI Message strings, byte-exact from BJ.EXE's DGROUP (descriptor
@@ -101,6 +103,17 @@ void BlackjackGame::enterSession(int houseCode) {
 	//AI Entry sequence lm 0x40-0x72e. The turnCounter <= 0 gate
 	//AI (lm 0x40-0x4b, immediate RT3E_1 exit) is an engine-side
 	//AI concern and not modeled here.
+	//AI Wire-in boundary sync: load the shared DGROUP COMMON vars from
+	//AI _gs (the original's CHAIN passes them through; money DS:0x18de,
+	//AI ring DS:0x18d6, visited DS:0x18da, the first-visit gate reading
+	//AI the book var DS:0x18aa == 6 = magic dollar page open) and re-sync
+	//AI the RND seed — the constructor-time copy is stale at entry.
+	_playerMoney = _gs.money;
+	_ring = _gs.ring;
+	_visited = (_gs.bjVisited != 0);
+	_firstVisit = (_gs.book == 6);
+	_rndSeed = _gs.rndSeed;
+
 	_lastResult = kResultNone;
 	_holeRevealed = false;
 	_splitActive = false;
@@ -124,14 +137,22 @@ void BlackjackGame::enterSession(int houseCode) {
 	default: break;
 	}
 
-	//AI First-visit init (lm 0x13b-0x177): only when chained with
-	//AI code 6 and not yet visited; sets money to 30, visited := 1
-	//AI and chain code := 3. Runs only on fresh entry, not on the
-	//AI post-hand re-entry (which jumps to lm 0x297, after this).
+	//AI First-visit init (lm 0x13b-0x177): only when the shared book
+	//AI var DS:0x18aa == 6 (magic dollar page open) and the visited flag
+	//AI DS:0x18da == 0; sets money to 30, visited := 1 and the book var
+	//AI := 3 (lm 0x171-0x177) — the dollar page is cashed at the table
+	//AI and the book drops to the pending draw of the normal open page
+	//AI (original quirk, replicated; the engine's slot machine promotes
+	//AI book 3->4 on the next inventory draw). Runs only on fresh entry,
+	//AI not on the post-hand re-entry (which jumps to lm 0x297, after
+	//AI this). The writes go through to _gs immediately like the
+	//AI original's DGROUP writes.
 	if (_firstVisit && !_visited) {
 		_playerMoney = kFirstVisitMoney;
 		_visited = true;
 		_firstVisit = false;
+		_gs.bjVisited = 1;
+		_gs.book = 3;
 	}
 
 	//AI Entry checks in original order: session win (lm 0x4cb),
@@ -491,6 +512,7 @@ void BlackjackGame::playerAction(char action) {
 		//AI Quit key (descriptor DS:0x1FC6 exists although the
 		//AI prompt text does not mention it): "ARE YOU SURE?"
 		//AI (lm 0x3437) + input (lm 0x343d).
+		_quitReturnPhase = _phase;
 		_phase = kPhaseQuitQuery;
 		setMessage(kMsgAreYouSure);
 		return;
@@ -510,10 +532,31 @@ void BlackjackGame::confirmQuit(bool yes) {
 		chainBack(kResultQuit);
 		return;
 	}
-	//AI "N": back to the player prompt (lm 0x3563/0x3566 jump back
-	//AI to the input loop heads).
-	_phase = _splitActive ? kPhasePlayerSplit : kPhasePlayer;
-	updatePrompt();
+	//AI "N": back to the phase the quit was requested from (lm
+	//AI 0x3563/0x3566 jump back to the input loop heads; the original
+	//AI only reaches the query from the player prompt, the engine's
+	//AI ESC convenience can request it from any phase).
+	_phase = _quitReturnPhase;
+	if (_phase == kPhasePlayer || _phase == kPhasePlayerSplit)
+		updatePrompt();
+	else if (_phase == kPhaseBet) {
+		_message = kMsgYouHave;
+		_message += Common::String::format("%d", _playerMoney);
+		_message += kMsgDollarsLeft;
+	} else if (_phase == kPhaseInsurance)
+		setMessage(kMsgInsuranceQuery);
+}
+
+//AI Quit request from any active phase (engine ESC convenience —
+//AI documented deviation; the original only offers the hidden 'Q' key
+//AI at the player prompt). Remembers the current phase so a 'N'
+//AI answer returns to it.
+void BlackjackGame::requestQuit() {
+	if (!active() || _phase == kPhaseQuitQuery)
+		return;
+	_quitReturnPhase = _phase;
+	_phase = kPhaseQuitQuery;
+	setMessage(kMsgAreYouSure);
 }
 
 void BlackjackGame::playDealer() {
@@ -721,8 +764,15 @@ void BlackjackGame::chainBack(Result result) {
 	//AI kResult* return; the room number is passed via the result.
 	_lastResult = result;
 	_phase = kPhaseInactive;
-	//AI Hand the RND seed back to the shared state (see the seed
-	//AI field comment in the header — assumption, unverified).
+	//AI Wire-in boundary sync: hand the shared DGROUP vars back to _gs
+	//AI (money DS:0x18de, ring DS:0x18d6, visited DS:0x18da) alongside
+	//AI the RND seed — the original's CHAIN shares the COMMON block
+	//AI both ways. The engine's chain-back handler then applies
+	//AI LASTHALF's return path (ring promotion 1->2 lm 0x59, v1954
+	//AI clear lm 0xad, turn hub lm 0xafc).
+	_gs.money = _playerMoney;
+	_gs.ring = _ring;
+	_gs.bjVisited = _visited ? 1 : 0;
 	_gs.rndSeed = _rndSeed;
 }
 
@@ -801,6 +851,143 @@ void BlackjackGame::addCard(Card *hand, int &count, int slot, bool faceUp, int &
 		handValue -= 10;
 		aceCount--;
 	}
+}
+
+//AI ----- presentation (wire-in) -----
+
+//AI Card face image file for a rank: C2..C10/CJ/CQ/CK/CA.PIX (user-
+//AI verified in the original). BJ builds the filename at runtime as
+//AI 'C' + rank label + '.PIX' (descriptors DS:0x1d36='C', DS:0x1d3c=
+//AI '.PIX', label var DS:0x1cae; build+BLOAD at lm 0x18cc-0x18e6).
+//AI The images carry the rank letter and pips; the suit is printed
+//AI as text separately (label strings, lm 0x1906/0x1932).
+static void bjCardFile(int rank, char *buf, size_t bufSize) {
+	if (rank >= 2 && rank <= 10)
+		snprintf(buf, bufSize, "C%d.PIX", rank);
+	else {
+		const char *letter = rank == 11 ? "J" : rank == 12 ? "Q" : rank == 13 ? "K" : "A";
+		snprintf(buf, bufSize, "C%s.PIX", letter);
+	}
+}
+
+//AI Draw one card at (x, y): face-down cards use CARD.PIX (28x21, the
+//AI diagonal-striped back — buffer B's default content, re-BLOADed
+//AI after every face-up draw at lm 0x196c-0x1978), face-up cards the
+//AI C<rank>.PIX face image plus the suit character as text.
+//AI TODO: exact card positions (slot->position dispatch
+//AI lm 0x999-0xf15 writes x/y vars DS:0x188e/0x1892, blitted pointer-
+//AI mode at lm 0x1944) and the suit label print position are not yet
+//AI decoded — rows/corners below are APPROXIMATE, refine against a
+//AI screenshot of the original.
+static void bjDrawCard(GraphicsManager &g, const BlackjackGame::Card &c, int x, int y) {
+	if (!c.faceUp) {
+		g.drawSprite("CARD.PIX", x, y);
+		return;
+	}
+	char file[16];
+	bjCardFile(c.rank, file, sizeof(file));
+	g.drawSprite(file, x, y);
+	char suit[2] = { c.suit, 0 };
+	g.drawText(x + 18, y + 2, suit, 0);	//AI approximate corner, TODO
+}
+
+void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
+	//AI Overlay render (user-verified in the original: BJ.EXE draws
+	//AI over the still-visible LASTHALF game screen — VRAM persists
+	//AI across the CHAIN, BJ only blanks/draws inside its viewport).
+	//AI The engine redraws the game screen first (updateDisplay), then
+	//AI this blanks only the BJ viewport (1,20)-(288,250) and draws
+	//AI inside it; the right-hand panels stay visible like the original.
+	g.fillRect(1, 20, 288, 230, 0);
+
+	//AI Title print (lm 0x1c7 prints 'Blackjack Table' DS:0x1a66 after
+	//AI the viewport setup; exact LOCATE not decoded — approximate).
+	g.drawText(8, 24, kMsgTitle, 15);
+
+	//AI Dealer figure — blit position decoded from the entry sequence
+	//AI (lm 0x1f3-0x206: pos (2,21), buffer 0x1852 PSET).
+	g.drawSprite("HOOD.PIX", 2, 21);
+
+	//AI Hand rows (APPROXIMATE — see the TODO above; the decoded card
+	//AI origin is (65,110), DS:0x1C6E/0x1C72, hand assignment unknown).
+	const int cardStep = 30;	//AI 28px card + 2px gap (approximate)
+	int x = 150;
+	for (int i = 0; i < _dealerCount; i++) {
+		bjDrawCard(g, _dealerCards[i], x, 95);
+		x += cardStep;
+	}
+	x = 65;
+	for (int i = 0; i < _playerCount; i++) {
+		bjDrawCard(g, _playerCards[i], x, 150);
+		x += cardStep;
+	}
+	if (_splitActive) {
+		x = 65;
+		for (int i = 0; i < _splitCount; i++) {
+			bjDrawCard(g, _splitCards[i], x, 200);
+			x += cardStep;
+		}
+	}
+
+	//AI Money stack + ring column next to the dealer (user-verified in
+	//AI the original), decoded from lm 0x297-0x4f5 — re-run at each new
+	//AI hand via jmp 0x297 from the hand-reset at lm 0x2d5a, so the
+	//AI height varies live as money changes. Clip window VIEW SCREEN
+	//AI (140,90)-(152,120) at lm 0x297-0x2bc bounds the column.
+	//AI STACK.PIX bills (12x6) are bottom-aligned at x=140, bottom bill
+	//AI at y=110, 5px pitch (1px overlap); RING.PIX (9x10) rides
+	//AI directly on top (ring bottom edge = top bill top edge). Bill
+	//AI count and ring height are bucketed by money [DS:0x18DE] via
+	//AI compares against consts 30/40 (DS:0x1A38/0x1AE2), 39/50
+	//AI (DS:0x1AE6/0x1AEA) and 49/60 (DS:0x1AFA/0x1AFE); for integer
+	//AI money the ranges tile cleanly:
+	//AI   money <= 30 -> 3 bills, ring y=90   (lm 0x2fd-0x33c/0x407)
+	//AI   31..39      -> 2 bills, ring y=95   (lm 0x363-0x38c/0x441)
+	//AI   40..49      -> 1 bill,  ring y=100  (lm 0x3b3-0x3c6/0x47b)
+	//AI   50..59      -> 0 bills, ring y=105  (lm 0x4b5-0x4c8)
+	//AI money > 59 wins the ring (ring := 1, kResultSessionWon at
+	//AI entry/re-entry); the original also draws it at (400,30) there
+	//AI (lm 0x4d9-0x4f5), but the engine chains back immediately and
+	//AI (400,30) lies outside the BJ viewport blank, so that draw is
+	//AI not replicated. Drawn after the card rows so the decoded
+	//AI column stays visible over the approximate dealer card row
+	//AI (card positions are still TODO).
+	int bills = 0;
+	int ringY = -1;
+	if (_playerMoney <= kFirstVisitMoney) {
+		bills = 3; ringY = 90;
+	} else if (_playerMoney < 40) {
+		bills = 2; ringY = 95;
+	} else if (_playerMoney < 50) {
+		bills = 1; ringY = 100;
+	} else if (_playerMoney <= kWinThreshold) {
+		bills = 0; ringY = 105;
+	}
+	for (int i = 0; i < bills; ++i)
+		g.drawSprite("STACK.PIX", 140, 110 - 5 * i);
+	if (ringY >= 0)
+		g.drawSprite("RING.PIX", 140, ringY);
+
+	//AI Message area (140,21)-(287,80) — confirmed via the VIEW SCREEN
+	//AI triple at lm 0x1fcd-0x1fe0 (pair-prompt path).
+	if (!_message.empty())
+		g.drawTextWrap(140, 21, 147, _message, 15);
+
+	//AI Bet prompt + typed echo (lm 0x761; kMsgEnterBet DS:0x1BC4
+	//AI carries 24 trailing spaces for the original's field width,
+	//AI trimmed here). Position approximate, TODO.
+	if (_phase == kPhaseBet) {
+		Common::String prompt = "ENTER YOUR BET: ";
+		prompt += betCode;
+		g.drawText(8, 214, prompt, 15);
+	}
+
+	//AI Status line (engine-side convenience, not in the original):
+	//AI money/bet/hand values at a glance for testing the economy sync.
+	Common::String dealerStr = _holeRevealed
+		? Common::String::format("%d", _dealerValue) : Common::String("?");
+	g.drawText(8, 232, Common::String::format("Money: %d  Bet: %d  P: %d  D: %s",
+		_playerMoney, _bet, _playerValue, dealerStr.c_str()), 7);
 }
 
 } // End of namespace Lasthalf
