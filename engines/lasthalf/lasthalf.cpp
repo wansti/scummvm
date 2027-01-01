@@ -27,10 +27,12 @@
 #include "lasthalf/sound.h"
 
 #include "common/system.h"
+#include "common/config-manager.h"
 #include "common/events.h"
 #include "common/file.h"
 #include "common/hashmap.h"
 #include "common/path.h"
+#include "common/random.h"
 #include "common/serializer.h"
 #include "common/util.h"
 #include "engines/util.h"
@@ -142,6 +144,29 @@ LasthalfEngine::LasthalfEngine(OSystem *syst, const LasthalfGameDescription *gam
 		//AI Registry built through _state like all other state access (the
 		//AI downcast is safe: _state was just pointed at _lh2State).
 		_rooms = buildRoomRegistry2(static_cast<LH2State *>(_state), &_sound);
+		//AI Read the "original behaviour" game option into the game-2
+		//AI state (config-driven, not savegame state; see lh2state.h).
+		//AI The active config domain is the target during engine
+		//AI construction. Game 1 has no such variable yet (its detection
+		//AI entries carry no GUIO flag). Changes to the option apply on
+		//AI the next engine start, like most ScummVM game options.
+		_lh2State.originalBehaviour = ConfMan.getBool("original_behaviour") ? 1 : 0;
+		//AI Read the "alternate dealer" game option into the game-2 state
+		//AI (config-driven, not savegame state; see lh2state.h). Default
+		//AI off; applies on the next engine start like original_behaviour.
+		_lh2State.alternateDealer = ConfMan.getBool("alternate_dealer") ? 1 : 0;
+		//AI Book-page seed gate (user decision on "the book page always
+		//AI being 237 the first time"): originalBehaviour=1 (DEFAULT) keeps
+		//AI the authentic measured boot seed kRndInitialSeed (first page
+		//AI always 237, deterministic restart orbit); 0 reseeds the
+		//AI gameplay LCG from the wall clock at engine start so the first
+		//AI page varies like a proper random draw. Consequence: all rndSeed
+		//AI consumers vary in fixed mode (book page, room-62/72 variant
+		//AI rolls, dog event roll); the animation stream (animSeed) is a
+		//AI separate stream and stays untouched. Death restarts continue
+		//AI the orbit in both modes (no reseed per startNewGame).
+		if (!_lh2State.originalBehaviour)
+			_lh2State.rndSeed = Common::RandomSource::generateNewSeed() & 0xFFFFFF;
 	} else {
 		_state = &_lh1State;
 		_rooms = buildRoomRegistry(static_cast<LH1State *>(_state), &_sound);
@@ -484,9 +509,10 @@ void LasthalfEngine::enterRoom(int roomId) {
 
 	//AI All game-2 room-entry state logic moved to LH2Logic::enterRoom
 	//AI (LH1Logic/LH2Logic cleanup): ghost position reset, variant rolls,
-	//AI overlay flag clears, room-3 wall mechanics and the GIRL.V2 voice
-	//AI selection. The engine plays the returned voice file (sound access
-	//AI stays here per the logic-class purity rule).
+	//AI overlay flag clears, room-3 wall mechanics and the GIRL.V2/
+	//AI GIRL2.V2/scream-roll voice selection. The engine plays the
+	//AI returned voice file (sound access stays here per the logic-class
+	//AI purity rule).
 	if (gameID() == 2) {
 		const char *voice = _lh2Logic.enterRoom(roomId);
 		if (voice)
@@ -1396,7 +1422,13 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 		//AI (graphics access); the turn-counter increments moved to
 		//AI LH2Logic::postAction (LH1Logic/LH2Logic cleanup).
 		playAnim(res.anim);
-		_lh2Logic.postAction(res);
+		//AI Game-2 post-command voice (the group-5 scream roll on
+		//AI graphicsReload passes, see LH2Logic::postAction): the logic
+		//AI class returns the file, the engine plays it (sound access
+		//AI stays here per the purity rule).
+		const char *voice = _lh2Logic.postAction(res);
+		if (voice)
+			_sound.say(voice);
 		//AI Game-2 ending trigger (operate chain P1 rule lm 0xc3d3, room
 		//AI 102): the pirate message is already shown by processOperate;
 		//AI the original then busy-waits (50000 iterations) and jumps to

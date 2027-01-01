@@ -252,7 +252,8 @@ void LH2Animation::advanceFrames(bool presentationTick) {
 	//AI 0x5b2c-0x5d81): all three are skipped while torch==1 or torch==2
 	//AI (the original jumps to lm 0x5d84); otherwise each rolls
 	//AI INT(RND*10)+1 per pass and draws its overlay frames on rolls
-	//AI 1/2 (room 101 also erases to the background on roll 3).
+	//AI 1/2 (room 101 also draws HAND3.PIX on roll 3 via arg block
+	//AI 0x1852, lm 0x5c89-0x5ccf).
 	if (_gs.torch != 1 && _gs.torch != 2) {
 		if (room == 69 && _gs.sacrificeStand == 0) {
 			int roll = drawAnimRoll(10);

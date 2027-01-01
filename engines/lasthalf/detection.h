@@ -38,6 +38,24 @@ enum GameType {
 	kGameTypeLasthalf2 = 1
 };
 
+//AI Game-option flag for the "original behaviour" toggle
+//AI (common/gui_options.h GUIO_GAMEOPTIONS1): when set, the engine
+//AI replicates the original interpreters' behavior including known bugs
+//AI and quirks; unset = the engine's fixed/convenience behavior. Enabled
+//AI by default (metaengine.cpp optionsList defaultState, per user
+//AI request). Backs LH2State::originalBehaviour (game 2 only so far,
+//AI hence only the game-2 detection entry carries the flag).
+#define GAMEOPTION_ORIGINAL_BEHAVIOUR GUIO_GAMEOPTIONS1
+
+//AI Game-option flag for the "alternate dealer" toggle
+//AI (common/gui_options.h GUIO_GAMEOPTIONS2): when set, the blackjack
+//AI dealer is drawn from the unused female-dealer graphics DEALER.PIX
+//AI (cropped in engine code to the dealer overlay rect) instead of the
+//AI hooded figure. Default off (metaengine.cpp optionsList
+//AI defaultState). Backs LH2State::alternateDealer (game 2 only,
+//AI hence only the game-2 detection entry carries the flag).
+#define GAMEOPTION_ALTERNATE_DEALER GUIO_GAMEOPTIONS2
+
 struct LasthalfGameDescription {
 	AD_GAME_DESCRIPTION_HELPERS(desc);
 

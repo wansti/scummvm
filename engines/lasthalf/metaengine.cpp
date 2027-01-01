@@ -28,10 +28,55 @@
 
 namespace Lasthalf {
 
+//AI Extra GUI options, rendered by the generic ExtraGuiOptionsWidget via
+//AI MetaEngine::buildEngineOptionsWidget (no custom dialog needed; the
+//AI base-class getExtraGuiOptions filters this list by each target's
+//AI guioptions flag, so they only show for targets whose detection entry
+//AI carries the respective GAMEOPTION_* flag — game 2 so far). The
+//AI "original behaviour" toggle backs LH2State::originalBehaviour:
+//AI checked (DEFAULT, per user request) = replicate the original
+//AI interpreters including known bugs and quirks the engine otherwise
+//AI fixes or works around; unchecked = the engine's fixed/convenience
+//AI behavior. The "alternate dealer" toggle backs
+//AI LH2State::alternateDealer: checked = draw the blackjack dealer from
+//AI the unused female-dealer graphics DEALER.PIX (cropped in engine
+//AI code); unchecked (DEFAULT) = the original hooded figure.
+static const ADExtraGuiOptionsMap optionsList[] = {
+	{
+		GAMEOPTION_ORIGINAL_BEHAVIOUR,
+		{
+			_s("Original behaviour (keep original bugs)"),
+			_s("Replicate the original game exactly, including known bugs that were left in the game. Disabling this option fixes some of these bugs."),
+			"original_behaviour",
+			true,
+			0,
+			0
+		}
+	},
+	{
+		GAMEOPTION_ALTERNATE_DEALER,
+		{
+			_s("Alternate dealer (unused sprite)"),
+			_s("Replace the blackjack dealer with an alternate character that was left unused in the original data files."),
+			"alternate_dealer",
+			false,
+			0,
+			0
+		}
+	},
+	AD_EXTRA_GUI_OPTIONS_TERMINATOR
+};
+
 class LasthalfMetaEngine : public AdvancedMetaEngine<LasthalfGameDescription> {
 public:
 	const char *getName() const override {
 		return "lasthalf";
+	}
+
+	//AI Hand the options list to the generic options dialog (see the
+	//AI optionsList comment above).
+	const ADExtraGuiOptionsMap *getAdvancedExtraGuiOptions() const override {
+		return optionsList;
 	}
 
 	Common::Error createInstance(OSystem *syst, Engine **engine, const LasthalfGameDescription *gd) const override;

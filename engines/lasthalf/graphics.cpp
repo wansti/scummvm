@@ -286,6 +286,38 @@ void GraphicsManager::drawSprite(const char *file, int x, int y) {
 		blitPix(pix, x, y, false);
 }
 
+//AI Opaque sub-rect blit (see graphics.h): the source rectangle
+//AI (sx, sy, w, h) is clamped to the pix bounds and drawn at (x, y).
+//AI No transparency - color-0 source pixels overwrite the destination
+//AI like the original's PSET, which the dealer overlay relies on to
+//AI cover the baked-in hooded figure in HOOD.PIX completely.
+void GraphicsManager::drawSpritePart(const char *file, int x, int y, int sx, int sy, int w, int h) {
+	PixImage *pix = _engine->getPix(file);
+	if (!pix || !pix->getPixels())
+		return;
+	const int pw = pix->getWidth();
+	const int ph = pix->getHeight();
+	const byte *src = pix->getPixels();
+	for (int row = 0; row < h; row++) {
+		const int syr = sy + row;
+		if (syr < 0 || syr >= ph)
+			continue;
+		const int dy = y + row;
+		if (dy < 0 || dy >= kScreenHeight)
+			continue;
+		byte *dst = _framebuffer + dy * _pitch;
+		for (int col = 0; col < w; col++) {
+			const int sxc = sx + col;
+			if (sxc < 0 || sxc >= pw)
+				continue;
+			const int dx = x + col;
+			if (dx < 0 || dx >= kScreenWidth)
+				continue;
+			dst[dx] = src[syr * pw + sxc];
+		}
+	}
+}
+
 //AI XOR blit (original BLIT mode 4): palette-index XOR, color-0 pixels
 //AI are no-ops - used for the game-2 ghost (GHST1-3, white-on-black
 //AI pix) and the room-64 eyes flash, which the original draws with

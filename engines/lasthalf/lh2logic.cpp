@@ -148,9 +148,10 @@ void LH2Logic::runGo(Room *room, int x, int y, CommandResult &r) {
 	//AI the boundary message; inside, the reply depends on the torch state -
 	//AI an unlit torch (1=pending draw, 2=shown) means darkness, so the
 	//AI player must feel around in the exit box; otherwise the exit-map hint.
-	//AI Strict bounds as in the original.
-	bool inView = x > 10 && x < 290 && y > 20 && y < 180;
-	bool inExitBox = x > 300 && x < 440 && y > 120 && y < 220;
+	//AI Strict bounds as in the original; the engine Rect is half-open
+	//AI (accepted 1px lower-edge deviation, project convention).
+	bool inView = Common::Rect(10, 20, 290, 180).contains(x, y);
+	bool inExitBox = Common::Rect(300, 120, 440, 220).contains(x, y);
 	if (!inView && !inExitBox) {
 		r.message = kGoMsgBounds2;
 		return;
@@ -163,8 +164,9 @@ void LH2Logic::runTake(Room *room, int x, int y, CommandResult &r) {
 	//AI from Command::runTake: clicking the inventory box with TAKE.
 	//AI Evaluated before the room rules; inventory (x > 300) and room
 	//AI hotspots (x < 300) never overlap, so the original's mid-chain
-	//AI position is irrelevant. Strict bounds as in the original.
-	if (x > 300 && x < 440 && y > 20 && y < 140) {
+	//AI position is irrelevant. Strict bounds as in the original; the
+	//AI engine Rect is half-open (accepted 1px lower-edge deviation).
+	if (Common::Rect(300, 20, 440, 140).contains(x, y)) {
 		r.message = kTakeMsgAlreadyHave2;
 		return;
 	}
@@ -174,9 +176,10 @@ void LH2Logic::runTake(Room *room, int x, int y, CommandResult &r) {
 
 	//AI Game-2 boundary (take chain tail lm 0x7eca-0x7ee0), moved from
 	//AI Command::runTake: clicks outside the view screen (x 20-290,
-	//AI y 20-180; strict bounds as in the original) get a dedicated message
+	//AI y 20-180; strict bounds as in the original, engine Rect
+	//AI half-open = accepted 1px deviation) get a dedicated message
 	//AI before the shared fallback.
-	if (!(x > 20 && x < 290 && y > 20 && y < 180)) {
+	if (!Common::Rect(20, 20, 290, 180).contains(x, y)) {
 		r.message = kTakeMsgBounds2;
 		return;
 	}
@@ -211,7 +214,7 @@ void LH2Logic::runOpen(Room *room, int x, int y, CommandResult &r) {
 	//AI position 5, before the room-92/90/94 door rules; the book slot rect
 	//AI (x>330) overlaps no room-rule rect, so evaluating it first here is
 	//AI behavior-identical.
-	if (_gs.book == 2 && x > 330 && x < 380 && y > 30 && y < 60) {
+	if (_gs.book == 2 && Common::Rect(330, 30, 380, 60).contains(x, y)) {
 		r.bookPagePrompt = 1;
 		return;
 	}
@@ -234,7 +237,7 @@ void LH2Logic::runOpen(Room *room, int x, int y, CommandResult &r) {
 
 	//AI lm 0xb0bd: open book (book==4 or 6) + same book slot rect -> page
 	//AI prompt, "turn to" text (desc@DS:0x3184, action lm 0xb11f).
-	if ((_gs.book == 4 || _gs.book == 6) && x > 330 && x < 380 && y > 30 && y < 60) {
+	if ((_gs.book == 4 || _gs.book == 6) && Common::Rect(330, 30, 380, 60).contains(x, y)) {
 		r.bookPagePrompt = 2;
 		return;
 	}
@@ -256,7 +259,7 @@ void LH2Logic::runOpen(Room *room, int x, int y, CommandResult &r) {
 	//AI lm 0xb1c4: closed rum bottle (rum==2) + rum slot rect x(330,350)
 	//AI y(60,80) strict -> rum=3 (pending; settles to 4 = open) + loader
 	//AI jump lm 0x2aa7.
-	if (_gs.rum == 2 && x > 330 && x < 350 && y > 60 && y < 80) {
+	if (_gs.rum == 2 && Common::Rect(330, 60, 350, 80).contains(x, y)) {
 		_gs.rum = 3;
 		r.graphicsReload = true;
 		return;
@@ -337,7 +340,7 @@ void LH2Logic::runClose(Room *room, int x, int y, CommandResult &r) {
 	//AI R3 (cond lm 0xb51e, action lm 0xb582): open book (book==4 or 6) +
 	//AI book inventory slot rect x(330,380) y(30,60) strict -> book=1
 	//AI (pending; settles to 2 = closed, BOOK.PIX) + loader jump lm 0x2aa7.
-	if ((_gs.book == 4 || _gs.book == 6) && x > 330 && x < 380 && y > 30 && y < 60) {
+	if ((_gs.book == 4 || _gs.book == 6) && Common::Rect(330, 30, 380, 60).contains(x, y)) {
 		_gs.book = 1;
 		r.graphicsReload = true;
 		return;
@@ -368,22 +371,31 @@ void LH2Logic::runClose(Room *room, int x, int y, CommandResult &r) {
 //AI the gate result sits in cx, which the compare RT3F_98 preserves, so
 //AI variants 2-8 are ORed unconditionally and fire in ANY room; verified
 //AI at byte level). Room-class speak() overrides therefore cannot
-//AI replicate the behavior, so the whole chain lives here.
+//AI replicate the behavior, so the whole chain lives here. The quirk is
+//AI tied to LH2State::originalBehaviour: 1 (DEFAULT) replicates it, 0
+//AI applies the room gates to all word variants (the fix).
 void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI lm 0xd022-0xd11d: "timaz" teleport to room 75 (Ghost Island).
 	//AI Variant 1 (LEFT5=="TIMAZ") is gated on room==71; variants 2-8 are
 	//AI not (quirk above). Mixed case is not accepted. Only a sentence
 	//AI STARTING with uppercase TIMAZ and ending with something else is
 	//AI actually room-gated - every other natural form has an ungated
-	//AI matching variant.
-	if ((_gs.currentRoom == 71 && speak2StartsWith(sentence, "TIMAZ"))
-		|| speak2StartsWith(sentence, "timaz")
+	//AI matching variant. Tied to LH2State::originalBehaviour: 1 (DEFAULT)
+	//AI keeps the original quirk (only the uppercase-start variant is
+	//AI room-gated, the other seven fire in ANY room); 0 applies the
+	//AI room==71 gate to all variants (the author's intent per variant 1).
+	const bool timazStartUpper = speak2StartsWith(sentence, "TIMAZ");
+	const bool timazOther = speak2StartsWith(sentence, "timaz")
 		|| speak2EndsWith(sentence, "timaz")
 		|| speak2EndsWith(sentence, "TIMAZ")
 		|| speak2EndsWith(sentence, "timaz.")
 		|| speak2EndsWith(sentence, "TIMAZ.")
 		|| speak2EndsWith(sentence, "timaz!")
-		|| speak2EndsWith(sentence, "TIMAZ!")) {
+		|| speak2EndsWith(sentence, "TIMAZ!");
+	const bool timazMatch = _gs.originalBehaviour
+		? (timazOther || (_gs.currentRoom == 71 && timazStartUpper))
+		: (_gs.currentRoom == 71 && (timazOther || timazStartUpper));
+	if (timazMatch) {
 		//AI lm 0xd115-0xd11d: room = 75.0, then jmp 0xafc (turn++).
 		r.targetRoom = 75;
 		r.incrementTurn = true;
@@ -440,14 +452,20 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 
 	//AI lm 0xd26d-0xd35b: room-5 beggar name block, same quirk as timaz:
 	//AI the room==5 gate ANDs only into variant 1 (LEFT5=="FRANK").
-	bool frank = (_gs.currentRoom == 5 && speak2StartsWith(sentence, "FRANK"))
-		|| speak2StartsWith(sentence, "frank")
+	//AI Tied to LH2State::originalBehaviour like timaz above: 1 (DEFAULT) =
+	//AI the original quirk (variants 2-8 fire in ANY room), 0 = the fix
+	//AI (the room==5 gate applies to all variants).
+	const bool frankStartUpper = speak2StartsWith(sentence, "FRANK");
+	const bool frankOther = speak2StartsWith(sentence, "frank")
 		|| speak2EndsWith(sentence, "FRANK")
 		|| speak2EndsWith(sentence, "frank")
 		|| speak2EndsWith(sentence, "FRANK.")
 		|| speak2EndsWith(sentence, "frank.")
 		|| speak2EndsWith(sentence, "FRANK!")
 		|| speak2EndsWith(sentence, "frank!");
+	const bool frank = _gs.originalBehaviour
+		? (frankOther || (_gs.currentRoom == 5 && frankStartUpper))
+		: (_gs.currentRoom == 5 && (frankOther || frankStartUpper));
 	//AI lm 0xd360-0xd3ab: "FRANK?" block. Variant 1 (RIGHT6=="FRANK?")
 	//AI is room==5-gated; variant 2 (RIGHT5 vs the 6-character "frank?")
 	//AI is DEAD CODE in the original (RT3F_98 is length-exact, 5 != 6) -
@@ -903,7 +921,7 @@ bool LH2Logic::examineSpecial(int x, int y, ExamineResult &r) {
 	//AI inventory and shown (map==2), clicking the map sprite rect
 	//AI x(300,330) y(50,60) strict opens the printer dialog instead of
 	//AI chaining to EXAM2.EXE.
-	if (_gs.map == 2 && x > 300 && x < 330 && y > 50 && y < 60) {
+	if (_gs.map == 2 && Common::Rect(300, 50, 330, 60).contains(x, y)) {
 		r.special = kExSpecialMapPrint;
 		return true;
 	}
@@ -1037,6 +1055,24 @@ const char *LH2Logic::enterRoom(int roomId) {
 	if (roomId == 3 && _gs.room3Wall == 0 &&
 	    _gs.soundDevice >= 2 && _gs.soundDevice <= 4)
 		voice = "GIRL.V2";
+	//AI Room-65 entry voice GIRL2.V2 (original description dispatch lm
+	//AI 0x4a1a-0x4a59: room == [DS:0x21dc] = 65.0 prints TEXT2.DAT line
+	//AI 23 inline at LOCATE row 18 col 1 with a keypress wait (RT3E_121
+	//AI + CALLSUB lm 0x726, not replicated - same deviation as the
+	//AI room-3 GIRL.V2) and then SAY GIRL2.V2 by soundDevice (lm
+	//AI 0x4a2e/0x4a42/0x4a56). Every entry, no first-time flag.
+	if (roomId == 65 && _gs.soundDevice >= 2 && _gs.soundDevice <= 4)
+		voice = "GIRL2.V2";
+	//AI Group-5 scream roll on the room-entry loader pass (see
+	//AI screamRoll): the original's loader flow reaches the scream
+	//AI block lm 0x38a3 BEFORE the description dispatch, so the roll is
+	//AI consumed even when a room voice takes priority. The engine can
+	//AI return only one voice file, so in the rare overlap (room 65
+	//AI entered with an inherited group 5) the scream voice is dropped
+	//AI while the RNG draw still happens (deviation).
+	const char *scream = screamRoll();
+	if (!voice)
+		voice = scream;
 	return voice;
 }
 
@@ -1140,7 +1176,42 @@ void LH2Logic::newGame() {
 	_gs.bookPageNumber = _gs.drawBookPage();
 }
 
-void LH2Logic::postAction(const CommandResult &r) {
+const char *LH2Logic::screamRoll() {
+	//AI Group-5 composer scream roll (original room-draw flow block lm
+	//AI 0x38a3-0x3999). The block is reached on every loader/composer
+	//AI pass of the room-draw flow: room entries (loader tail lm
+	//AI 0x3081-0x31c4), the loader redraw jumps lm 0x2aa7 (19 command
+	//AI rules) and the composer jumps lm 0x31f4 of the room-90/92 door
+	//AI rules (lm 0xaf35/0xafa7/0xb019) - all converge on lm 0x38a3.
+	//AI Gate: backgroundGroup == 5.0 (DS:0x1998 vs const DS:0x1ed0) AND
+	//AI keyColor == 0 (DS:0x1902 zero test) - the same gate as the
+	//AI red-key composer overlay (the block draws RED.PIX @(180,170)
+	//AI via arg block 0x1870 before rolling). On a gate pass the
+	//AI original rolls INT(RND(1.0)*50.0) (lm 0x38dd-0x391e, result
+	//AI stored DS:0x279a) BEFORE the soundDevice select, so the engine
+	//AI consumes the drawRoll whenever the gate passes. Hits: roll 1 ->
+	//AI SCREAM.V2 (SAY sites lm 0x392f/0x3943/0x3957), roll 2 ->
+	//AI SOUNDS.V2 (lm 0x396e/0x3982/0x3996). drawRoll(n) is
+	//AI INT(RND(1)*n)+1 on the gameplay LCG stream, so the engine hits
+	//AI on 2/3 - the same stream positions with the same 1/50
+	//AI probability each. The soundDevice 2/3/4 gate mirrors the
+	//AI original's SAY-device select (the three sites per file are the
+	//AI /Q, /PISP and /PLPT1 SAY.EXE routings; the engine plays the
+	//AI file once). Taking the red key (keyColor 1/2) stops the
+	//AI screams, like the original.
+	if (_gs.backgroundGroup != 5 || _gs.keyColor != 0)
+		return nullptr;
+	int32 roll = _gs.drawRoll(50);
+	if (_gs.soundDevice < 2 || _gs.soundDevice > 4)
+		return nullptr;
+	if (roll == 2)
+		return "SCREAM.V2";
+	if (roll == 3)
+		return "SOUNDS.V2";
+	return nullptr;
+}
+
+const char *LH2Logic::postAction(const CommandResult &r) {
 	//AI Game-2 post-command tail, moved from
 	//AI LasthalfEngine::applyPostAction's game-2 branch: the original's
 	//AI common post-command tail (lm 0x0afc) increments the turn counter
@@ -1155,6 +1226,20 @@ void LH2Logic::postAction(const CommandResult &r) {
 	if (r.incrementTurn) {
 		_gs.turnCounter += 1;
 	}
+
+	//AI Group-5 scream roll, post-command pass (see screamRoll): the
+	//AI original re-runs the room-draw flow (reaching the scream block
+	//AI lm 0x38a3) from the loader/composer redraw jumps (lm 0x2aa7 /
+	//AI 0x31f4) that the engine's graphicsReload flag marks. Room-
+	//AI changing commands already rolled in enterRoom (the original
+	//AI runs the loader once per room change), hence the targetRoom
+	//AI guard. Known approximation: a few graphicsReload rules cite
+	//AI original jumps that do NOT reach the scream block (e.g. the
+	//AI main-loop jump lm 0x4f05), giving those rules an extra 2/50
+	//AI roll chance versus the original.
+	if (!r.graphicsReload || r.targetRoom >= 0)
+		return nullptr;
+	return screamRoll();
 }
 
 void LH2Logic::submitBookPage(const Common::String &code, CommandResult &r) {

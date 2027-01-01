@@ -91,7 +91,11 @@ static const LasthalfGameDescription gameDescriptions[] = {
 			Common::EN_ANY,
 			Common::kPlatformDOS,
 			ADGF_NO_FLAGS,
-			GUIO0()
+			//AI Game 2 only: carries the "original behaviour" and
+			//AI "alternate dealer" game-option flags
+			//AI (LH2State::originalBehaviour / alternateDealer; game 1
+			//AI has no such variables yet, its entries stay GUIO0()).
+			GUIO2(GAMEOPTION_ORIGINAL_BEHAVIOUR, GAMEOPTION_ALTERNATE_DEALER)
 		},
 		kGameTypeLasthalf2
 	},

@@ -309,6 +309,32 @@ public:
 	//AI the question is shown only until the first Y, then yes is assumed.
 	int32 mapPrintConfirmed = 0;
 
+	//AI Engine-side addition (no original DS var): 1 = replicate the
+	//AI original interpreters' behavior including known bugs and quirks
+	//AI (DEFAULT - the option is enabled by default per user request);
+	//AI 0 = the engine's fixed/convenience behavior. Tied to the ScummVM
+	//AI game option "original_behaviour" (metaengine.cpp optionsList,
+	//AI flag GAMEOPTION_ORIGINAL_BEHAVIOUR), read once at engine
+	//AI construction (lasthalf.cpp). Config state, NOT savegame state: deliberately absent from kGame2VarPtrs so
+	//AI reset() and saveLoad() never touch it. Deviation sites (bug fixes,
+	//AI convenience features) branch on this so users can switch between
+	//AI original and fixed behavior. The NSDMI matches the option default
+	//AI (enabled); the engine constructor overwrites it from ConfMan.
+	int32 originalBehaviour = 1;
+
+	//AI Engine-side addition (no original DS var): 1 = draw the blackjack
+	//AI dealer from the unused female-dealer graphics DEALER.PIX (cropped
+	//AI in engine code to the exact 76x93 dealer overlay rect) instead of
+	//AI the hooded figure; 0 (DEFAULT) = the original hooded dealer.
+	//AI Tied to the ScummVM game option "alternate_dealer"
+	//AI (metaengine.cpp optionsList, flag GAMEOPTION_ALTERNATE_DEALER),
+	//AI read once at engine construction (lasthalf.cpp). Config state,
+	//AI NOT savegame state: deliberately absent from kGame2VarPtrs like
+	//AI originalBehaviour, so reset() and saveLoad() never touch it. The
+	//AI NSDMI matches the option default (off); the engine constructor
+	//AI overwrites it from ConfMan.
+	int32 alternateDealer = 0;
+
 	//AI Engine-side addition (no original DS var): the room-3 hit rule plays
 	//AI a 3-frame HOLE1/2/3.PIX animation (LASTHALF.EXE lm 0xd9b0-0xda58)
 	//AI whose last frame (HOLE3.PIX @(106,92)) persists on screen until the
@@ -346,7 +372,10 @@ public:
 	//AI deterministic fresh start. Persists across reset() calls like the
 	//AI original's runtime seed persists across death restarts; NOT in the
 	//AI save table yet (kSaveVersion bump pending) - after a savegame load
-	//AI it restarts from this value.
+	//AI it restarts from this value. Used as-is when originalBehaviour=1
+	//AI (the default); the engine constructor reseeds rndSeed from the wall
+	//AI clock in fixed mode (originalBehaviour=0) so the first page varies
+	//AI (user decision, see lasthalf.cpp).
 	static const uint32 kRndInitialSeed = 0x00810045;
 	uint32 rndSeed = kRndInitialSeed;
 

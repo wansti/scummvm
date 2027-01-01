@@ -105,7 +105,8 @@ public:
 	static bool exitGlyphHovered(const LH2State &gs, const Common::Rect &glyph);
 	//AI Game-2 room-entry state logic (moved from
 	//AI LasthalfEngine::enterRoom). Returns the voice file to play
-	//AI ("GIRL.V2") or nullptr; the engine does the sound playback.
+	//AI ("GIRL.V2", "GIRL2.V2" or the group-5 scream roll result) or
+	//AI nullptr; the engine does the sound playback.
 	const char *enterRoom(int roomId);
 	//AI New-game init (moved from LasthalfEngine::startNewGame): draws
 	//AI the magic book page number.
@@ -116,9 +117,11 @@ public:
 	//AI loop drives them via _lh2State.anim. enterRoom() delegates the
 	//AI region-B overlay clears to LH2Animation::onRoomEnter().
 	//AI Post-command tail (moved from LasthalfEngine::applyPostAction's
-	//AI game-2 branch): turn-counter increments. The animation playback
-	//AI (playAnim) stays in the engine (graphics access).
-	void postAction(const CommandResult &r);
+	//AI game-2 branch): turn-counter increments plus the group-5 scream
+	//AI roll on graphicsReload passes. Returns the voice file to play
+	//AI or nullptr; the animation playback (playAnim) and the sound
+	//AI playback stay in the engine (graphics/sound access).
+	const char *postAction(const CommandResult &r);
 	//AI Book page prompt submit (moved from LasthalfEngine::
 	//AI submitBookPage): parses the entered digits and runs the page
 	//AI logic. Invalid pages signal via r.bookPagePrompt.
@@ -200,6 +203,10 @@ private:
 	//AI lh2logic.cpp): selection block action and tail dispatcher.
 	void operate2Select(LH2State &gs, CommandResult &r, int id, int nameIdx);
 	void operate2Tail(LH2State &gs, CommandResult &r);
+	//AI Group-5 composer scream roll (SCREAM.V2/SOUNDS.V2), shared by
+	//AI enterRoom (room-entry loader pass) and postAction (redraw
+	//AI passes). See lh2logic.cpp.
+	const char *screamRoll();
 
 	LH2State &_gs;
 	//AI Declared after _gs so the ctor init list order (_gs, then

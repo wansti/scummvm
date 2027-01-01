@@ -122,6 +122,12 @@ public:
 	// Draw state-dependent sprites of the current room
 	void drawSprite(const char *file, int x, int y) override;
 	void drawSpriteXor(const char *file, int x, int y) override;
+	//AI Opaque sub-rect sprite blit (GraphicsManager-only, not a
+	//AI RoomGraphics override): the source rectangle (sx, sy, w, h) of
+	//AI the pix file is drawn at (x, y). Used by the "alternate dealer"
+	//AI game option to crop DEALER.PIX (76x101) into the exact 76x93
+	//AI dealer overlay rect without editing the image file.
+	void drawSpritePart(const char *file, int x, int y, int sx, int sy, int w, int h);
 	void renderCursor(const PixImage *cursorPix, int x, int y);
 
 	// Present framebuffer to screen

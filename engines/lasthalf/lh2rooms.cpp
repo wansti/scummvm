@@ -3623,11 +3623,13 @@ public:
 //AI Event room (caretaker's dog attack): the loader has a room==56 block that loads DOG2.PIX
 //AI as the background. Description line 15 is the dog attack text. (DOG.PIX is a separate
 //AI random-event background for group-4 rooms, see room 3.)
-//AI ORIGINAL BUG, fixed here per user request: the dispatch maps room 56 -> line 15 via a
+//AI ORIGINAL BUG, fixed in default mode per user request: the dispatch maps room 56 -> line 15 via a
 //AI copy-only block (common print lm 0x4dcc, no JMP 0xda5b) and the attack action (lm
 //AI 0x7fb0) jumps to the turn hub lm 0xafc, so the original shows the dog death text
 //AI WITHOUT the play-again query and leaves the player stuck in the attack room (no
-//AI exits) - a softlock. The engine treats room 56 as a death room like the others.
+//AI exits) - a softlock. Tied to LH2State::originalBehaviour (see death() below):
+//AI default mode treats room 56 as a death room like the others, original mode
+//AI replicates the softlock.
 class Room2_56 : public Room {
 public:
 	Room2_56() : Room(
@@ -3639,10 +3641,14 @@ public:
 		"eyes. He begins to tear you leg off as you try to escape; but   it's no use..."
 	) {}
 
-	// This death trigger is missing in the original, softlocking the game.
-	// ...except, due to another engine bug, you can always escape by speaking "timaz"
-	// Should we keep this here or not?
-	bool death() override { return true; }
+	//AI Tied to LH2State::originalBehaviour (replaces the old "Should we keep
+	//AI this here or not?" note): 1 (DEFAULT) = the original bug - no death
+	//AI trigger, the attack text shows without the query and the player is
+	//AI stuck in the exit-less room, escapable only by speaking "timaz"
+	//AI (which in original mode also works in every room, see
+	//AI LH2Logic::runSpeak); 0 = the fix - this death trigger fires, the
+	//AI play-again query shows on entry.
+	bool death() override { return _gs2->originalBehaviour == 0; }
 };
 
 //AI ----- room 59 — (unnamed) -----
@@ -5293,16 +5299,22 @@ public:
 	) {}
 
 	//AI Region-B hand flicker (lm 0x5bdc-0x5cd1) + composer overlay
-	//AI (region A lm 0x3576-0x35a7): while DS:0x26e2 == 0 (room101Flag)
-	//AI the persistent draw is HAND2.PIX at (158,136); 1/10 rolls per
-	//AI frame flash HAND1.PIX (handFrame == 1) or erase to the
-	//AI background (handFrame == 3) - advanced by
-	//AI LH2Animation::advanceFrames.
+	//AI (region A lm 0x3570-0x35a7): while DS:0x26e2 == 0 (room101Flag)
+	//AI the persistent composer draw is arg block 0x1870 (buffer-B =
+	//AI HAND2.PIX) at (158,136); per frame INT(RND*10) rolls 1/2/3 draw
+	//AI arg blocks 0x1866 (buffer-A = HAND1.PIX), 0x1870 (HAND2.PIX)
+	//AI and 0x1852 (its own buffer, loaded with HAND3.PIX for room 101
+	//AI at lm 0x3863-0x3879) at the same position - advanced by
+	//AI LH2Animation::advanceFrames. The arg block -> buffer mapping is
+	//AI confirmed by room 92's composer (D92A/buffer-A via 0x1866,
+	//AI D92B/buffer-B via 0x1870, lm 0x33d4-0x3448).
 	void drawSprites(RoomGraphics &g) const override {
 		if (_gs2->anim.room101Flag == 0) {
 			if (_gs2->anim.handFrame == 1)
 				g.drawSprite("HAND1.PIX", 158, 136);
-			else if (_gs2->anim.handFrame != 3)
+			else if (_gs2->anim.handFrame == 3)
+				g.drawSprite("HAND3.PIX", 158, 136);
+			else
 				g.drawSprite("HAND2.PIX", 158, 136);
 		}
 	}

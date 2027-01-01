@@ -1183,7 +1183,19 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 	//AI full-redraw model, drawn for pixel fidelity. DEAL2.PIX is
 	//AI dead code in the original (condition var DS:0x1C6A = 0.0,
 	//AI never written), so it is not drawn.
-	g.drawSprite("DEAL1.PIX", 44, 21);
+	//AI "Alternate dealer" game option (LH2State::alternateDealer,
+	//AI default off): draw the unused female dealer DEALER.PIX instead
+	//AI of the hooded figure. DEALER.PIX (76x101) is cropped in engine
+	//AI code to the exact 76x93 overlay rect at (44,21) - source rows
+	//AI 0..92; the dropped bottom 8 rows are blank/table-edge and would
+	//AI overhang the rect - so the opaque blit still covers the
+	//AI baked-in hooded figure in HOOD.PIX completely. Source offset 0
+	//AI chosen from rendered previews (offsets 3/8 clip her hair top).
+	//AI DEAL.PIX (body-only crop) and DEAL2.PIX (dead code) stay unused.
+	if (_gs.alternateDealer)
+		g.drawSpritePart("DEALER.PIX", 44, 21, 0, 0, 76, 93);
+	else
+		g.drawSprite("DEAL1.PIX", 44, 21);
 
 	//AI Card drawing, presentation-state aware (slide animation):
 	//AI pres 0 = queued, not yet visible; pres 1 = sliding — the
