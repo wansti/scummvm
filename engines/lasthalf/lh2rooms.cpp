@@ -1765,26 +1765,36 @@ public:
 		return false;
 	}
 
-	//AI Axe-fellow overlay: the go rule's last animation frame (ZOMBIE3.PIX
-	//AI @(86,59)) persists until room change in the original; visit-scoped
-	//AI flag cleared in LasthalfEngine::enterRoom.
+	//AI Axe-fellow overlays: the go rule's last animation frame (ZOMBIE3.PIX
+	//AI @(86,59)) and the distract rule's frame (ZOMBIE4.PIX @(86,59), arms
+	//AI over ears) both persist until room change in the original (each rule
+	//AI PUTs its frame and the main-loop return does not redraw); visit-scoped
+	//AI flag cleared in LasthalfEngine::enterRoom. zombieVisible 1 = blocked
+	//AI pose, 2 = distracted pose (last PUT wins in the original; ZOMBIE4 is
+	//AI 103x125 and fully covers ZOMBIE3's 89x125 rect at the same origin).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->zombieVisible)
+		if (_gs2->zombieVisible == 1)
 			g.drawSprite("ZOMBIE3.PIX", 86, 59);
+		else if (_gs2->zombieVisible == 2)
+			g.drawSprite("ZOMBIE4.PIX", 86, 59);
 	}
 
 	bool operate(int x, int y, CommandResult &r) override {
 		//AI Operate chain rule F (cond lm 0xc1fc, action lm 0xc27d): FLUTE
 		//AI on the creature rect x(50,200) y(20,180) strict with
-		//AI axeFellow==0 -> axeFellow=1 + one-shot ZOMBIE4.PIX @(86,59) +
-		//AI sound effect (RT3E_94/95, not wired - no raw tone API) +
-		//AI "You distract the creature." (desc@DS:0x3732) + deselect +
-		//AI main-loop jump lm 0x4f05 (no turn). Same rule in rooms 22 and
-		//AI 25 (duplicated like the go rules above).
+		//AI axeFellow==0 -> axeFellow=1 + BLOAD desc@DS:0x3722 (ZOMBIE4.PIX)
+		//AI + sound effect (RT3E_94/95, not wired - no raw tone API) +
+		//AI PUT @(86,59) + "You distract the creature." (desc@DS:0x3732) +
+		//AI deselect + main-loop jump lm 0x4f05 (no turn, NO redraw - the
+		//AI PUT frame persists on screen until the next room change;
+		//AI user-verified). Replicated via zombieVisible=2 (see drawSprites)
+		//AI plus the one-shot anim for the initial draw. Same rule in rooms
+		//AI 22 and 25 (duplicated like the go rules above).
 		if (Common::Rect(50, 20, 200, 180).contains(x, y) && _gs2->selectedItem == 12 &&
 			_gs2->axeFellow == 0) {
 			_gs2->axeFellow = 1;
 			_gs2->selectedItem = 0;
+			_gs2->zombieVisible = 2;
 			setAnimSeq(r.anim, { { "ZOMBIE4.PIX", 86, 59, 0 } });
 			r.message = LH2Logic::kOperate2Distract;
 			return true;
@@ -1955,26 +1965,36 @@ public:
 		return false;
 	}
 
-	//AI Axe-fellow overlay: the go rule's last animation frame (ZOMBIE3.PIX
-	//AI @(86,59)) persists until room change in the original; visit-scoped
-	//AI flag cleared in LasthalfEngine::enterRoom.
+	//AI Axe-fellow overlays: the go rule's last animation frame (ZOMBIE3.PIX
+	//AI @(86,59)) and the distract rule's frame (ZOMBIE4.PIX @(86,59), arms
+	//AI over ears) both persist until room change in the original (each rule
+	//AI PUTs its frame and the main-loop return does not redraw); visit-scoped
+	//AI flag cleared in LasthalfEngine::enterRoom. zombieVisible 1 = blocked
+	//AI pose, 2 = distracted pose (last PUT wins in the original; ZOMBIE4 is
+	//AI 103x125 and fully covers ZOMBIE3's 89x125 rect at the same origin).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->zombieVisible)
+		if (_gs2->zombieVisible == 1)
 			g.drawSprite("ZOMBIE3.PIX", 86, 59);
+		else if (_gs2->zombieVisible == 2)
+			g.drawSprite("ZOMBIE4.PIX", 86, 59);
 	}
 
 	bool operate(int x, int y, CommandResult &r) override {
 		//AI Operate chain rule F (cond lm 0xc1fc, action lm 0xc27d): FLUTE
 		//AI on the creature rect x(50,200) y(20,180) strict with
-		//AI axeFellow==0 -> axeFellow=1 + one-shot ZOMBIE4.PIX @(86,59) +
-		//AI sound effect (RT3E_94/95, not wired - no raw tone API) +
-		//AI "You distract the creature." (desc@DS:0x3732) + deselect +
-		//AI main-loop jump lm 0x4f05 (no turn). Same rule in rooms 22 and
-		//AI 25 (duplicated like the go rules above).
+		//AI axeFellow==0 -> axeFellow=1 + BLOAD desc@DS:0x3722 (ZOMBIE4.PIX)
+		//AI + sound effect (RT3E_94/95, not wired - no raw tone API) +
+		//AI PUT @(86,59) + "You distract the creature." (desc@DS:0x3732) +
+		//AI deselect + main-loop jump lm 0x4f05 (no turn, NO redraw - the
+		//AI PUT frame persists on screen until the next room change;
+		//AI user-verified). Replicated via zombieVisible=2 (see drawSprites)
+		//AI plus the one-shot anim for the initial draw. Same rule in rooms
+		//AI 22 and 25 (duplicated like the go rules above).
 		if (Common::Rect(50, 20, 200, 180).contains(x, y) && _gs2->selectedItem == 12 &&
 			_gs2->axeFellow == 0) {
 			_gs2->axeFellow = 1;
 			_gs2->selectedItem = 0;
+			_gs2->zombieVisible = 2;
 			setAnimSeq(r.anim, { { "ZOMBIE4.PIX", 86, 59, 0 } });
 			r.message = LH2Logic::kOperate2Distract;
 			return true;

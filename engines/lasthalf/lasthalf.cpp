@@ -711,13 +711,23 @@ void LasthalfEngine::renderGameScreen() {
 		_graphics->renderRoomPicture(pic);
 	}
 
-	// Draw rectangle around the view screen
-	//AI Game-1 only: game 1's original draws this white frame (lm 0x1eea-
-	//AI 0x1f03); game 2's original has no equivalent rect (its room-draw
-	//AI routine lm 0x3202 PUTs the pic plus the LASTHAF5 strip at y=187),
-	//AI so the frame is skipped for game 2.
-	if (gameID() == 1)
-		_graphics->drawRect(kRoomPicX, kRoomPicY, kRoomPicW, kRoomPicH, 15);
+	//AI Draw rectangle around the view screen — both games, always (user request:
+	//AI simplified to one unconditional outline like game 1). Game 1's original
+	//AI draws this frame in code (lm 0x1eea-0x1f03). Game 2's original has no
+	//AI code-drawn rect: its frame is pic data (white row 0, white side
+	//AI columns) plus a stale-buffer bottom line — standard pics' BSAVE
+	//AI payloads end 46 bytes into row 166 and the original's BLOAD leaves the
+	//AI rest as white stale bytes from ROM000's load at game start — and in
+	//AI the dark view the frame persists in VRAM because the dark fill only
+	//AI covers (2,21)-(288,185) (all user-verified). The engine clears the
+	//AI framebuffer every frame, so one outline reproduces all of it.
+	//AI Known deviations: room 68's pic has one real light-green pixel on the
+	//AI right frame edge (pic row 124) that the original shows and we
+	//AI overpaint; death room 105's bottom line has 3 px the original renders
+	//AI yellow via stale bytes; null-pic rooms (16/17/53/79) and room 54
+	//AI (CAVE3.PIX missing) get a frame around the black view — the original
+	//AI persists the previous background there, frame included.
+	_graphics->drawRect(kRoomPicX, kRoomPicY, kRoomPicW, kRoomPicH, 15);
 
 	// State-dependent sprites (items, open doors, scenery) of the current room
 	//AI Skipped in the game-2 dark view (user-verified: no sprites in the dark).

@@ -346,9 +346,14 @@ public:
 	int32 hole3Visible = 0;
 
 	//AI Engine-side addition (no original DS var): same pattern for the
-	//AI rooms 22/25 axe-fellow go rule's ZOMBIE1/2/3.PIX animation (lm
-	//AI 0x8098-0x8183); the last frame (ZOMBIE3.PIX @(86,59)) persists until
-	//AI room change. Read by Room2_22/Room2_25::drawSprites.
+	//AI rooms 22/25 axe-fellow overlays — the original PUTs each rule's
+	//AI frame and the main-loop return does not redraw, so it persists on
+	//AI screen until the room change (with Original Behaviour disabled the
+	//AI enterRoom clear is skipped entirely, so the pose also survives
+	//AI re-entry - user-requested convenience). 1 = go rule's last frame
+	//AI (ZOMBIE3.PIX @(86,59), lm 0x8098-0x8183), 2 = distract rule's frame
+	//AI (ZOMBIE4.PIX @(86,59), lm 0xc27d, arms over ears). Read by
+	//AI Room2_22/25::drawSprites.
 	int32 zombieVisible = 0;
 
 	//AI Engine-side addition (no original DS var): same pattern for the

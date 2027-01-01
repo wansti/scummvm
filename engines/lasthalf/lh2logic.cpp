@@ -1027,7 +1027,13 @@ const char *LH2Logic::enterRoom(int roomId) {
 	//AI when leaving the room.
 	if (roomId != 3)
 		_gs.hole3Visible = 0;
-	if (roomId != 22 && roomId != 25)
+	//AI User request: with Original Behaviour disabled the axe-fellow's
+	//AI last frame (blocked or distracted pose) also persists when coming
+	//AI back to rooms 22/25 - the flag survives room changes, so the pose
+	//AI is still shown on re-entry. Consistent with axeFellow, which the
+	//AI engine likewise never resets. Default (originalBehaviour=1) keeps
+	//AI the original's clear-on-room-change.
+	if (_gs.originalBehaviour && roomId != 22 && roomId != 25)
 		_gs.zombieVisible = 0;
 	if (roomId != 62)
 		_gs.woman1Visible = 0;

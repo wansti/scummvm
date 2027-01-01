@@ -1053,11 +1053,6 @@ void BlackjackGame::addCard(Card *hand, int &count, int slot, bool faceUp, int &
 	c.x = 0;
 	c.y = 0;
 	c.pres = 0;
-	//AI Suit selection per draw is not yet decoded — only 'C'
-	//AI (DS:0x1D36) and 'S' (DS:0x1D58) descriptors exist.
-	//AI TODO: decode the suit rule; alternating by rank counter
-	//AI is a placeholder, NOT verified against the original.
-	c.suit = (_rankCount[rank] & 1) ? 'S' : 'C';
 
 	//AI Value accumulation (lm 0x13b3-0x177c: handValue += cardValue,
 	//AI gated there by slot ownership).
@@ -1087,8 +1082,13 @@ void BlackjackGame::addCard(Card *hand, int &count, int slot, bool faceUp, int &
 //AI verified in the original). BJ builds the filename at runtime as
 //AI 'C' + rank label + '.PIX' (descriptors DS:0x1d36='C', DS:0x1d3c=
 //AI '.PIX', label var DS:0x1cae; build+BLOAD at lm 0x18cc-0x18e6).
-//AI The images carry the rank letter and pips; the suit is printed
-//AI as text separately (label strings, lm 0x1906/0x1932).
+//AI The images carry the rank letter and pips. No suit labels exist
+//AI in the original: DS:0x1D36 'C' is the card-filename prefix and
+//AI DS:0x1D58 'S' is the stand-command input string (compare at lm
+//AI 0x1997) - an earlier suit-label inference was a misreading, and
+//AI the engine's placeholder S/C card label was removed per user
+//AI request (blackjack ignores suits; user-confirmed absent in the
+//AI original).
 static void bjCardFile(int rank, char *buf, size_t bufSize) {
 	if (rank >= 2 && rank <= 10)
 		snprintf(buf, bufSize, "C%d.PIX", rank);
@@ -1102,12 +1102,11 @@ static void bjCardFile(int rank, char *buf, size_t bufSize) {
 //AI the bordered blank back — buffer 0x185C, PSET-drawn at every
 //AI card's final position on slide termination at lm 0xf0c), face-up
 //AI cards the C<rank>.PIX face image (28x29, fully covers the back at
-//AI the same position) plus the suit character as text. CARD.PIX
+//AI the same position). CARD.PIX
 //AI (28x21 diamond) is NOT a back — it is the tumbling slide image
 //AI (buffer 0x1870, XOR-drawn/erased per slide step, re-BLOADed after
 //AI every face draw at lm 0x196c-0x1978). Card positions are decoded
-//AI for the initial deal (see render()); the suit label print
-//AI position below is still approximate.
+//AI for the initial deal (see render()).
 static void bjDrawCard(GraphicsManager &g, const BlackjackGame::Card &c, int x, int y) {
 	if (!c.faceUp) {
 		g.drawSprite("CARD2.PIX", x, y);
@@ -1116,8 +1115,6 @@ static void bjDrawCard(GraphicsManager &g, const BlackjackGame::Card &c, int x, 
 	char file[16];
 	bjCardFile(c.rank, file, sizeof(file));
 	g.drawSprite(file, x, y);
-	char suit[2] = { c.suit, 0 };
-	g.drawText(x + 18, y + 2, suit, 0);	//AI approximate corner, TODO
 }
 
 void BlackjackGame::drawPresCard(GraphicsManager &g, const Card &c, int hand, int index) const {
@@ -1284,11 +1281,15 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 	//AI money/bet/hand values at a glance for testing the economy sync.
 	//AI Moved to row 20 = (0,266): on the blanked bottom strip, below
 	//AI the cards (y<=244) and the window frame (y=250), clear of the
-	//AI bet prompt rows 21-22 (y=280/294).
-	Common::String dealerStr = _holeRevealed
-		? Common::String::format("%d", _dealerValue) : Common::String("?");
-	g.drawText(0, 266, Common::String::format("Money: %d  Bet: %d  P: %d  D: %s",
-		_playerMoney, _bet, _playerValue, dealerStr.c_str()), 7);
+	//AI bet prompt rows 21-22 (y=280/294). Per user request only drawn
+	//AI when original behaviour is DISABLED (fixed mode):
+	//AI originalBehaviour=1 (default) hides it.
+	if (!_gs.originalBehaviour) {
+		Common::String dealerStr = _holeRevealed
+			? Common::String::format("%d", _dealerValue) : Common::String("?");
+		g.drawText(0, 266, Common::String::format("Money: %d  Bet: %d  P: %d  D: %s",
+			_playerMoney, _bet, _playerValue, dealerStr.c_str()), 7);
+	}
 }
 
 } // End of namespace Lasthalf

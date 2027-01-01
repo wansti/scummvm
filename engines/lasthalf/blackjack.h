@@ -63,7 +63,7 @@ class GraphicsManager;
 //AI dealer rule (stand on 17), showdown payouts, insurance amounts,
 //AI split/double bet arithmetic are decoded from the disassembly.
 //AI Still open (marked //AI TODO at the respective spots): exact
-//AI split flow order, suit selection per drawn card, deal-blackjack
+//AI split flow order, deal-blackjack
 //AI bonus payout, post-hand loop details, quit flow details. The
 //AI card slot->screen position mapping and the slide animation are
 //AI now decoded and implemented (see queuePres/render).
@@ -128,9 +128,6 @@ public:
 		int value;
 		int slot;
 		bool faceUp;
-		char suit; //AI 'C' or 'S' — only two suit descriptors exist
-		//AI (DS:0x1D36/0x1D58); the per-draw suit selection rule is
-		//AI not yet decoded (//AI TODO in drawCard).
 		//AI Slide animation (user-approved design): x/y are the
 		//AI decoded final landing position — deal origin
 		//AI DS:0x1C6E/0x1C72 = (65,110) plus steps*delta
@@ -154,7 +151,7 @@ public:
 	//AI 'P' split, 'D' double, 'Q' quit (case-insensitive). Confirmed
 	//AI from the input compares at lm 0x2211-0x2260: 'H'/'h'
 	//AI (DS:0x1F9C/0x1FA2), 'S'/'s' (DS:0x1D58/0x1FA8 — uppercase 'S'
-	//AI reuses the deduplicated suit descriptor DS:0x1D58, QB string
+	//AI reuses the deduplicated 'S' string descriptor DS:0x1D58, QB string
 	//AI constant dedup), 'P'/'p', 'D'/'d', 'q' (DS:0x1F9C-0x1FC6) —
 	//AI 'D' and 'q' are accepted although no prompt text mentions
 	//AI them in all variants. The original shows three prompt
