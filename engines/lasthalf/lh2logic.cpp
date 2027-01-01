@@ -575,23 +575,21 @@ static const char *const kOperate2ItemNames[19] = {
 	"COCONUT",			//AI 18 DS:0x3914 (shared ID 14)
 };
 
-//AI Strict-bounds rect test for the operate chain: the original compares
-//AI are strict on both sides (RT3F_159 capture trios). Common::Rect is
-//AI half-open (project convention accepts the 1px lower-edge deviation),
-//AI but this chain has abutting/overlapping rects (O5 x(80,120) vs O6
-//AI x(119,200) overlap at x=119; the panel edge at x=300) where the exact
-//AI bounds decide which rule fires, so the strict form is used here.
-static bool operate2InRect(int x, int y, int x1, int y1, int x2, int y2) {
-	return x > x1 && x < x2 && y > y1 && y < y2;
-}
+//AI Rect tests in this chain use Common::Rect::contains (half-open) like
+//AI the rest of the engine. The original's compares are strict on both
+//AI sides (RT3F_159 capture trios); the 1px left/top-edge deviation is
+//AI user-accepted, also where rects abut (MAP y(50,60) vs FLUTE y(60,80)
+//AI share the y=60 edge over x 305-320: at y=60 half-open fires FLUTE,
+//AI the original's strict bounds matched neither rule).
 
 //AI One selection block of the operate chain (lm 0xc5e4-0xcec4): item var
-//AI state + strict slot rect + selectedItem==0 (the latter checked once
-//AI for the whole section - every block in the original carries it).
+//AI state + slot rect (half-open contains) + selectedItem==0 (the latter
+//AI checked once for the whole section - every block in the original
+//AI carries it).
 struct Operate2SelectRule {
 	int32 LH2State::*var;	//AI guard var
 	int32 state;		//AI required var value
-	int x1, y1, x2, y2;	//AI strict slot rect
+	int x1, y1, x2, y2;	//AI slot rect (half-open contains)
 	int id;			//AI selectedItem ID assigned
 	int nameIdx;		//AI kOperate2ItemNames index assigned
 };
@@ -679,7 +677,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	//AI 4 = lit) + loader reload. NO message, NO turn, NO deselect in the
 	//AI original (jmp 0x2aa7 directly).
 	if (gs.selectedItem == 7 && gs.backgroundGroup == 6 && gs.group6Flag == 5 &&
-		operate2InRect(x, y, 50, 60, 100, 140)) {
+		Common::Rect(50, 60, 100, 140).contains(x, y)) {
 		gs.torch = 3;
 		r.graphicsReload = true;
 		return;
@@ -725,7 +723,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	//AI (covered by the inventory slot redraw - no anim frame needed) +
 	//AI deselect + loader reload (no turn). Also writes the write-only
 	//AI var DS:0x192e - not modeled.
-	if (operate2InRect(x, y, 400, 50, 430, 100) && gs.selectedItem == 6 &&
+	if (Common::Rect(400, 50, 430, 100).contains(x, y) && gs.selectedItem == 6 &&
 		gs.girlState == 1) {
 		gs.girlState = 2;
 		gs.selectedItem = 0;
@@ -738,7 +736,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	//AI (pending draw; the slot promotion settles it to 6 = mixed drink)
 	//AI + message + deselect + loader reload (no turn).
 	if (gs.selectedItem == 14 && gs.coconut == 4 &&
-		operate2InRect(x, y, 370, 60, 400, 90)) {
+		Common::Rect(370, 60, 400, 90).contains(x, y)) {
 		gs.coconut = 5;
 		gs.selectedItem = 0;
 		r.message = kOperate2PourRum;
@@ -756,7 +754,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	//AI direction), so with Original Behaviour enabled this rule is not
 	//AI emitted and the click falls through to the tail dispatcher.
 	if (!gs.originalBehaviour && gs.selectedItem == 15 && gs.coconut == 4 &&
-		gs.rum == 4 && operate2InRect(x, y, 330, 60, 350, 80)) {
+		gs.rum == 4 && Common::Rect(330, 60, 350, 80).contains(x, y)) {
 		gs.coconut = 5;
 		gs.selectedItem = 0;
 		r.message = kOperate2PourRum;
@@ -765,9 +763,10 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	}
 
 	//AI Panel boundary (lm 0xc4a0): clicks OUTSIDE the inventory panel
-	//AI (300<x<450, 20<y<110 strict) skip the carry check and selection
-	//AI blocks and go straight to the tail dispatcher (lm 0xcec7).
-	if (!operate2InRect(x, y, 300, 20, 450, 110)) {
+	//AI (300<x<450, 20<y<110 strict in the original; engine half-open
+	//AI contains = accepted 1px deviation) skip the carry check and
+	//AI selection blocks and go straight to the tail dispatcher (lm 0xcec7).
+	if (!Common::Rect(300, 20, 450, 110).contains(x, y)) {
 		operate2Tail(gs, r);
 		return;
 	}
@@ -792,7 +791,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		//AI Block 1 (lm 0xc56f): KEY - compound guard keyColor==1||==2
 		//AI (ORed capture trios, lm 0xc56f-0xc58a).
 		if ((gs.keyColor == 1 || gs.keyColor == 2) &&
-			operate2InRect(x, y, 300, 20, 350, 35)) {
+			Common::Rect(300, 20, 350, 35).contains(x, y)) {
 			operate2Select(gs, r, 1, 1);
 			return;
 		}
@@ -800,7 +799,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		for (int i = 0; i < ARRAYSIZE(kOperate2SelectRules); i++) {
 			const Operate2SelectRule &rule = kOperate2SelectRules[i];
 			if (gs.*(rule.var) == rule.state &&
-				operate2InRect(x, y, rule.x1, rule.y1, rule.x2, rule.y2)) {
+				Common::Rect(rule.x1, rule.y1, rule.x2, rule.y2).contains(x, y)) {
 				operate2Select(gs, r, rule.id, rule.nameIdx);
 				return;
 			}
@@ -808,14 +807,14 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		//AI Block 17 (lm 0xcd8d): VOLCANO GIRL - compound guard
 		//AI girlPresent!=0 (je-capture, lm 0xcd90-0xcd98) && girlState==5.
 		if (gs.girlPresent != 0 && gs.girlState == 5 &&
-			operate2InRect(x, y, 400, 50, 430, 100)) {
+			Common::Rect(400, 50, 430, 100).contains(x, y)) {
 			operate2Select(gs, r, 17, 17);
 			return;
 		}
 		//AI Block 18 (lm 0xce1c): LITTLE GIRL - compound guard
 		//AI girlState==1||2||3||4 (ORed, lm 0xce1c-0xce53).
 		if (gs.girlState >= 1 && gs.girlState <= 4 &&
-			operate2InRect(x, y, 400, 50, 430, 100)) {
+			Common::Rect(400, 50, 430, 100).contains(x, y)) {
 			operate2Select(gs, r, 10, 10);
 			return;
 		}
