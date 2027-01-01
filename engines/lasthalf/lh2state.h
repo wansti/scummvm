@@ -104,7 +104,10 @@ public:
 	int32 door94Fridge = 0;	//AI DS:0x1994 - room 94 (kitchen) refrigerator door
 	int32 beggarDoor = 0;	//AI DS:0x189e - room 49 (beggar) door: go rules
 	//AI block passage while <2 ("You can't walk through the door!"); ==2
-	//AI allows the move to room 50 and resets the var to 0. The open handler
+	//AI allows the move to room 50 and resets the var to 0 (lm 0x8ba3/
+	//AI 0x8c95 - confirmed original behaviour; the reset is skipped when
+	//AI Original Behaviour is disabled, user request: the door stays
+	//AI unlocked when backtracking). The open handler
 	//AI (lm 0xac50 chain) sets it 1->2; the EXAM2.EXE beggar puzzle also
 	//AI writes it (full value map not yet extracted).
 	//AI Engine-side addition (no original DS var): the room-49 open rules
@@ -117,6 +120,8 @@ public:
 	//AI composer redraws DOORCLSD.PIX unconditionally (its guard is
 	//AI room==49 only, lm 0x368b), so the closed door reappears while
 	//AI beggarDoor==2 - replicated by clearing this flag on room change.
+	//AI With Original Behaviour disabled the clear is skipped (user
+	//AI request), so the opened door stays visually open on re-entry.
 	int32 beggarDoorErased = 0;
 
 	//AI ----- Characters and events -----

@@ -228,8 +228,14 @@ void LH2Logic::runOpen(Room *room, int x, int y, CommandResult &r) {
 	//AI draw; the inventory slot promotion settles it to 4 = broken in half)
 	//AI + loader jump lm 0x2aa7. QUIRK (user-confirmed): the original rule
 	//AI has NO room or cursor-rect guard - any OPEN click anywhere opens
-	//AI the coconut, preempting every rule below it in the chain.
-	if (_gs.coconut == 2) {
+	//AI the coconut, preempting every rule below it in the chain (e.g.
+	//AI clicking the rum slot opens the coconut instead of the bottle).
+	//AI User request: with Original Behaviour disabled the coconut only
+	//AI opens when its own inventory slot is clicked directly (rect
+	//AI x(370,400) y(60,90), the same slot as the operate selection
+	//AI block), so clicks meant for the rules below reach them.
+	if (_gs.coconut == 2 &&
+		(_gs.originalBehaviour || Common::Rect(370, 60, 400, 90).contains(x, y))) {
 		_gs.coconut = 3;
 		r.graphicsReload = true;
 		return;
@@ -740,6 +746,24 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		return;
 	}
 
+	//AI RC-reverse (user request, Original Behaviour disabled only): mirror
+	//AI of RC - OPEN COCONUT (selectedItem==15) on the OPEN BOTTLE slot
+	//AI (rum==4, rect x(330,350) y(60,80) strict, the rum selection block's
+	//AI slot) -> the same pour effect as RC, so operating coconut on bottle
+	//AI and operating bottle on coconut have the same effect. The original
+	//AI chain has no such rule (RC only accepts selectedItem==14 on the
+	//AI coconut slot, and the shared ID-14 quirk cannot fire in this
+	//AI direction), so with Original Behaviour enabled this rule is not
+	//AI emitted and the click falls through to the tail dispatcher.
+	if (!gs.originalBehaviour && gs.selectedItem == 15 && gs.coconut == 4 &&
+		gs.rum == 4 && operate2InRect(x, y, 330, 60, 350, 80)) {
+		gs.coconut = 5;
+		gs.selectedItem = 0;
+		r.message = kOperate2PourRum;
+		r.graphicsReload = true;
+		return;
+	}
+
 	//AI Panel boundary (lm 0xc4a0): clicks OUTSIDE the inventory panel
 	//AI (300<x<450, 20<y<110 strict) skip the carry check and selection
 	//AI blocks and go straight to the tail dispatcher (lm 0xcec7).
@@ -1042,8 +1066,11 @@ const char *LH2Logic::enterRoom(int roomId) {
 	//AI lh2state.h): cleared when leaving room 49 - on re-entry the
 	//AI original's composer redraws DOORCLSD.PIX unconditionally (guard is
 	//AI room==49 only, lm 0x368b), so the closed door reappears while
-	//AI beggarDoor==2 (original quirk, replicated).
-	if (roomId != 49)
+	//AI beggarDoor==2 (original quirk, replicated). User request: with
+	//AI Original Behaviour disabled the flag survives room changes, so the
+	//AI opened door stays visually open when backtracking (the go-rule
+	//AI re-lock is gated off too, so beggarDoor==2 persists).
+	if (_gs.originalBehaviour && roomId != 49)
 		_gs.beggarDoorErased = 0;
 
 	//AI Game-2 room-entry mechanics for the room-3 wall (original

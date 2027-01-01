@@ -3222,9 +3222,14 @@ public:
 			r.incrementTurn = true;
 			return true;
 		}
-		//AI lm 0x8b9e
+		//AI lm 0x8b9e, action lm 0x8ba3: the original writes beggarDoor:=0
+		//AI (const DS:0x19c6) + currentRoom:=50 (const DS:0x1e74) + hub jump
+		//AI - walking through RE-LOCKS the door (confirmed original
+		//AI behaviour). User request: with Original Behaviour disabled the
+		//AI reset is skipped, so the door stays unlocked when backtracking.
 		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->beggarDoor == 2) {
-			_gs2->beggarDoor = 0;
+			if (_gs2->originalBehaviour)
+				_gs2->beggarDoor = 0;
 			r.targetRoom = 50;
 			r.incrementTurn = true;
 			return true;
@@ -3234,9 +3239,13 @@ public:
 			r.message = Command::kGoMsgCantWalk;
 			return true;
 		}
-		//AI lm 0x8c90
+		//AI lm 0x8c90, action lm 0x8c95: same re-lock write as lm 0x8ba3
+		//AI (beggarDoor:=0 + currentRoom:=50 + hub jump) - confirmed original
+		//AI behaviour; skipped with Original Behaviour disabled (user request:
+		//AI the door stays unlocked when backtracking).
 		if (Common::Rect(100, 80, 280, 200).contains(x, y) && _gs2->beggarDoor == 2) {
-			_gs2->beggarDoor = 0;
+			if (_gs2->originalBehaviour)
+				_gs2->beggarDoor = 0;
 			r.targetRoom = 50;
 			r.incrementTurn = true;
 			return true;
@@ -3555,11 +3564,11 @@ public:
 			r.startBlackjack = true;
 			return true;
 		}
-		//AI lm 0x9149 chain site 2 (strict rect x 200-280, y 20-180;
-		//AI consts DS:0x2392=200, DS:0x2eb4=280, DS:0x1ffa=20,
-		//AI DS:0x2d8e=180; same room marker gate): same DS:0x1954 := 1.0
-		//AI + CHAIN BJ.EXE (write not modeled, see above).
-		if (Common::Rect(200, 20, 280, 180).contains(x, y)) {
+		// Entrance to the blackjack room
+		// hotspot rectangle is off in the original engine, fixed here
+		if ((_gs2->originalBehaviour && Common::Rect(200, 20, 280, 180).contains(x, y))
+		   || (!_gs2->originalBehaviour && Common::Rect(275, 64, 289, 172).contains(x, y)))
+		{
 			r.startBlackjack = true;
 			return true;
 		}
