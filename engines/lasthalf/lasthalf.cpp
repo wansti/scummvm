@@ -309,6 +309,23 @@ Common::Error LasthalfEngine::run() {
 			_needRedraw = true;
 		}
 
+		//AI Game-2 blackjack slide animation (user-approved: 15ms/step
+		//AI constant, input blocked except mouse movement, outcomes
+		//AI deferred to the queue drain like the original).
+		//AI advanceAnim steps the presentation queue; a chain-back
+		//AI firing at drain is applied here (the input handler
+		//AI applies input-time chain-backs). Safe because the
+		//AI blackjack screen implies an active session (entry flow
+		//AI below) and applyBlackjackChainBack switches the screen
+		//AI back to kScreenGame, so the hook stops firing.
+		if (_currentScreen == kScreenBlackjack && gameID() == 2) {
+			BlackjackGame &bj = _lh2Logic.blackjack();
+			if (bj.advanceAnim(_system->getMillis()))
+				_needRedraw = true;
+			if (!bj.active())
+				applyBlackjackChainBack();
+		}
+
 		if (_needRedraw) {
 			updateDisplay();
 			_needRedraw = false;
@@ -535,6 +552,11 @@ void LasthalfEngine::updateDisplay() {
 		//AI and the right-hand panels stay intact.
 		_graphics->fillRect(0, 240, 640, 80, 0);
 		_lh2Logic.blackjack().render(*_graphics, _bjBetCode);
+		//AI User request: keep the cursor visible on the blackjack screen.
+		//AI renderGameScreen drew it before the minigame render, whose
+		//AI viewport and text-band blanks would erase it — re-draw on top
+		//AI so it tracks the mouse (handleMouseMove now updates it here).
+		_graphics->renderCursor(getPix("cursor.pix"), _cursorX, _cursorY);
 		break;
 	}
 
@@ -845,6 +867,15 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 	//AI (saving is blocked on this screen, loading resets the session).
 	if (_currentScreen == kScreenBlackjack) {
 		BlackjackGame &bj = _lh2Logic.blackjack();
+		if (bj.animating()) {
+			//AI User request B: during card slides all keyboard input
+			//AI is blocked (the original reads no input during draw
+			//AI passes, lm 0x885-0x1a43); mouse movement stays live
+			//AI via handleMouseMove and clicks are already ignored on
+			//AI this screen. This also blocks F9/F10 while sliding.
+			_needRedraw = true;
+			return;
+		}
 		if (kbd.keycode == Common::KEYCODE_F9 || kbd.keycode == Common::KEYCODE_F10) {
 			if (kbd.keycode == Common::KEYCODE_F9)
 				saveGameDialog();
@@ -1062,7 +1093,12 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 }
 
 void LasthalfEngine::handleMouseMove(int x, int y) {
-	if (_currentScreen == kScreenGame && !_endingTimer && !_lh2Ending.active()) {
+	//AI User request: the cursor stays live on the blackjack screen too —
+	//AI only clicks are ignored there (handleMouseClick); BJ.EXE takes
+	//AI keyboard input only, but the mouse cursor remains visible and
+	//AI movable like on every other screen.
+	if ((_currentScreen == kScreenGame || _currentScreen == kScreenBlackjack)
+		&& !_endingTimer && !_lh2Ending.active()) {
 		_cursorX = x;
 		_cursorY = y;
 		// confine the in-game cursor to the screen borders
@@ -1308,12 +1344,14 @@ void LasthalfEngine::applyBlackjackChainBack() {
 	//AI (const DS:0x19aa) — the session-win reward.
 	if (gs2.ring == 1)
 		gs2.ring = 2;
-	//AI 2. v1954 dispatch (lm 0x9f-0xb5): == 1.0 -> clear it
-	//AI (:= [DS:0x19c6] = 0.0) and jump to the turn hub (lm 0xafc);
-	//AI == 2.0 -> main loop directly. BJ never writes v1954, so the
-	//AI return always takes the == 1 path (LASTHALF set it before
-	//AI chaining): clear + one turn increment per session.
-	gs2.v1954 = 0;
+	//AI 2. Chain-return dispatch (original lm 0x9f-0xd1 on the shared
+	//AI DS:0x1954 code): == 1.0 -> clear + jump to the turn hub
+	//AI (lm 0xafc); == 2.0 -> main loop directly. BJ never writes the
+	//AI code, so the return always takes the == 1 path (LASTHALF set it
+	//AI before chaining): one turn increment per session. The engine
+	//AI hardcodes that path here (step 5 below); the DS:0x1954 variable
+	//AI itself is no longer modeled (v1954 removal, see lh2state.h) —
+	//AI nothing read it and both chained EXEs are implemented inline.
 	//AI 3. Chain-back message: the original prints it before
 	//AI CHAINing; the engine shows it in the game message area after
 	//AI the return. The "Room" print (win/quit paths) is skipped as
@@ -1371,12 +1409,12 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 			_lh2Ending.trigger(_system->getMillis(), gs2.girlState, gs2.girlPresent);
 		}
 		//AI Game-2 blackjack trigger (room-52 GO chain sites lm
-		//AI 0x90e6/0x914e, blackjack wire-in): the room rule already
-		//AI set v1954 := 1.0 like the original's chain sites; the
-		//AI original then CHAINs BJ.EXE mid-command (the go handler
-		//AI is abandoned — no post-command tail runs at entry; the
-		//AI turn hub runs on the chain RETURN, see
-		//AI applyBlackjackChainBack). Enter the session and switch
+		//AI 0x90e6/0x914e, blackjack wire-in): the original sets the
+		//AI CHAIN-return code DS:0x1954 := 1.0 and CHAINs BJ.EXE
+		//AI mid-command (the go handler is abandoned — no post-command
+		//AI tail runs at entry; the turn hub runs on the chain RETURN,
+		//AI see applyBlackjackChainBack). The DS:0x1954 write is not
+		//AI modeled (v1954 removal). Enter the session and switch
 		//AI screens directly (setScreen(kScreenGame) would re-run
 		//AI startNewGame; kScreenBlackjack has no such hook, but
 		//AI direct assignment matches the map-print/ending paths).

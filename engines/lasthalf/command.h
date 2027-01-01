@@ -158,8 +158,9 @@ struct CommandResult {
 	//AI (NSDMI), so no run* init block needs to touch it.
 	bool startEnding = false;
 	//AI Game-2 blackjack trigger (room-52 GO chain sites lm 0x90e6 /
-	//AI 0x914e): clicking the casino hotspots sets v1954 := 1.0 and
-	//AI CHAINs BJ.EXE in the original. Set by Room2_52::go;
+	//AI 0x914e): clicking the casino hotspots CHAINs BJ.EXE in the
+	//AI original (after setting the DS:0x1954 return code, not modeled
+	//AI — v1954 removal). Set by Room2_52::go;
 	//AI LasthalfEngine::applyPostAction enters the minigame
 	//AI (kScreenBlackjack) when set. False by default (NSDMI), so no
 	//AI run* init block needs to touch it.

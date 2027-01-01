@@ -125,6 +125,17 @@ void BlackjackGame::enterSession(int houseCode) {
 	_playerCount = _dealerCount = _splitCount = 0;
 	_playerValue = _dealerValue = _splitValue = 0;
 	_playerAces = _dealerAces = _splitAces = 0;
+	//AI Clear any in-flight slide animation / deferred outcome from
+	//AI a previous session.
+	_presCount = _presHead = _presStep = 0;
+	_presActive = false;
+	_presTickSet = false;
+	_defActive = false;
+	_defSetMsg = _defPrompt = _defReveal = false;
+	_defInsurance = _defSettle = _defSettleSplit = false;
+	_defPostHand = false;
+	_defPhase = kPhaseInactive;
+	_defMsg.clear();
 
 	//AI House bankroll from the chain string DS:0x1980 (lm 0x51-0xcf).
 	//AI No matching code leaves the bankroll unchanged (original
@@ -180,10 +191,12 @@ void BlackjackGame::enterSession(int houseCode) {
 
 	//AI Bet prompt (lm 0x72e): "You have " + money + " dollars left.     "
 	//AI then "ENTER YOUR BET:                        " (lm 0x761).
+	//AI The money line is NOT stored in _message — render() draws it
+	//AI at the original's row 21 (0,280) from the phase; in the
+	//AI original it is part of the bet-prompt print sequence
+	//AI (lm 0x72e-0x761), not a message-area text.
 	_phase = kPhaseBet;
-	_message = kMsgYouHave;
-	_message += Common::String::format("%d", _playerMoney);
-	_message += kMsgDollarsLeft;
+	_message.clear();
 	_lastResult = kResultNone;
 }
 
@@ -213,12 +226,14 @@ void BlackjackGame::submitBet(int dollars) {
 }
 
 void BlackjackGame::dealInitial() {
-	//AI Initial deal through the shared draw block, one card per
-	//AI pass of the deal loop (head lm 0x885): player slot 1,
-	//AI dealer slot 2 (upcard), player slot 3, dealer slot 4 (hole,
-	//AI face down). Slot ownership per the value-accumulation
-	//AI guards (lm 0x1715 player slots {1,3,5,6,7,8}, lm 0x177f
-	//AI dealer slots {2,4}).
+	//AI Initial deal in the original's pass order, one card per pass
+	//AI of the deal loop (head lm 0x885): pass 1 dealer slot 0 (the
+	//AI HOLE, face down — the post-draw face draw is skipped for
+	//AI slot 0 at lm 0x190f), pass 2 player slot 1, pass 3 dealer
+	//AI slot 2 (the face-up UPCARD), pass 4 player slot 3. Slot
+	//AI ownership per the value-accumulation guards: dealer slots
+	//AI {0,2} (lm 0x16ab -> total DS:0x1D1A), player slots
+	//AI {1,3,5,6,7,8} (lm 0x1715 -> DS:0x1D12).
 	_playerCount = _dealerCount = _splitCount = 0;
 	_playerValue = _dealerValue = _splitValue = 0;
 	_playerAces = _dealerAces = _splitAces = 0;
@@ -226,15 +241,38 @@ void BlackjackGame::dealInitial() {
 	_splitActive = false;
 	_doubled = false;
 	_insuranceFlag = 0;
+	//AI The original blanks the message line at every deal-pass loop
+	//AI head (lm 0x8aa-0x8bf: LOCATE row 19 col 1, print 38 spaces);
+	//AI outcome messages appear only after the draw pass (user
+	//AI request D: deferred to the presentation-queue drain).
+	_message.clear();
 
+	//AI Slide presentations queued per pass (decoded steps/deltas,
+	//AI see queuePres): pass 1 dealer hole 15 steps (+11,+7) ->
+	//AI (230,215); pass 2 player 15 steps (+7,+7) -> (170,215);
+	//AI pass 3 dealer upcard 13 steps (+11,+7) -> (208,201);
+	//AI pass 4 player 13 steps (+7,+7) -> (156,201).
+	addCard(_dealerCards, _dealerCount, 0, false, _dealerValue, _dealerAces);
+	queuePres(0, 0, 15, 11, 7);
 	addCard(_playerCards, _playerCount, 1, true, _playerValue, _playerAces);
+	queuePres(1, 0, 15, 7, 7);
 	addCard(_dealerCards, _dealerCount, 2, true, _dealerValue, _dealerAces);
-	//AI lm 0x11dc-0x120c: dealer upcard ace (slot 2, card value 11)
-	//AI sets the insurance flag DS:0x1D0E := 1.
-	if (_dealerCards[0].value == 11)
+	queuePres(0, 1, 13, 11, 7);
+	//AI lm 0x11dc-0x120c: the insurance check runs at pass 3 on the
+	//AI UPCARD (slot 2): raw card value 11 (ace) sets the flag
+	//AI DS:0x1D0E := 1. Tested on the rank because the original
+	//AI checks the value BEFORE the drawn-ace rule (lm 0x11dc
+	//AI precedes lm 0x120c) — with an ace hole, addCard would
+	//AI already have demoted an ace upcard to 1.
+	if (_dealerCards[1].rank == 14)
 		_insuranceFlag = 1;
 	addCard(_playerCards, _playerCount, 3, true, _playerValue, _playerAces);
-	addCard(_dealerCards, _dealerCount, 4, false, _dealerValue, _dealerAces);
+	queuePres(1, 1, 13, 7, 7);
+
+	//AI All outcomes below are deferred to the queue drain (user
+	//AI request D) — the original runs its post-draw checks only
+	//AI after the draw pass completes (lm 0x1ad8).
+	_defActive = true;
 
 	//AI Player 21 on the deal is checked before the insurance query
 	//AI (code order: deal-blackjack section lm 0x1ba9 precedes the
@@ -243,33 +281,41 @@ void BlackjackGame::dealInitial() {
 	//AI 1:1 (lm 0x2a47) and no 3:2 constant exists in DGROUP, so
 	//AI 1:1 is assumed here.
 	if (_playerValue == kBlackjack) {
-		_holeRevealed = true;
+		//AI Deferred: hole reveal (lm 0x2547 — also fixes the former
+		//AI engine bug where _holeRevealed was set without flipping
+		//AI the card's faceUp flag), message and post-hand. Money and
+		//AI _lastResult are logic, applied immediately as before.
+		_defReveal = true;
+		_defSetMsg = true;
 		if (_dealerValue == kBlackjack) {
 			//AI 21 vs 21: the showdown's push check (dealer ==
 			//AI player) precedes the blackjack checks (lm 0x2994-0x2acc).
-			setMessage(kMsgPush);
+			_defMsg = kMsgPush;
 			_lastResult = kResultPush;
 		} else {
 			_playerMoney += _bet;
-			_message = kMsgPlayerGets;
-			_message += kMsgBlackjack;
+			_defMsg = kMsgPlayerGets;
+			_defMsg += kMsgBlackjack;
 			_lastResult = kResultPlayerBlackjack;
 		}
-		_phase = kPhaseSettle;
-		postHand();
+		_defPostHand = true;
+		deferApply();
 		return;
 	}
 
 	if (_insuranceFlag == 1) {
 		//AI lm 0x1e6f checks flag == 1, lm 0x1eb1 prints
 		//AI "INSURANCE? [Y/N]" and lm 0x1ec6 reads the answer.
-		_phase = kPhaseInsurance;
-		setMessage(kMsgInsuranceQuery);
+		_defPhase = kPhaseInsurance;
+		_defSetMsg = true;
+		_defMsg = kMsgInsuranceQuery;
+		deferApply();
 		return;
 	}
 
-	_phase = kPhasePlayer;
-	updatePrompt();
+	_defPhase = kPhasePlayer;
+	_defPrompt = true;
+	deferApply();
 }
 
 void BlackjackGame::updatePrompt(bool append) {
@@ -357,12 +403,19 @@ void BlackjackGame::playerAction(char action) {
 		const int slot = 3 + _playerCount; //AI slots 5,6,7,8 for hits
 		if (_phase == kPhasePlayerSplit) {
 			addCard(_splitCards, _splitCount, slot, true, _splitValue, _splitAces);
+			//AI Split-hand hit slide: phase-3/4 dispatch table
+			//AI (lm 0xd39) gives steps [11,8,7] for the 1st/2nd/3rd
+			//AI hit, delta (+4,+7) for split hand 2 (lm 0xaca).
+			const int idx = _splitCount - 1;
+			static const int kSplitHitSteps[3] = { 11, 8, 7 };
+			const int steps = (idx - 2 < 3) ? kSplitHitSteps[idx - 2] : 7;
+			queuePres(2, idx, steps, 4, 7);
+			_defActive = true;
 			if (_splitValue > kBlackjack) {
-				_message = kMsgSplit1Busts;
-				_lastResult = kResultPlayerBust;
-				_phase = kPhaseSettle;
-				settleSplit();
-				postHand();
+				_lastResult = kResultPlayerBust; //AI logic, immediate
+				_defSettleSplit = true;
+				_defPostHand = true;
+				deferApply();
 				return;
 			}
 			//AI 5-card charlie check applies to the hand being played
@@ -371,34 +424,50 @@ void BlackjackGame::playerAction(char action) {
 			if (_splitCount >= 5) {
 				_splitValue += 0; //AI placeholder, see TODO above
 			}
-			updatePrompt();
+			_defPrompt = true;
+			deferApply();
 			return;
 		}
 		addCard(_playerCards, _playerCount, slot, true, _playerValue, _playerAces);
-		if (_playerValue > kBlackjack) {
-			//AI Player busts immediately (lm 0x1d90 region prints
-			//AI " PLAYER BUSTS!" during play; showdown variant at
-			//AI lm 0x2994 settles money -= bet).
-			_playerMoney -= _bet;
-			_message = kMsgPlayerBustsDeal;
-			_lastResult = kResultPlayerBust;
-			_phase = kPhaseSettle;
-			postHand();
-			return;
-		}
-		if (_playerCount >= 5) {
+		//AI Main-hand hit slide: steps = 15 - 2*idx (slot 5 -> 11
+		//AI steps T10, slot 6 -> 9 U1, slot 7 -> 7 U2, slot 8 -> 5
+		//AI U3), delta (+7,+7) (lm 0xbbd).
+		const int idx = _playerCount - 1;
+		queuePres(1, idx, 15 - 2 * idx, 7, 7);
+		//AI Outcome deferred to the queue drain (user request D),
+		//AI in the original's post-draw check order (lm 0x1ad8):
+		//AI 21 first, then bust, then 5-card charlie.
+		_defActive = true;
+		if (_playerValue == kBlackjack) {
+			//AI NEW behavior fix: the original jumps straight to the
+			//AI hole reveal + showdown on 21 (lm 0x1ae4 -> 0x2547) —
+			//AI NO dealer draws; the engine previously let the player
+			//AI keep hitting at 21.
+			_defReveal = true;
+			_defSettle = true;
+			_defPostHand = true;
+		} else if (_playerValue > kBlackjack) {
+			//AI Bust also routes through the reveal (lm 0x1b19 ->
+			//AI 0x2547) and the showdown settles money -= bet; the
+			//AI engine previously settled directly without revealing
+			//AI the hole.
+			_defReveal = true;
+			_defSettle = true;
+			_defPostHand = true;
+		} else if (_playerCount >= 5) {
 			//AI 5-card charlie (lm 0x213e/0x2156): "5 CARD CHARLIE!"
 			//AI + "  YOU WIN!", money += bet (lm 0x215c-0x2167).
 			_playerMoney += _bet;
-			_message = kMsgCharlie;
-			_message += ' ';
-			_message += kMsgYouWin;
+			_defSetMsg = true;
+			_defMsg = kMsgCharlie;
+			_defMsg += ' ';
+			_defMsg += kMsgYouWin;
 			_lastResult = kResultCharlie;
-			_phase = kPhaseSettle;
-			postHand();
-			return;
+			_defPostHand = true;
+		} else {
+			_defPrompt = true;
 		}
-		updatePrompt();
+		deferApply();
 		return;
 	}
 	case 'S':
@@ -447,6 +516,14 @@ void BlackjackGame::playerAction(char action) {
 		//AI replacement for each hand (standard split; original
 		//AI draw order not yet verified).
 		_splitCards[0] = _playerCards[1];
+		//AI Pin the moved card's presentation to the engine's
+		//AI current split row: the original's re-positioning of the
+		//AI moved card is NOT yet decoded (lm 0x2ef9-0x2f33 is
+		//AI RT-call-desynced; hints: posY += 30.0, DS:0x1A38).
+		//AI TODO: verify the split layout against the original.
+		_splitCards[0].x = 142;
+		_splitCards[0].y = 187;
+		_splitCards[0].pres = 2;
 		_splitCount = 1;
 		_playerCount = 1;
 		_splitValue = _splitCards[0].value;
@@ -454,9 +531,19 @@ void BlackjackGame::playerAction(char action) {
 		_playerValue = _playerCards[0].value;
 		_playerAces = (_playerCards[0].value == 11) ? 1 : 0;
 		addCard(_playerCards, _playerCount, 5, true, _playerValue, _playerAces);
+		//AI Split draw A (hand 1): slot 4/phase 1 -> 13 steps
+		//AI (+7,+7), lands (156,201) (lm 0xd39 slot{4,5} k>12).
+		queuePres(1, 1, 13, 7, 7);
 		addCard(_splitCards, _splitCount, 6, true, _splitValue, _splitAces);
+		//AI Split draw B (hand 2): slot 5/phase 2 -> 13 steps
+		//AI (+4,+7), lands (117,201) (dispatch T2 lm 0x9df).
+		queuePres(2, 1, 13, 4, 7);
 		_phase = kPhasePlayer;
-		updatePrompt();
+		//AI Defer the prompt until both replacement cards have
+		//AI landed (user request D).
+		_defActive = true;
+		_defPrompt = true;
+		deferApply();
 		return;
 	}
 	case 'D':
@@ -487,23 +574,25 @@ void BlackjackGame::playerAction(char action) {
 		}
 		_bet *= 2;
 		_doubled = true;
+		//AI "BET GOES UP TO n DRS!" prints at the handler BEFORE the
+		//AI draw in the original (lm 0x3195-0x31c6 precede the jmp to
+		//AI the draw loop head 0x885 at lm 0x3213) — immediate is
+		//AI correct here, unlike the post-draw outcomes.
 		_message = kMsgBetGoesUp;
 		_message += ' ';
 		_message += kMsgTo;
 		_message += Common::String::format("%d", _bet);
 		_message += kMsgDrs;
 		addCard(_playerCards, _playerCount, 5, true, _playerValue, _playerAces);
-		//AI After the double card the hand is settled immediately
-		//AI (one card only); bust settles as a loss.
+		//AI Double draw slide: slot 5 -> T10 (k>10) = 11 steps,
+		//AI delta (+7,+7), lands (142,187).
+		queuePres(1, _playerCount - 1, 11, 7, 7);
+		//AI Original: after the double card the flow goes straight to
+		//AI the dealer hub via the auto-stand flag [0x1D5E] (lm
+		//AI 0x19fd-0x1a1d) — NO bust/21 check runs after the double
+		//AI card; the showdown settles it. NEW: removed the engine's
+		//AI immediate bust check (behavior fix).
 		_phase = kPhaseDealer;
-		if (_playerValue > kBlackjack) {
-			_playerMoney -= _bet;
-			_message = kMsgPlayerBustsDeal;
-			_lastResult = kResultPlayerBust;
-			_phase = kPhaseSettle;
-			postHand();
-			return;
-		}
 		playDealer();
 		return;
 	}
@@ -539,12 +628,12 @@ void BlackjackGame::confirmQuit(bool yes) {
 	_phase = _quitReturnPhase;
 	if (_phase == kPhasePlayer || _phase == kPhasePlayerSplit)
 		updatePrompt();
-	else if (_phase == kPhaseBet) {
-		_message = kMsgYouHave;
-		_message += Common::String::format("%d", _playerMoney);
-		_message += kMsgDollarsLeft;
-	} else if (_phase == kPhaseInsurance)
+	else if (_phase == kPhaseInsurance)
 		setMessage(kMsgInsuranceQuery);
+	//AI kPhaseBet needs no message here: render() draws the money line
+	//AI and the bet prompt from the phase (original rows 21-22,
+	//AI lm 0x731/0x755); _message keeps "ARE YOU SURE?" like the
+	//AI original's message area keeps its text after the query.
 }
 
 //AI Quit request from any active phase (engine ESC convenience —
@@ -559,56 +648,187 @@ void BlackjackGame::requestQuit() {
 	setMessage(kMsgAreYouSure);
 }
 
-void BlackjackGame::playDealer() {
-	//AI Dealer play (lm 0x24b8-0x2544): reveal the hole card, then
-	//AI hit while dealerValue < 17 (stand threshold DS:0x19DA = 17),
-	//AI stand at >= 17. The [0x1C8E] == 11/12/13 checks between the
-	//AI draw jumps only route the draw path (position/image select)
-	//AI and are not yet fully decoded (//AI TODO).
-	_holeRevealed = true;
-	_dealerCards[1].faceUp = true;
-	_dealerCards[1].slot = kSlotDealerHole; //AI reveal marker lm 0x2441-0x2458
+//AI ----- slide animation (user-approved design) -----
 
-	//AI Insurance resolution at hole reveal (standard flow; the
-	//AI original's settlement code lm 0x3228-0x33bc sits after the
-	//AI dealer loop in code order — exact timing //AI TODO):
-	//AI dealer blackjack -> insurance wins, pays fn171(insBet)
-	//AI (x2, i.e. 2:1, lm 0x3312-0x331c) with "BLACKJACK!" +
-	//AI "YOU WIN " + n + "DOLLAR(S)."; otherwise insurance loses,
-	//AI money -= insBet (lm 0x33b4-0x33bc) with "INSURANCE" +
-	//AI "LOSSED!".
-	if (_insuranceTaken) {
-		if (_dealerValue == kBlackjack) {
-			_playerMoney += 2 * _insuranceBet;
-			_message = kMsgInsuranceBlackjack;
-			_message += ' ';
-			_message += kMsgYouWinSpace;
-			_message += Common::String::format("%d", 2 * _insuranceBet);
-			_message += kMsgDollars;
-			_lastResult = kResultInsuranceWin;
-		} else {
-			_playerMoney -= _insuranceBet;
-			_message = kMsgInsurance;
-			_message += ' ';
-			_message += kMsgLossed;
-			_lastResult = kResultInsuranceLose;
+BlackjackGame::Card &BlackjackGame::cardAt(int hand, int index) {
+	switch (hand) {
+	case 0: return _dealerCards[index];
+	case 1: return _playerCards[index];
+	default: return _splitCards[index];
+	}
+}
+
+void BlackjackGame::queuePres(int hand, int index, int steps, int dx, int dy) {
+	//AI Final landing position: deal origin DS:0x1C6E/0x1C72 =
+	//AI (65,110) plus steps*delta (position init lm 0x92b, delta
+	//AI applied before the termination check each iteration, so the
+	//AI terminating iteration's delta IS included — lm 0x93d-0xeb2).
+	Card &c = cardAt(hand, index);
+	c.x = 65 + steps * dx;
+	c.y = 110 + steps * dy;
+	c.pres = 0;
+	if (_presCount >= 16)
+		return; //AI safety; never hit (max ~7 entries per action)
+	PresEntry &e = _presQueue[_presCount++];
+	e.hand = hand;
+	e.index = index;
+	e.steps = steps;
+	e.dx = dx;
+	e.dy = dy;
+	if (!_presActive) {
+		_presActive = true;
+		_presHead = 0;
+		_presStep = 0;
+		_presTickSet = false;
+		cardAt(_presQueue[0].hand, _presQueue[0].index).pres = 1;
+	}
+}
+
+bool BlackjackGame::advanceAnim(uint32 now) {
+	if (!_presActive)
+		return false;
+	if (!_presTickSet) {
+		//AI First frame: anchor the step clock and show the diamond
+		//AI at the origin (step 0).
+		_presTick = now;
+		_presTickSet = true;
+		return true;
+	}
+	bool changed = false;
+	int catchUp = 0;
+	while (_presActive && now >= _presTick && catchUp++ < 60) {
+		_presTick += kBjAnimStepMs;
+		_presStep++;
+		changed = true;
+		const PresEntry &e = _presQueue[_presHead];
+		if (_presStep >= e.steps) {
+			//AI Slide terminates: the back is PSET-drawn at the final
+			//AI position and the face over it (lm 0xf0c/0x18cc) —
+			//AI the engine marks the card landed (pres = 2).
+			cardAt(e.hand, e.index).pres = 2;
+			_presHead++;
+			_presStep = 0;
+			if (_presHead >= _presCount) {
+				_presActive = false;
+				_presCount = _presHead = 0;
+				applyDeferred();
+			} else {
+				const PresEntry &n = _presQueue[_presHead];
+				cardAt(n.hand, n.index).pres = 1;
+			}
 		}
-		_insuranceTaken = false;
 	}
+	return changed;
+}
 
-	//AI Dealer blackjack ends the hand immediately (showdown
-	//AI dealer == 21 branch, lm 0x2a47 region).
-	if (_dealerValue == kBlackjack) {
-		settle();
-		postHand();
+void BlackjackGame::applyDeferred() {
+	if (!_defActive)
 		return;
-	}
+	_defActive = false;
+	//AI Order mirrors the original's post-draw path (lm 0x1ad8 ->
+	//AI 0x2547 reveal -> insurance lm 0x2611 -> showdown lm 0x2994
+	//AI -> post-hand lm 0x2b2c). Paths never combine _defPhase with
+	//AI _defSettle/_defPostHand.
+	if (_defSetMsg)
+		_message = _defMsg;
+	if (_defReveal)
+		revealHole();
+	if (_defInsurance)
+		resolveInsurance();
+	if (_defSettle)
+		settle();
+	if (_defSettleSplit)
+		settleSplit();
+	if (_defPhase != kPhaseInactive)
+		_phase = _defPhase;
+	if (_defPrompt)
+		updatePrompt();
+	if (_defPostHand)
+		postHand();
+	_defSetMsg = false;
+	_defMsg.clear();
+	_defPrompt = false;
+	_defReveal = false;
+	_defInsurance = false;
+	_defSettle = false;
+	_defSettleSplit = false;
+	_defPostHand = false;
+	_defPhase = kPhaseInactive;
+}
 
+void BlackjackGame::revealHole() {
+	//AI lm 0x2547: BLOAD "C"+hole label+".PIX" into buffer 0x1870
+	//AI and PSET at the recorded hole position DS:0x1932/0x1D44 —
+	//AI the engine flips the card in place (same position, no
+	//AI movement). The original reaches this only when the dealer
+	//AI stands (>= 17, hub jmp 0x2538) or the player busts/has 21
+	//AI (lm 0x1b16/0x1b4b) — i.e. AFTER the dealer's draws.
+	_holeRevealed = true;
+	_dealerCards[0].faceUp = true;
+	_dealerCards[0].slot = kSlotDealerHole; //AI reveal marker lm 0x2441-0x2458
+}
+
+void BlackjackGame::resolveInsurance() {
+	//AI Insurance settlement (standard flow; the original's
+	//AI settlement code lm 0x3228-0x33bc sits after the dealer loop
+	//AI in code order — exact timing //AI TODO), reached from the
+	//AI reveal path lm 0x2611 -> 0x2c94: dealer blackjack ->
+	//AI insurance wins, pays fn171(insBet) (x2, i.e. 2:1, lm
+	//AI 0x3312-0x331c) with "BLACKJACK!" + "YOU WIN " + n +
+	//AI "DOLLAR(S)."; otherwise insurance loses, money -= insBet
+	//AI (lm 0x33b4-0x33bc) with "INSURANCE" + "LOSSED!".
+	if (!_insuranceTaken)
+		return;
+	if (_dealerValue == kBlackjack) {
+		_playerMoney += 2 * _insuranceBet;
+		_message = kMsgInsuranceBlackjack;
+		_message += ' ';
+		_message += kMsgYouWinSpace;
+		_message += Common::String::format("%d", 2 * _insuranceBet);
+		_message += kMsgDollars;
+		_lastResult = kResultInsuranceWin;
+	} else {
+		_playerMoney -= _insuranceBet;
+		_message = kMsgInsurance;
+		_message += ' ';
+		_message += kMsgLossed;
+		_lastResult = kResultInsuranceLose;
+	}
+	_insuranceTaken = false;
+}
+
+void BlackjackGame::playDealer() {
+	//AI Dealer play, ORIGINAL ORDER (hub lm 0x2398-0x2544, reveal
+	//AI lm 0x2547): the dealer draws while the hole is still FACE
+	//AI DOWN; the reveal, insurance settlement and showdown happen
+	//AI only when the dealer stands (>= 17, hub jmp 0x2538 ->
+	//AI 0x2547) — all deferred to the presentation-queue drain
+	//AI (user request D). NEW behavioral fix vs the previous engine
+	//AI order (which revealed first): verified in the disassembly —
+	//AI the hub's dealer-draw jumps (lm 0x24dc/0x2503/0x252a/0x2544)
+	//AI all precede the only reveal site (lm 0x2547); jumps to
+	//AI 0x2547 exist only from 0x1b16/0x1b4b/0x2538/0x334b.
+	_phase = kPhaseDealer;
 	while (_dealerValue < kDealerStand && _dealerCount < 8) {
 		addCard(_dealerCards, _dealerCount, 5 + _dealerCount, true, _dealerValue, _dealerAces);
+		const int idx = _dealerCount - 1;
+		//AI Dealer draw steps cycle [11,9,7,5] with ctr 10..13
+		//AI (T10/U1/U2/U3); the hub resets ctr := 10 when the dealer
+		//AI still draws past ctr 13 (lm 0x252d-0x2544), so card
+		//AI idx 6+ repeats the cycle and stacks on the earlier
+		//AI landing spot (original quirk, replicated via & 3).
+		static const int kDealerSteps[4] = { 11, 9, 7, 5 };
+		queuePres(0, idx, kDealerSteps[(idx - 2) & 3], 11, 7);
 	}
-	settle();
-	postHand();
+	//AI Deferred: reveal + insurance + showdown + post-hand, applied
+	//AI when the queue drains (immediately if the dealer already
+	//AI stands and no card was queued).
+	_defActive = true;
+	_defReveal = true;
+	_defInsurance = true;
+	_defSettle = true;
+	_defPostHand = true;
+	deferApply();
 }
 
 void BlackjackGame::settle() {
@@ -750,9 +970,11 @@ void BlackjackGame::postHand() {
 		return;
 	}
 	_phase = kPhaseBet;
-	_message = kMsgYouHave;
-	_message += Common::String::format("%d", _playerMoney);
-	_message += kMsgDollarsLeft;
+	//AI Money line rendered by render() at row 21 from the phase (see
+	//AI enterSession); _message deliberately keeps the previous text
+	//AI (e.g. "NEW DECK!" or the showdown message) — the original's
+	//AI message area keeps its text across the post-hand re-entry
+	//AI (lm 0x2d5a -> 0x297).
 	_lastResult = kResultNone;
 }
 
@@ -768,8 +990,9 @@ void BlackjackGame::chainBack(Result result) {
 	//AI (money DS:0x18de, ring DS:0x18d6, visited DS:0x18da) alongside
 	//AI the RND seed — the original's CHAIN shares the COMMON block
 	//AI both ways. The engine's chain-back handler then applies
-	//AI LASTHALF's return path (ring promotion 1->2 lm 0x59, v1954
-	//AI clear lm 0xad, turn hub lm 0xafc).
+	//AI LASTHALF's return path (ring promotion 1->2 lm 0x59, DS:0x1954
+	//AI clear lm 0xad — variable no longer modeled, v1954 removal —,
+	//AI turn hub lm 0xafc).
 	_gs.money = _playerMoney;
 	_gs.ring = _ring;
 	_gs.bjVisited = _visited ? 1 : 0;
@@ -825,6 +1048,11 @@ void BlackjackGame::addCard(Card *hand, int &count, int slot, bool faceUp, int &
 	c.value = value;
 	c.slot = slot;
 	c.faceUp = faceUp;
+	//AI Presentation state: hidden until queuePres assigns the
+	//AI decoded landing position and queues the slide.
+	c.x = 0;
+	c.y = 0;
+	c.pres = 0;
 	//AI Suit selection per draw is not yet decoded — only 'C'
 	//AI (DS:0x1D36) and 'S' (DS:0x1D58) descriptors exist.
 	//AI TODO: decode the suit rule; alternating by rank counter
@@ -870,18 +1098,19 @@ static void bjCardFile(int rank, char *buf, size_t bufSize) {
 	}
 }
 
-//AI Draw one card at (x, y): face-down cards use CARD.PIX (28x21, the
-//AI diagonal-striped back — buffer B's default content, re-BLOADed
-//AI after every face-up draw at lm 0x196c-0x1978), face-up cards the
-//AI C<rank>.PIX face image plus the suit character as text.
-//AI TODO: exact card positions (slot->position dispatch
-//AI lm 0x999-0xf15 writes x/y vars DS:0x188e/0x1892, blitted pointer-
-//AI mode at lm 0x1944) and the suit label print position are not yet
-//AI decoded — rows/corners below are APPROXIMATE, refine against a
-//AI screenshot of the original.
+//AI Draw one card at (x, y): face-down cards use CARD2.PIX (28x29,
+//AI the bordered blank back — buffer 0x185C, PSET-drawn at every
+//AI card's final position on slide termination at lm 0xf0c), face-up
+//AI cards the C<rank>.PIX face image (28x29, fully covers the back at
+//AI the same position) plus the suit character as text. CARD.PIX
+//AI (28x21 diamond) is NOT a back — it is the tumbling slide image
+//AI (buffer 0x1870, XOR-drawn/erased per slide step, re-BLOADed after
+//AI every face draw at lm 0x196c-0x1978). Card positions are decoded
+//AI for the initial deal (see render()); the suit label print
+//AI position below is still approximate.
 static void bjDrawCard(GraphicsManager &g, const BlackjackGame::Card &c, int x, int y) {
 	if (!c.faceUp) {
-		g.drawSprite("CARD.PIX", x, y);
+		g.drawSprite("CARD2.PIX", x, y);
 		return;
 	}
 	char file[16];
@@ -889,6 +1118,26 @@ static void bjDrawCard(GraphicsManager &g, const BlackjackGame::Card &c, int x, 
 	g.drawSprite(file, x, y);
 	char suit[2] = { c.suit, 0 };
 	g.drawText(x + 18, y + 2, suit, 0);	//AI approximate corner, TODO
+}
+
+void BlackjackGame::drawPresCard(GraphicsManager &g, const Card &c, int hand, int index) const {
+	if (c.pres == 0)
+		return; //AI queued, not yet visible
+	if (c.pres == 2) {
+		bjDrawCard(g, c, c.x, c.y);
+		return;
+	}
+	//AI pres == 1 (sliding): only the queue head is mid-slide; draw
+	//AI the CARD.PIX diamond at origin (65,110) + step*delta. The
+	//AI original XOR-draws/erases the diamond per step (lm 0x93d-
+	//AI 0xeb2); the engine's full redraw just draws it at the
+	//AI current step position.
+	if (!_presActive || _presHead >= _presCount)
+		return;
+	const PresEntry &e = _presQueue[_presHead];
+	if (e.hand != hand || e.index != index)
+		return;
+	g.drawSprite("CARD.PIX", 65 + _presStep * e.dx, 110 + _presStep * e.dy);
 }
 
 void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
@@ -900,33 +1149,57 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 	//AI inside it; the right-hand panels stay visible like the original.
 	g.fillRect(1, 20, 288, 230, 0);
 
-	//AI Title print (lm 0x1c7 prints 'Blackjack Table' DS:0x1a66 after
-	//AI the viewport setup; exact LOCATE not decoded — approximate).
-	g.drawText(8, 24, kMsgTitle, 15);
+	//AI White frame around the BJ window — empirically measured from
+	//AI the dosbox original (screenshot pixel measurement, scale 3.0):
+	//AI a 1px EGA-white (15) rectangle outline at exactly
+	//AI (1,20)-(288,250), i.e. the entry VIEW SCREEN bounds (entry
+	//AI triple lm 0x116-0x138; the fn134 operand semantics are not
+	//AI fully decoded). This is NOT the game-1 room-pic frame
+	//AI (289x167 at the same origin) — it is 230px tall and matches
+	//AI the BJ viewport. Drawn after the blank, which covers the
+	//AI top/left/right edges (the bottom edge y=250 lies outside it).
+	g.drawRect(1, 20, 288, 231, 15);
+
+	//AI Title print — decoded: the original prints 'Blackjack Table'
+	//AI (DS:0x1A66) at LOCATE row 1 col 1 = pixel (0,2) (lm 0x1bb-0x1d0,
+	//AI the only reference to the string), overwriting the room name in
+	//AI the same cell row (room 52's name is 'Room' per the LASTHALF
+	//AI name switch chain, lm 0x0b42-0x0c40). Graphics-mode PRINT writes
+	//AI whole cells including background, so the cell row is blanked
+	//AI first; the border art in x=0..120, y=0..13 is blank anyway
+	//AI (verified against LASTHAF1.PIX — the decorative band starts at
+	//AI y=14), and the inventory/commands labels sit at x>=296.
+	g.fillRect(0, 0, 120, 14, 0);
+	g.drawText(0, 2, kMsgTitle, 15);
 
 	//AI Dealer figure — blit position decoded from the entry sequence
 	//AI (lm 0x1f3-0x206: pos (2,21), buffer 0x1852 PSET).
 	g.drawSprite("HOOD.PIX", 2, 21);
+	//AI Dealer-frame patch (user request C): the deal-loop head
+	//AI re-PSETs DEAL1.PIX (buffer 0x1852, reloaded after HOOD) at
+	//AI (44,21) every pass (lm 0x8c4-0x8e2). Pixel-compared against
+	//AI the dosbox original, DEAL1.PIX is a 99.7% identical patch of
+	//AI HOOD.PIX's figure region — visually a no-op in the engine's
+	//AI full-redraw model, drawn for pixel fidelity. DEAL2.PIX is
+	//AI dead code in the original (condition var DS:0x1C6A = 0.0,
+	//AI never written), so it is not drawn.
+	g.drawSprite("DEAL1.PIX", 44, 21);
 
-	//AI Hand rows (APPROXIMATE — see the TODO above; the decoded card
-	//AI origin is (65,110), DS:0x1C6E/0x1C72, hand assignment unknown).
-	const int cardStep = 30;	//AI 28px card + 2px gap (approximate)
-	int x = 150;
-	for (int i = 0; i < _dealerCount; i++) {
-		bjDrawCard(g, _dealerCards[i], x, 95);
-		x += cardStep;
-	}
-	x = 65;
-	for (int i = 0; i < _playerCount; i++) {
-		bjDrawCard(g, _playerCards[i], x, 150);
-		x += cardStep;
-	}
+	//AI Card drawing, presentation-state aware (slide animation):
+	//AI pres 0 = queued, not yet visible; pres 1 = sliding — the
+	//AI CARD.PIX diamond (28x21, XOR-drawn per step in the original,
+	//AI lm 0x93d-0xeb2) at the animated position origin +
+	//AI step*delta; pres 2 = landed — back (CARD2.PIX) plus face at
+	//AI the decoded final position. Cards are drawn in deal order so
+	//AI later cards overlap on top (user-confirmed overlaps: player
+	//AI half width/height, dealer ~21% width / half height).
+	for (int i = 0; i < _dealerCount; i++)
+		drawPresCard(g, _dealerCards[i], 0, i);
+	for (int i = 0; i < _playerCount; i++)
+		drawPresCard(g, _playerCards[i], 1, i);
 	if (_splitActive) {
-		x = 65;
-		for (int i = 0; i < _splitCount; i++) {
-			bjDrawCard(g, _splitCards[i], x, 200);
-			x += cardStep;
-		}
+		for (int i = 0; i < _splitCount; i++)
+			drawPresCard(g, _splitCards[i], 2, i);
 	}
 
 	//AI Money stack + ring column next to the dealer (user-verified in
@@ -949,9 +1222,8 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 	//AI entry/re-entry); the original also draws it at (400,30) there
 	//AI (lm 0x4d9-0x4f5), but the engine chains back immediately and
 	//AI (400,30) lies outside the BJ viewport blank, so that draw is
-	//AI not replicated. Drawn after the card rows so the decoded
-	//AI column stays visible over the approximate dealer card row
-	//AI (card positions are still TODO).
+	//AI not replicated. The column (y 90-120) no longer overlaps the
+	//AI decoded card rows (y 201+), so draw order is irrelevant.
 	int bills = 0;
 	int ringY = -1;
 	if (_playerMoney <= kFirstVisitMoney) {
@@ -968,25 +1240,42 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 	if (ringY >= 0)
 		g.drawSprite("RING.PIX", 140, ringY);
 
-	//AI Message area (140,21)-(287,80) — confirmed via the VIEW SCREEN
-	//AI triple at lm 0x1fcd-0x1fe0 (pair-prompt path).
+	//AI Message area: the original prints at row 3 col 19 = pixel
+	//AI (144,28) (LOCATE decode, e.g. lm 0x1ff5/0x2195/0x1ea2), lines
+	//AI at 14px pitch (rows 3-5), inside the VIEW SCREEN
+	//AI (140,21)-(287,80) — wrap at its right edge x=287.
 	if (!_message.empty())
-		g.drawTextWrap(140, 21, 147, _message, 15);
+		g.drawTextWrap(144, 28, 143, _message, 15);
 
-	//AI Bet prompt + typed echo (lm 0x761; kMsgEnterBet DS:0x1BC4
-	//AI carries 24 trailing spaces for the original's field width,
-	//AI trimmed here). Position approximate, TODO.
-	if (_phase == kPhaseBet) {
-		Common::String prompt = "ENTER YOUR BET: ";
-		prompt += betCode;
-		g.drawText(8, 214, prompt, 15);
+	//AI Bet prompt at the original's bottom rows (LOCATE decode):
+	//AI "You have N dollars left." at row 21 col 1 = (0,280)
+	//AI (lm 0x731), "ENTER YOUR BET:" at row 22 col 1 = (0,294)
+	//AI (lm 0x755) with the typed echo at col 17 = x=128
+	//AI (lm 0x76d/0x799) — below the cards (bottom edge y=244) and
+	//AI the window frame (y=250), so nothing overlaps. Hidden while
+	//AI the deal slides run (the phase change is deferred to the
+	//AI queue drain). The money line is rendered here from the phase
+	//AI instead of living in _message, matching the original where
+	//AI it is part of the bet-prompt print sequence (lm 0x72e-0x761)
+	//AI and can coexist with message-area texts (e.g. "NEW DECK!").
+	if (_phase == kPhaseBet && !_presActive) {
+		Common::String moneyLine = kMsgYouHave;
+		moneyLine += Common::String::format("%d", _playerMoney);
+		moneyLine += kMsgDollarsLeft;
+		g.drawText(0, 280, moneyLine, 15);
+		g.drawText(0, 294, "ENTER YOUR BET: ", 15);
+		if (!betCode.empty())
+			g.drawText(128, 294, betCode, 15);
 	}
 
 	//AI Status line (engine-side convenience, not in the original):
 	//AI money/bet/hand values at a glance for testing the economy sync.
+	//AI Moved to row 20 = (0,266): on the blanked bottom strip, below
+	//AI the cards (y<=244) and the window frame (y=250), clear of the
+	//AI bet prompt rows 21-22 (y=280/294).
 	Common::String dealerStr = _holeRevealed
 		? Common::String::format("%d", _dealerValue) : Common::String("?");
-	g.drawText(8, 232, Common::String::format("Money: %d  Bet: %d  P: %d  D: %s",
+	g.drawText(0, 266, Common::String::format("Money: %d  Bet: %d  P: %d  D: %s",
 		_playerMoney, _bet, _playerValue, dealerStr.c_str()), 7);
 }
 

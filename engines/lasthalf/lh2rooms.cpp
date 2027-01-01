@@ -112,8 +112,9 @@ namespace Lasthalf {
 //AI   x10-150/y20-100 || marker rect x310-350/y139-151); it branches on the
 //AI   v2fac var (DS:0x2fac), which is only ever written 0 (game reset), so
 //AI   both branches are dead - the rule plays an effect and falls through.
-//AI - Room 52's two click rules set v1954=1 and chain to BJ.EXE (blackjack
-//AI   minigame); commented out in the class, need engine support.
+//AI - Room 52's two click rules chain to BJ.EXE (blackjack minigame);
+//AI   implemented inline via startBlackjack (the original's v1954:=1
+//AI   chain-return code write is not modeled, see lh2state.h).
 //AI - Rooms 22/25 zombie rule: the original plays a 3-frame ZOMBIE1/2/3.PIX
 //AI   animation at (86,59) before the message; only the message is emitted.
 //AI - Rooms 16/17 inherit their background group (no loader block), so their
@@ -3525,20 +3526,20 @@ public:
 		//AI lm 0x90e1 chain site 1 (strict rect x 410-430, y 139-151;
 		//AI consts DS:0x3030=410, DS:0x2bd2=430, DS:0x2f46=139,
 		//AI DS:0x2ce8=151; gated on room==[DS:0x19c2] marker):
-		//AI original sets v1954 := 1.0 (const DS:0x19a6) and CHAINs
-		//AI BJ.EXE (RT3E_14) — engine: start the blackjack minigame.
+		//AI original sets the CHAIN-return code DS:0x1954 := 1.0 (const
+		//AI DS:0x19a6) and CHAINs BJ.EXE (RT3E_14) — engine: start the
+		//AI blackjack minigame inline; the DS:0x1954 write is not modeled
+		//AI (v1954 removal, see lh2state.h).
 		//AI Engine Rect is half-open (accepted 1px deviation).
 		if (Common::Rect(410, 139, 430, 151).contains(x, y)) {
-			_gs2->v1954 = 1;
 			r.startBlackjack = true;
 			return true;
 		}
 		//AI lm 0x9149 chain site 2 (strict rect x 200-280, y 20-180;
 		//AI consts DS:0x2392=200, DS:0x2eb4=280, DS:0x1ffa=20,
-		//AI DS:0x2d8e=180; same room marker gate): same v1954 := 1.0
-		//AI + CHAIN BJ.EXE.
+		//AI DS:0x2d8e=180; same room marker gate): same DS:0x1954 := 1.0
+		//AI + CHAIN BJ.EXE (write not modeled, see above).
 		if (Common::Rect(200, 20, 280, 180).contains(x, y)) {
-			_gs2->v1954 = 1;
 			r.startBlackjack = true;
 			return true;
 		}

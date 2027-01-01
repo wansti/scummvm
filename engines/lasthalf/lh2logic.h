@@ -141,8 +141,9 @@ public:
 	//AI cost; all session state lives in the engine member's copy).
 	BlackjackGame &blackjack() { return _blackjack; }
 	//AI Enter the minigame from the room-52 GO chain sites (lm
-	//AI 0x90e6/0x914e): the original sets v1954 := 1.0 (set by the
-	//AI room rule) and CHAINs 'BJ.EXE' with an EMPTY chain string
+	//AI 0x90e6/0x914e): the original sets the DS:0x1954 return code
+	//AI (not modeled — v1954 removal) and CHAINs 'BJ.EXE' with an EMPTY
+	//AI chain string
 	//AI (DS:0x1980 len=0 in the live DS; no writes to it exist in
 	//AI LASTHALF), so BJ's house-code compares never match and the
 	//AI bankroll stays untouched — enterSession(0) mirrors that.

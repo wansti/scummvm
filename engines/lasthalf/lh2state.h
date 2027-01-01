@@ -54,7 +54,9 @@ namespace Lasthalf {
 //AI (accessed via the anim member in save/restoreDeathPreserved).
 struct LH2DeathPreserved {
 	int32 door90;		//AI DS:0x2822
-	int32 v1954;		//AI DS:0x1954 (BJ.EXE return code)
+	//AI DS:0x1954 (CHAIN-return code) removed with the v1954 removal: the
+	//AI original's death restart does not reset it, but no engine code read
+	//AI it, so there is nothing to preserve.
 	int32 sacrificeStand;	//AI DS:0x1984
 	int32 passageFlag;	//AI DS:0x199c
 	int32 room54DescSkip;	//AI DS:0x23d4
@@ -180,12 +182,12 @@ public:
 	//AI MAP.PIX overlay)
 
 	//AI ----- Room features and puzzle state -----
-	int32 v1954 = 0;	//AI DS:0x1954 - BJ.EXE (blackjack minigame) return code:
-	//AI the room-52 go rules set it to 1 before chaining to BJ.EXE; on return
-	//AI to LASTHALF.EXE (entry lm ~0x80) value 1 resets to 0 and continues via
-	//AI the room hub, value 2 resets and returns to the main loop. Also written
-	//AI by the command-10 button site (lm 0x6bf6) and the take handler
-	//AI (lm 0x715e); full semantics not yet mapped.
+	//AI DS:0x1954 (the original's CHAIN-return dispatch code, set before
+	//AI chaining BJ.EXE/EXAM2.EXE and read on return, entry lm 0x9f-0xd1)
+	//AI is deliberately NOT modeled: both chained executables are
+	//AI implemented inline (blackjack minigame, examine database), no
+	//AI engine code ever read the variable, and the return paths are
+	//AI hardcoded at the call sites. Removed per user decision.
 	int32 coffin = 0;	//AI DS:0x1964 - room 200 coffin: 0 = closed,
 	//AI 1 = opened (creature), 2 = dead vampire
 	int32 sacrificeStand = 0;	//AI DS:0x1984 - room 69 sacrifice stand

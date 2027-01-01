@@ -1196,8 +1196,8 @@ void LH2Logic::confirmMapPrint() {
 
 void LH2Logic::enterBlackjack() {
 	//AI Room-52 GO chain sites (lm 0x90e6/0x914e): the original sets
-	//AI v1954 := 1.0 (const DS:0x19a6; set by the room rule here) and
-	//AI CHAINs 'BJ.EXE' with an EMPTY chain string (DS:0x1980 len=0 in
+	//AI the DS:0x1954 return code (const DS:0x19a6 = 1.0; not modeled —
+	//AI v1954 removal) and CHAINs 'BJ.EXE' with an EMPTY chain string (DS:0x1980 len=0 in
 	//AI the live DS dump; no writes to it exist anywhere in LASTHALF),
 	//AI so BJ's house-code compares (lm 0x4e-0xcf) never match and the
 	//AI bankroll var stays untouched. enterSession(0) mirrors that.

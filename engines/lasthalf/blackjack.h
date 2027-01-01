@@ -42,7 +42,7 @@ class GraphicsManager;
 //AI 0x40-0x3569, lm = file offset - 0x200) annotated against a live
 //AI 64KB DGROUP dump. All lm/DS references in the comments below come
 //AI from that annotated listing; DS addresses are BJ's DGROUP, which
-//AI shares its COMMON block (DS:0x1896-0x18fa: room, v1954, ring, book,
+//AI shares its COMMON block (DS:0x1896-0x18fa: room, ring, book,
 //AI money, bjVisited, turnCounter) with LASTHALF across the chain — same
 //AI offsets in both programs (verified against LASTHALF's death-restart
 //AI reset list lm 0xdc00-0xdc70 and live DS dumps).
@@ -64,8 +64,9 @@ class GraphicsManager;
 //AI split/double bet arithmetic are decoded from the disassembly.
 //AI Still open (marked //AI TODO at the respective spots): exact
 //AI split flow order, suit selection per drawn card, deal-blackjack
-//AI bonus payout, post-hand loop details, quit flow details, card
-//AI slot->screen position mapping (render uses approximate rows).
+//AI bonus payout, post-hand loop details, quit flow details. The
+//AI card slot->screen position mapping and the slide animation are
+//AI now decoded and implemented (see queuePres/render).
 class BlackjackGame {
 public:
 	//AI The class-wide reference to the game-2 state (see the class
@@ -119,8 +120,8 @@ public:
 	//AI value is the blackjack value after the original's ace
 	//AI handling (2-10 face, J/Q/K = 10, ace = 11 or 1).
 	//AI slot is the table slot the original deals the card to:
-	//AI player slots {1,3,5,6,7,8}, dealer slots {2,4} (value
-	//AI accumulation guards lm 0x1715/0x177f); 100 (DS:0x1FD0)
+	//AI player slots {1,3,5,6,7,8}, dealer slots {0,2} (value
+	//AI accumulation guards lm 0x16ab/0x1715); 100 (DS:0x1FD0)
 	//AI marks the dealer hole card at reveal time (lm 0x2441-0x2458).
 	struct Card {
 		int rank;
@@ -130,6 +131,15 @@ public:
 		char suit; //AI 'C' or 'S' — only two suit descriptors exist
 		//AI (DS:0x1D36/0x1D58); the per-draw suit selection rule is
 		//AI not yet decoded (//AI TODO in drawCard).
+		//AI Slide animation (user-approved design): x/y are the
+		//AI decoded final landing position — deal origin
+		//AI DS:0x1C6E/0x1C72 = (65,110) plus steps*delta
+		//AI (lm 0x92b/0x999-0xf15) — set by queuePres; pres is the
+		//AI presentation state: 0 = queued (not yet visible),
+		//AI 1 = sliding (render draws the CARD.PIX diamond at the
+		//AI animated position), 2 = landed (drawn at x/y).
+		int x, y;
+		int pres;
 	};
 
 	//AI ----- session lifecycle (mirrors BJ.EXE entry lm 0x40-0x72e) -----
@@ -165,17 +175,46 @@ public:
 		_phase = kPhaseInactive;
 		_lastResult = kResultNone;
 		_message.clear();
+		//AI Drop any in-flight slide animation and deferred outcome
+		//AI (savegame load while cards are sliding).
+		_presCount = _presHead = _presStep = 0;
+		_presActive = false;
+		_presTickSet = false;
+		_defActive = false;
+		_defSetMsg = _defPrompt = _defReveal = false;
+		_defInsurance = _defSettle = _defSettleSplit = false;
+		_defPostHand = false;
+		_defPhase = kPhaseInactive;
+		_defMsg.clear();
 	}
 
 	//AI ----- presentation (wire-in) -----
-	//AI Skeleton render (first pass): clears the screen, draws the
-	//AI title, the HOOD.PIX table backdrop, both hands as card sprites
-	//AI with rank/suit labels, the message area, the bet prompt with
-	//AI the typed echo and a status line. Card row positions are
-	//AI APPROXIMATE — the original's slot->position dispatch
-	//AI (lm 0x999-0xf15) is not yet decoded (//AI TODO). betCode is the
-	//AI engine's typed bet echo (empty when not entering a bet).
+	//AI Renders the table: title, HOOD.PIX backdrop (+ the DEAL1.PIX
+	//AI dealer-frame patch), both hands as card sprites, the money
+	//AI stack, the message area, the bet prompt with the typed echo
+	//AI and a status line. Card positions are the DECODED landing
+	//AI spots (deal origin (65,110) + steps*delta, lm 0x92b/0x999-
+	//AI 0xf15); a card mid-slide is drawn as the CARD.PIX diamond at
+	//AI its animated position. betCode is the engine's typed bet echo
+	//AI (empty when not entering a bet).
 	void render(GraphicsManager &g, const Common::String &betCode);
+
+	//AI ----- slide animation (user-approved design) -----
+	//AI Step interval in ms — configurable constant (user request A).
+	//AI The original has NO delay in the slide loop (lm 0x93d-0xeb2:
+	//AI only blits + dispatch math), so its speed is pure CPU
+	//AI execution speed; 15 ms/step approximates the dosbox
+	//AI original (~66 steps/s).
+	static const uint32 kBjAnimStepMs = 15;
+	//AI Advance the slide animation to wall-clock time `now`; returns
+	//AI true when the presentation changed (redraw needed). Called
+	//AI every main-loop frame while on the blackjack screen.
+	bool advanceAnim(uint32 now);
+	//AI True while the presentation queue is draining: all keyboard
+	//AI input is blocked then (user request B; the original reads no
+	//AI input during draw passes, lm 0x885-0x1a43), mouse movement
+	//AI stays live via the engine's handleMouseMove.
+	bool animating() const { return _presActive; }
 
 	//AI ----- accessors for the presentation layer -----
 	bool active() const { return _phase != kPhaseInactive; }
@@ -240,8 +279,50 @@ private:
 	//AI Dealer play (lm 0x24b8-0x2544): hits while dealerValue < 17
 	//AI (stand threshold DS:0x19DA = 17), stands at >= 17; the
 	//AI [0x1C8E] == 11/12/13 checks in between only route the draw
-	//AI path and are not yet fully decoded.
+	//AI path and are not yet fully decoded. Draws queue slide
+	//AI presentations; reveal/insurance/showdown are deferred to the
+	//AI queue drain (original order: hole stays face down during the
+	//AI dealer draws, lm 0x2547 reveals only when the dealer stands).
 	void playDealer();
+	//AI ----- slide animation internals -----
+	//AI One queued card presentation.
+	struct PresEntry {
+		int hand;   //AI 0 = dealer, 1 = player, 2 = split
+		int index;  //AI card index within the hand
+		int steps;  //AI total slide steps (decoded per draw site)
+		int dx, dy; //AI per-step delta: dealer (+11,+7), player
+		//AI (+7,+7), split hand 2 (+4,+7) — lm 0xb45/0xbbd/0xaca
+	};
+	//AI Queue one card's slide: sets the card's final position
+	//AI (origin (65,110) + steps*delta) and appends the queue entry.
+	//AI Steps per draw site (decoded, see the .cpp call sites):
+	//AI initial deal 15/15/13/13; main-hand hits and double
+	//AI 15-2*idx; dealer hits [11,9,7,5] cycling (ctr reset quirk
+	//AI lm 0x252d); split draws 13 with deltas (+7,+7)/(+4,+7);
+	//AI split hits [11,8,7].
+	void queuePres(int hand, int index, int steps, int dx, int dy);
+	Card &cardAt(int hand, int index);
+	//AI Apply the deferred outcome when the queue drains (user
+	//AI request D: messages/phase/reveal/settle/chain-back apply
+	//AI after the draw pass, like the original's post-draw checks
+	//AI lm 0x1ad8 -> 0x2547 -> showdown -> post-hand).
+	void applyDeferred();
+	//AI Apply the deferred outcome immediately when no presentation
+	//AI is pending (e.g. stand with the dealer already >= 17 queues
+	//AI no cards).
+	void deferApply() { if (!_presActive) applyDeferred(); }
+	//AI Hole reveal (lm 0x2547): BLOAD "C"+hole label+".PIX" and
+	//AI PSET at the recorded hole position — the engine flips the
+	//AI card in place (same position, no movement).
+	void revealHole();
+	//AI Insurance settlement (lm 0x2611 -> 0x2c94), runs at drain
+	//AI after the reveal, before the showdown.
+	void resolveInsurance();
+	//AI Draw one card according to its presentation state: pres 0
+	//AI skipped (queued), pres 1 the CARD.PIX slide diamond at the
+	//AI animated position (only for the queue head), pres 2 the
+	//AI landed card at its decoded (x, y).
+	void drawPresCard(GraphicsManager &g, const Card &c, int hand, int index) const;
 	//AI Showdown (lm 0x2994-0x2acc), all payouts 1:1 on the bet:
 	//AI player bust -> money -= bet; dealer > 21 -> money += bet;
 	//AI equal -> push; dealer == 21 -> money -= bet; player == 21 ->
@@ -330,6 +411,27 @@ private:
 	bool _holeRevealed = false;
 	bool _doubled = false;
 	bool _insuranceTaken = false;
+
+	//AI ----- slide animation state (user-approved design) -----
+	PresEntry _presQueue[16];
+	int _presCount = 0;     //AI entries queued
+	int _presHead = 0;      //AI entry currently sliding
+	int _presStep = 0;      //AI step within the current entry
+	uint32 _presTick = 0;   //AI next step due time
+	bool _presTickSet = false;
+	bool _presActive = false;
+	//AI Deferred outcome, applied by applyDeferred() at queue drain.
+	//AI Paths never combine _defPhase with _defSettle/_defPostHand.
+	bool _defActive = false;
+	bool _defSetMsg = false;
+	Common::String _defMsg;
+	bool _defPrompt = false;
+	bool _defReveal = false;
+	bool _defInsurance = false;
+	bool _defSettle = false;
+	bool _defSettleSplit = false;
+	bool _defPostHand = false;
+	Phase _defPhase = kPhaseInactive; //AI kPhaseInactive = unchanged
 };
 
 } // End of namespace Lasthalf

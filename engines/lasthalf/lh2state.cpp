@@ -57,7 +57,10 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	&LH2State::rum,
 	&LH2State::coconut,
 	&LH2State::map,
-	&LH2State::v1954,
+	//AI &LH2State::v1954 (DS:0x1954 CHAIN-return code) removed with the
+	//AI v1954 removal (user decision: BJ.EXE/EXAM2.EXE implemented inline,
+	//AI nothing read the variable). The save stream shrinks by 4 bytes;
+	//AI kSaveVersion bump still pending per user instruction.
 	&LH2State::coffin,
 	&LH2State::sacrificeStand,
 	&LH2State::turnCounter,	//AI DS:0x18fa (renamed from room0Effect with the speak extraction)
@@ -141,7 +144,6 @@ void LH2State::saveLoad(Common::Serializer &ser) {
 //AI list but is re-set by the room loader on entry, so it is not preserved.
 void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 	p.door90 = door90;
-	p.v1954 = v1954;
 	p.sacrificeStand = sacrificeStand;
 	p.passageFlag = passageFlag;
 	p.room54DescSkip = room54DescSkip;
@@ -157,7 +159,6 @@ void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 
 void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
 	door90 = p.door90;
-	v1954 = p.v1954;
 	sacrificeStand = p.sacrificeStand;
 	passageFlag = p.passageFlag;
 	room54DescSkip = p.room54DescSkip;
