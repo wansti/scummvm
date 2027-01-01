@@ -56,6 +56,27 @@ enum EndingAction {
 //AI could promote the pending girlPresent 1->2) happens while the
 //AI cutscene runs, so the values cannot change in between.
 //AI
+//AI Mode-7 emulation (BRUN20.EXE runtime decoded: RT3E fn 89/90/91 are
+//AI SCREEN-statement arg appends + execute, not sounds): the original
+//AI cutscene runs in 320x200 mode 7 with EGA page flipping. Each step
+//AI pass (lm 0xecac-0xeed0) shows page 1 (ROM010.PIX @(1,1) - 318 of
+//AI 320px wide, the "background across the whole screen" - plus the
+//AI row-20 text) for the long calibrated delay loop, then two brief
+//AI HEAD2.PIX @(100,30) flashes on page 2 (black) separated by a brief
+//AI page-1 phase (the 500-iteration loops at lm 0xecd7/0xed0e/0xed45;
+//AI loop1 uses the big CPU-calibrated constant, so the head is on
+//AI screen only a small fraction of each pass - user-confirmed against
+//AI the original). The visible page is sticky between the SCREEN
+//AI statements, so the step-3 proud branch (SCREEN 7,,2,2, lm 0xee7f)
+//AI leaves page 2 shown into the next pass's long phase. Page 2 also
+//AI carries the row-21/22 prints (girl texts, death-query lines). The
+//AI engine renders each frame into a 320x200 offscreen buffer (8x8 BIOS
+//AI font for the 8px text rows) and presents it with a uniform x1.75
+//AI scale (560x350 at x=40, 40px side bars - user-chosen). The
+//AI wrong-girl death query shows page 2 statically (the original's
+//AI query runs with vpage=2). ENDP2.EXE runs in mode 9 (640x350,
+//AI proven by sprite y-coords up to 209) and renders natively.
+//AI
 //AI Phases: predelay (pirate message still on the game screen) ->
 //AI steps (cutscene auto-advances, keypress skips) -> input loop
 //AI (no girl: ENTER continues, other key quits) or ENDP2 frames
@@ -80,6 +101,12 @@ public:
 	EndingAction update(uint32 now);
 	//AI Keypress while active; returns an action for the engine.
 	EndingAction handleKey(const Common::KeyState &kbd, uint32 now);
+	//AI Mouse click while active (user request: a click advances the
+	//AI text like a keypress). Maps per phase: step delay skip, input
+	//AI loop continue (like ENTER), ENDP2 frame advance (quit on the
+	//AI last frame). The pre-delay and the wrong-girl death query
+	//AI ignore clicks (the Y/N query stays keyboard-only).
+	EndingAction handleClick(uint32 now);
 
 	//AI Render the current frame. message is the engine's death-query
 	//AI message (wrong-girl text + play-again line); empty = none.
@@ -143,6 +170,9 @@ private:
 	//AI Returns kEndingActionDeathQuery when the wrong-girl branch fired,
 	//AI kEndingActionNone otherwise.
 	EndingAction advanceStep(uint32 now);
+	//AI The current row-20 step line (entry/escaped, step 1 or-have-you,
+	//AI step 2+ aunt) - shared by both cutscene pages.
+	const char *row20Line() const;
 	//AI Draw the LASTHALF.EXE cutscene (phases steps/input loop/death query).
 	void renderCutscene(GraphicsManager &g, const Common::String &message) const;
 	//AI Draw the ENDP2 frame scene (phase endp2).
@@ -154,6 +184,16 @@ private:
 	uint32 _deadline = 0;	//AI wall-clock deadline of the current phase/frame
 	int _girlState = 0;	//AI snapshotted at trigger()/start()
 	int _girlPresent = 0;	//AI snapshotted at trigger()/start()
+	//AI Mode-7 page-flip emulation (see the class comment): one step pass
+	//AI cycles _flipPhase 0..3 - long page-1 phase (the calibrated delay
+	//AI loop), brief page-2 head flash, brief page-1 phase, brief page-2
+	//AI head flash - then the step dispatch (lm 0xed7c) resets to phase 0.
+	//AI The visible page is sticky between the SCREEN statements, so
+	//AI _page2 only changes at the phase boundaries and the step-3 branch
+	//AI SCREEN 7,,2,2 blocks. _flipDeadline = deadline of the current phase.
+	bool _page2 = false;
+	int _flipPhase = 0;
+	uint32 _flipDeadline = 0;
 };
 
 } // End of namespace Lasthalf

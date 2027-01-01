@@ -43,7 +43,14 @@ static const int kNumHotkeyCommands = 10;
 GraphicsManager::GraphicsManager(LasthalfEngine *engine)
 	: _engine(engine),
 	  _framebuffer(nullptr),
-	  _pitch(0) {
+	  _pitch(0),
+	  _drawBuf(nullptr),
+	  _drawPitch(0),
+	  _drawW(0),
+	  _drawH(0),
+	  _scratch(nullptr),
+	  _scratchW(0),
+	  _scratchH(0) {
 	// RoomGraphics animation helpers read the engine's frame counters
 	setGameState(&engine->gameState());
 }
@@ -53,16 +60,27 @@ GraphicsManager::~GraphicsManager() {
 		free(_framebuffer);
 		_framebuffer = nullptr;
 	}
+	//AI Offscreen scratch buffer (ending cutscene mode-7 emulation).
+	if (_scratch) {
+		free(_scratch);
+		_scratch = nullptr;
+	}
 }
 
 bool GraphicsManager::init() {
 	_pitch = kScreenWidth;
 	_framebuffer = (byte *)calloc(_pitch * kScreenHeight, 1);
+	//AI Draw primitives target the main framebuffer until an offscreen
+	//AI frame is opened (beginOffscreen).
+	_drawBuf = _framebuffer;
+	_drawPitch = _pitch;
+	_drawW = kScreenWidth;
+	_drawH = kScreenHeight;
 	return _framebuffer != nullptr;
 }
 
 void GraphicsManager::clear(byte color) {
-	memset(_framebuffer, color, _pitch * kScreenHeight);
+	memset(_drawBuf, color, _drawPitch * _drawH);
 }
 
 void GraphicsManager::blitPix(const PixImage *pix, int x, int y, bool transparent) {
@@ -79,14 +97,14 @@ void GraphicsManager::blitPixInternal(const PixImage *pix, int x, int y, bool tr
 
 	for (int row = 0; row < h; row++) {
 		int dy = y + row;
-		if (dy < 0 || dy >= kScreenHeight)
+		if (dy < 0 || dy >= _drawH)
 			continue;
 
-		byte *dst = _framebuffer + dy * _pitch;
+		byte *dst = _drawBuf + dy * _drawPitch;
 
 		for (int col = 0; col < w; col++) {
 			int dx = x + col;
-			if (dx < 0 || dx >= kScreenWidth)
+			if (dx < 0 || dx >= _drawW)
 				continue;
 
 			byte c = src[row * w + col];
@@ -100,11 +118,11 @@ void GraphicsManager::blitPixInternal(const PixImage *pix, int x, int y, bool tr
 void GraphicsManager::drawChar(int x, int y, byte ch, byte color) {
 	// Use the LasthalfFont's drawChar via a temporary Surface wrapper
 	Graphics::Surface surf;
-	surf.w = kScreenWidth;
-	surf.h = kScreenHeight;
-	surf.pitch = _pitch;
+	surf.w = _drawW;
+	surf.h = _drawH;
+	surf.pitch = _drawPitch;
 	surf.format = Graphics::PixelFormat::createFormatCLUT8();
-	surf.setPixels(_framebuffer);
+	surf.setPixels(_drawBuf);
 
 	_font.drawChar(&surf, ch, x, y, color);
 }
@@ -155,12 +173,12 @@ void GraphicsManager::drawTextWrap(int x, int y, int w, const Common::String &te
 void GraphicsManager::fillRect(int x, int y, int w, int h, byte color) {
 	for (int row = 0; row < h; row++) {
 		int dy = y + row;
-		if (dy < 0 || dy >= kScreenHeight)
+		if (dy < 0 || dy >= _drawH)
 			continue;
-		byte *dst = _framebuffer + dy * _pitch;
+		byte *dst = _drawBuf + dy * _drawPitch;
 		for (int col = 0; col < w; col++) {
 			int dx = x + col;
-			if (dx < 0 || dx >= kScreenWidth)
+			if (dx < 0 || dx >= _drawW)
 				continue;
 			dst[dx] = color;
 		}
@@ -170,20 +188,20 @@ void GraphicsManager::fillRect(int x, int y, int w, int h, byte color) {
 void GraphicsManager::drawRect(int x, int y, int w, int h, byte color) {
 	// Top and bottom
 	for (int col = 0; col < w; col++) {
-		if (x + col >= 0 && x + col < kScreenWidth) {
-			if (y >= 0 && y < kScreenHeight)
-				_framebuffer[y * _pitch + x + col] = color;
-			if (y + h - 1 >= 0 && y + h - 1 < kScreenHeight)
-				_framebuffer[(y + h - 1) * _pitch + x + col] = color;
+		if (x + col >= 0 && x + col < _drawW) {
+			if (y >= 0 && y < _drawH)
+				_drawBuf[y * _drawPitch + x + col] = color;
+			if (y + h - 1 >= 0 && y + h - 1 < _drawH)
+				_drawBuf[(y + h - 1) * _drawPitch + x + col] = color;
 		}
 	}
 	// Left and right
 	for (int row = 0; row < h; row++) {
-		if (y + row >= 0 && y + row < kScreenHeight) {
-			if (x >= 0 && x < kScreenWidth)
-				_framebuffer[(y + row) * _pitch + x] = color;
-			if (x + w - 1 >= 0 && x + w - 1 < kScreenWidth)
-				_framebuffer[(y + row) * _pitch + x + w - 1] = color;
+		if (y + row >= 0 && y + row < _drawH) {
+			if (x >= 0 && x < _drawW)
+				_drawBuf[(y + row) * _drawPitch + x] = color;
+			if (x + w - 1 >= 0 && x + w - 1 < _drawW)
+				_drawBuf[(y + row) * _drawPitch + x + w - 1] = color;
 		}
 	}
 }
@@ -303,15 +321,15 @@ void GraphicsManager::drawSpritePart(const char *file, int x, int y, int sx, int
 		if (syr < 0 || syr >= ph)
 			continue;
 		const int dy = y + row;
-		if (dy < 0 || dy >= kScreenHeight)
+		if (dy < 0 || dy >= _drawH)
 			continue;
-		byte *dst = _framebuffer + dy * _pitch;
+		byte *dst = _drawBuf + dy * _drawPitch;
 		for (int col = 0; col < w; col++) {
 			const int sxc = sx + col;
 			if (sxc < 0 || sxc >= pw)
 				continue;
 			const int dx = x + col;
-			if (dx < 0 || dx >= kScreenWidth)
+			if (dx < 0 || dx >= _drawW)
 				continue;
 			dst[dx] = src[syr * pw + sxc];
 		}
@@ -331,12 +349,12 @@ void GraphicsManager::drawSpriteXor(const char *file, int x, int y) {
 	const byte *src = pix->getPixels();
 	for (int row = 0; row < h; row++) {
 		int dy = y + row;
-		if (dy < 0 || dy >= kScreenHeight)
+		if (dy < 0 || dy >= _drawH)
 			continue;
-		byte *dst = _framebuffer + dy * _pitch;
+		byte *dst = _drawBuf + dy * _drawPitch;
 		for (int col = 0; col < w; col++) {
 			int dx = x + col;
-			if (dx < 0 || dx >= kScreenWidth)
+			if (dx < 0 || dx >= _drawW)
 				continue;
 			dst[dx] ^= src[row * w + col];
 		}
@@ -372,11 +390,101 @@ void GraphicsManager::renderCursor(const PixImage *cursorPix, int x, int y) {
 	} else {
 		// Fallback: simple crosshair cursor
 		for (int i = -3; i <= 3; i++) {
-			if (x + i >= 0 && x + i < kScreenWidth && y >= 0 && y < kScreenHeight)
-				_framebuffer[y * _pitch + x + i] = 15;
-			if (y + i >= 0 && y + i < kScreenHeight && x >= 0 && x < kScreenWidth)
-				_framebuffer[(y + i) * _pitch + x] = 15;
+			if (x + i >= 0 && x + i < _drawW && y >= 0 && y < _drawH)
+				_drawBuf[y * _drawPitch + x + i] = 15;
+			if (y + i >= 0 && y + i < _drawH && x >= 0 && x < _drawW)
+				_drawBuf[(y + i) * _drawPitch + x] = 15;
 		}
+	}
+}
+
+//AI Opens an offscreen frame: all draw primitives render into a w x h
+//AI scratch buffer (cleared to 0) until endOffscreen() is called.
+void GraphicsManager::beginOffscreen(int w, int h) {
+	if (!_scratch || _scratchW != w || _scratchH != h) {
+		free(_scratch);
+		_scratch = (byte *)calloc(w * h, 1);
+		_scratchW = w;
+		_scratchH = h;
+	} else {
+		memset(_scratch, 0, w * h);
+	}
+	_drawBuf = _scratch;
+	_drawPitch = w;
+	_drawW = w;
+	_drawH = h;
+}
+
+//AI Closes the offscreen frame: restores the main framebuffer as the
+//AI draw target and nearest-neighbor scale-blits the scratch buffer to
+//AI (dstX, dstY) with scale scaleNum/scaleDen (integer ratio, e.g. 7/4).
+void GraphicsManager::endOffscreen(int dstX, int dstY, int scaleNum, int scaleDen) {
+	_drawBuf = _framebuffer;
+	_drawPitch = _pitch;
+	_drawW = kScreenWidth;
+	_drawH = kScreenHeight;
+	if (!_scratch)
+		return;
+	const int dstW = _scratchW * scaleNum / scaleDen;
+	const int dstH = _scratchH * scaleNum / scaleDen;
+	for (int dy = 0; dy < dstH; dy++) {
+		const int sy = dy * scaleDen / scaleNum;
+		if (dstY + dy < 0 || dstY + dy >= kScreenHeight)
+			continue;
+		byte *dst = _framebuffer + (dstY + dy) * _pitch;
+		const byte *src = _scratch + sy * _scratchW;
+		for (int dx = 0; dx < dstW; dx++) {
+			const int sx = dx * scaleDen / scaleNum;
+			if (dstX + dx < 0 || dstX + dx >= kScreenWidth)
+				continue;
+			dst[dstX + dx] = src[sx];
+		}
+	}
+}
+
+//AI 8x8 BIOS font glyph (font.h kFontData8), drawn into the current
+//AI render target. No cell-top offset: mode-7 text rows are exactly
+//AI 8px apart and the glyphs fill their 8-row cell.
+void GraphicsManager::drawChar8(int x, int y, byte ch, byte color) {
+	const byte *rows = nullptr;
+	for (int i = 0; i < kNumFont8Chars; i++) {
+		if (kFontData8[i].code == ch) {
+			rows = kFontData8[i].rows;
+			break;
+		}
+	}
+	if (!rows)
+		return;
+	for (int row = 0; row < kFont8Height; row++) {
+		const int dy = y + row;
+		if (dy < 0 || dy >= _drawH)
+			continue;
+		byte bits = rows[row];
+		byte *ptr = _drawBuf + dy * _drawPitch;
+		for (int col = 0; col < kFont8Width; col++) {
+			const int dx = x + col;
+			if (dx < 0 || dx >= _drawW)
+				continue;
+			if (bits & (0x80 >> col))
+				ptr[dx] = color;
+		}
+	}
+}
+
+void GraphicsManager::drawText8(int x, int y, const Common::String &text, byte color) {
+	//AI Right-margin wrap like the original's console print: a char that
+	//AI would cross the render target's right edge continues at column 0
+	//AI of the next row. The mode-7 cutscene strings rely on this - the
+	//AI proud text pads to exactly one 40-column row so "Thank you!'"
+	//AI lands on the next row, and the aunt text spans rows 20-21.
+	int cx = x;
+	for (uint32 i = 0; i < text.size(); i++) {
+		if (cx + kFont8Width > _drawW) {
+			cx = 0;
+			y += kFont8Height;
+		}
+		drawChar8(cx, y, text[i], color);
+		cx += kFont8Width;
 	}
 }
 

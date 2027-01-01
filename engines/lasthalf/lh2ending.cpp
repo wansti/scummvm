@@ -39,6 +39,31 @@ static const uint32 kPreDelayMs = 3000;
 static const uint32 kStepMs = 2500;
 static const uint32 kEndp2FrameMs = 1800;
 
+//AI Mode-7 cutscene emulation (see the class comment in lh2ending.h):
+//AI the original renders the FIRST cutscene in 320x200 SCREEN 7 with
+//AI page flipping; the engine renders into a 320x200 offscreen buffer
+//AI and presents it with a uniform x1.75 scale (7/4 -> 560x350 at
+//AI x=40, 40px side bars - user-chosen "uniform scale, bars").
+static const int kCutW = 320;
+static const int kCutH = 200;
+static const int kCutDstX = 40;
+static const int kCutScaleNum = 7;
+static const int kCutScaleDen = 4;
+//AI Mode-7 text rows are 8px apart (25 rows x 8px = 200px); the 8x8
+//AI BIOS font (graphics drawText8) fills its 8-row cell exactly.
+static const int kCutRowH = 8;
+//AI Step-pass phase timing, modeled on the original's delay loops
+//AI (lm 0xecac-0xed7c): each pass shows page 1 for the long calibrated
+//AI delay loop, then two brief page-2 head flashes separated by a brief
+//AI page-1 phase (the original's 500-iteration loops at lm 0xecd7/
+//AI 0xed0e/0xed45, limit DS:0x1e80 = 500.0, vs loop1's CPU-calibrated
+//AI 20000-90000 - the head is on screen only a small fraction of each
+//AI pass, user-confirmed against the original). kStepMs stays the total
+//AI pass pacing (user-approved); the three brief phases share
+//AI kHeadFlashMs. Tunable like the other wall-clock replacements above.
+static const uint32 kHeadFlashMs = 50;
+static const uint32 kStepBgMs = kStepMs - 3 * kHeadFlashMs;
+
 //AI ----- game-2 ending sequence -----
 //AI Trigger: operate chain P1 rule (cond lm 0xc36e, action lm 0xc3d3,
 //AI room 102): MIXED DRINK (selectedItem 16) on the pirate rect ->
@@ -88,6 +113,10 @@ void LH2Ending::trigger(uint32 now, int girlState, int girlPresent) {
 	_girlState = girlState;
 	_girlPresent = girlPresent;
 	_deadline = now + kPreDelayMs;
+	//AI Page-flip state starts on page 1 when the cutscene opens.
+	_page2 = false;
+	_flipPhase = 0;
+	_flipDeadline = now + kPreDelayMs + kStepBgMs;
 }
 
 void LH2Ending::start(uint32 now, int girlState, int girlPresent) {
@@ -100,7 +129,9 @@ void LH2Ending::start(uint32 now, int girlState, int girlPresent) {
 	_endp2Frame = 0;
 	_girlState = girlState;
 	_girlPresent = girlPresent;
-	_deadline = now + kStepMs;
+	_page2 = false;
+	_flipPhase = 0;
+	_flipDeadline = now + kStepBgMs;
 }
 
 void LH2Ending::reset() {
@@ -108,14 +139,21 @@ void LH2Ending::reset() {
 	_step = 0;
 	_endp2Frame = 0;
 	_deadline = 0;
+	_page2 = false;
+	_flipPhase = 0;
+	_flipDeadline = 0;
 }
 
 EndingAction LH2Ending::advanceStep(uint32 now) {
-	//AI One pass of the original's step machine (lm 0xed8e-0xeea9): the
-	//AI DS:0x4094 counter is incremented and dispatched. Step 3 runs the
-	//AI girl branches (lm 0xede8/0xee4a); step 4+ runs the ENDP2 chain
-	//AI check (lm 0xeea9). Sets the next deadline itself.
+	//AI Step dispatch at the end of a pass (lm 0xed7c SCREEN 7,,1,1 +
+	//AI lm 0xed8e step++ + the dispatch cases): the DS:0x4094 counter is
+	//AI incremented and dispatched. Step 3 runs the girl branches
+	//AI (lm 0xede8/0xee4a); step 4+ runs the ENDP2 chain check
+	//AI (lm 0xeea9). The next pass begins with the long page-1 phase.
 	_step++;
+	_flipPhase = 0;
+	_page2 = false;	//AI lm 0xed7c SCREEN 7,,1,1 (apage=1, vpage=1)
+	_flipDeadline = now + kStepBgMs;
 	if (_step == 3) {
 		//AI Wrong girl (little girl, girlState 1/2): the original prints
 		//AI the text at row 21 and jumps into the death query (lm 0xda5b:
@@ -124,8 +162,18 @@ EndingAction LH2Ending::advanceStep(uint32 now) {
 		//AI cutscene screen; the step machine stops here.
 		if (girlBranch() == kGirlBranchWrongGirl) {
 			_phase = kPhaseDeathQuery;
+			//AI The wrong-girl print went through the lm 0xee1d
+			//AI SCREEN 7,,2,2 block: the death query shows page 2
+			//AI statically (HEAD2 + row-21/22 lines).
+			_page2 = true;
 			return kEndingActionDeathQuery;
 		}
+		//AI Proud branch (volcano girl): lm 0xee7f SCREEN 7,,2,2 prints
+		//AI the proud text to page 2 and leaves vpage=2 - the visible
+		//AI page is sticky, so the next pass's LONG phase shows page 2
+		//AI (head + proud text) exactly like the original.
+		if (girlBranch() == kGirlBranchProud)
+			_page2 = true;
 	} else if (_step >= 4) {
 		//AI Step-4 check (lm 0xeea9): ([0x4094]==4) AND (girlPresent==2)
 		//AI -> jmp 0xf10e CHAIN ENDP2.EXE. girlPresent==2 is the SETTLED
@@ -142,11 +190,39 @@ EndingAction LH2Ending::advanceStep(uint32 now) {
 		_phase = kPhaseInputLoop;
 		return kEndingActionNone;
 	}
-	_deadline = now + kStepMs;
 	return kEndingActionNone;
 }
 
 EndingAction LH2Ending::update(uint32 now) {
+	//AI Mode-7 page-flip emulation: one step pass cycles the phases
+	//AI long page 1 -> brief page 2 (head flash) -> brief page 1 ->
+	//AI brief page 2 (head flash) -> step dispatch (lm 0xecac-0xed7c,
+	//AI the original's delay loops and SCREEN blocks). The visible page
+	//AI is sticky between the SCREEN statements. The wrong-girl death
+	//AI query shows page 2 statically (lm 0xee1d SCREEN 7,,2,2).
+	if (_phase == kPhaseSteps || _phase == kPhaseInputLoop) {
+		if (now >= _flipDeadline) {
+			_flipPhase++;
+			if (_flipPhase > 3) {
+				_flipPhase = 0;
+				if (_phase == kPhaseSteps)
+					return advanceStep(now);	//AI pass end: step dispatch
+				_page2 = false;	//AI input loop pass end: lm 0xed7c SCREEN 7,,1,1
+				_flipDeadline = now + kStepBgMs;
+			} else if (_flipPhase == 1) {
+				_page2 = true;	//AI lm 0xecd7 SCREEN 7,,1,2 (head flash)
+				_flipDeadline = now + kHeadFlashMs;
+			} else if (_flipPhase == 2) {
+				_page2 = false;	//AI lm 0xed0e SCREEN 7,,2,1
+				_flipDeadline = now + kHeadFlashMs;
+			} else {
+				_page2 = true;	//AI lm 0xed45 SCREEN 7,,1,2 (head flash)
+				_flipDeadline = now + kHeadFlashMs;
+			}
+		}
+	} else if (_phase == kPhaseDeathQuery) {
+		_page2 = true;
+	}
 	switch (_phase) {
 	case kPhasePredelay:
 		if (now >= _deadline) {
@@ -154,13 +230,11 @@ EndingAction LH2Ending::update(uint32 now) {
 			//AI and tell the engine to switch screens.
 			_phase = kPhaseSteps;
 			_step = 0;
-			_deadline = now + kStepMs;
+			_page2 = false;
+			_flipPhase = 0;
+			_flipDeadline = now + kStepBgMs;
 			return kEndingActionEnterCutscene;
 		}
-		break;
-	case kPhaseSteps:
-		if (now >= _deadline)
-			return advanceStep(now);
 		break;
 	case kPhaseEndp2:
 		//AI ENDP2 frames (keypress-driven in the original; the engine
@@ -209,6 +283,29 @@ EndingAction LH2Ending::handleKey(const Common::KeyState &kbd, uint32 now) {
 	return kEndingActionNone;
 }
 
+EndingAction LH2Ending::handleClick(uint32 now) {
+	//AI Mouse-click advance (user request: "a mouse click should advance
+	//AI text just like a keypress"). Mirrors handleKey's advance paths
+	//AI without the keycode distinctions: step delay skip, input loop
+	//AI continue (click = ENTER), ENDP2 frame advance with quit on the
+	//AI last frame. Pre-delay and death query ignore clicks.
+	switch (_phase) {
+	case kPhaseSteps:
+		return advanceStep(now);
+	case kPhaseInputLoop:
+		break;	//AI click = ENTER: continue the loop
+	case kPhaseEndp2:
+		if (_endp2Frame >= kNumEndp2Steps - 1)
+			return kEndingActionQuit;
+		_endp2Frame++;
+		_deadline = now + kEndp2FrameMs;
+		break;
+	default:
+		break;
+	}
+	return kEndingActionNone;
+}
+
 void LH2Ending::render(GraphicsManager &g, const Common::String &message) const {
 	//AI LOCATE row R col C maps to ((C-1)*kFontWidth, (R-1)*kLineHeight +
 	//AI kFontCellTop) - the renderTitle2 calibration; print color is the
@@ -222,40 +319,158 @@ void LH2Ending::render(GraphicsManager &g, const Common::String &message) const 
 		renderCutscene(g, message);
 }
 
-void LH2Ending::renderCutscene(GraphicsManager &g, const Common::String &message) const {
-	//AI LASTHALF.EXE cutscene (lm 0xebaf entry + step texts). Redrawn
-	//AI from the step state each frame (the engine redraw model).
-	g.drawSprite("ROM010.PIX", 1, 1);
-	g.drawSprite("HEAD2.PIX", 100, 30);
-
-	//AI Row-20 line: the original prints each step's line at the same
-	//AI LOCATE (row 20 col 1), so the newest replaces the previous.
-	const char *line20 = kEnding2Escaped;	//AI step 0 (entry)
+const char *LH2Ending::row20Line() const {
+	//AI Row-20 step line selection (shared by both cutscene pages): the
+	//AI original prints each step's line at the same LOCATE (row 20
+	//AI col 1), so the newest replaces the previous (space-padded
+	//AI equal-length strings overwrite in place; the engine redraws
+	//AI from state, same visual result).
 	if (_step == 1)
-		line20 = kEnding2OrHaveYou;
-	else if (_step >= 2)
-		line20 = kEnding2Aunt;
-	g.drawText(0, (20 - 1) * kLineHeight + kFontCellTop, line20, 15);
+		return kEnding2OrHaveYou;
+	if (_step >= 2)
+		return kEnding2Aunt;
+	return kEnding2Escaped;	//AI step 0 (entry)
+}
 
-	//AI Row-21 girl text (step 3+): the proud text. The wrong-girl text
-	//AI is drawn via the message overlay below (the death query owns it).
-	if (_step >= 3 && _phase != kPhaseDeathQuery && girlBranch() == kGirlBranchProud)
-		g.drawText(0, (21 - 1) * kLineHeight + kFontCellTop, kEnding2Proud, 15);
+void LH2Ending::renderCutscene(GraphicsManager &g, const Common::String &message) const {
+	//AI LASTHALF.EXE cutscene (lm 0xebaf entry + step texts), rendered
+	//AI as the original's SCREEN 7 (320x200) page-flip: each frame is
+	//AI drawn into a 320x200 offscreen buffer and presented with a
+	//AI uniform x1.75 scale (560x350 at x=40, 40px side bars).
+	//AI Page 1 (lm 0xebaf SCREEN 7,,1,2 etc.): ROM010.PIX @(1,1) plus
+	//AI the row-20 line - every row-20 print went to page 1 (entry at
+	//AI lm 0xec4f with apage=1, step prints after the lm 0xed7c
+	//AI SCREEN 7,,1,1 block). Page 2: HEAD2.PIX @(100,30) plus the
+	//AI row-21/22 prints - the girl texts and death-query lines went
+	//AI through the lm 0xee1d/0xee7f SCREEN 7,,2,2 blocks (apage=2).
+	//AI The alternation is the original's HEAD2 flicker; the death
+	//AI query shows page 2 statically (update() forces _page2).
+	g.beginOffscreen(kCutW, kCutH);
+	if (!_page2) {
+		g.drawSprite("ROM010.PIX", 1, 1);
+		g.drawText8(0, (20 - 1) * kCutRowH, row20Line(), 15);
+	} else {
+		g.drawSprite("HEAD2.PIX", 100, 30);
 
-	//AI Wrong-girl death query: the engine's message holds the
-	//AI wrong-girl text plus the play-again line; the original prints
-	//AI them at rows 21/22 on this screen.
-	if (!message.empty())
-		g.drawTextWrap(0, (21 - 1) * kLineHeight + kFontCellTop, kScreenWidth, message, 15);
+		//AI User-requested deviation ("the text should not be affected
+		//AI by the flicker"): mirror the row-20 step line onto page 2 so
+		//AI the text stays visible during the brief head flashes. The
+		//AI original's page 2 carries no row-20 text (its text hides for
+		//AI those few frames). Skipped when page 2 carries its own girl
+		//AI text (proud print / death-query message) - the row-21 lines
+		//AI would overlap the mirrored row-20 wrap tail.
+		if (_phase != kPhaseDeathQuery && !(_step >= 3 && girlBranch() == kGirlBranchProud))
+			g.drawText8(0, (20 - 1) * kCutRowH, row20Line(), 15);
+
+		//AI Row-21 girl text (step 3+): the proud text, printed to page
+		//AI 2 via the lm 0xee7f SCREEN 7,,2,2 block. The wrong-girl text
+		//AI is drawn via the message below (the death query owns it).
+		if (_step >= 3 && _phase != kPhaseDeathQuery && girlBranch() == kGirlBranchProud)
+			g.drawText8(0, (21 - 1) * kCutRowH, kEnding2Proud, 15);
+
+		//AI Wrong-girl death query: the engine's message holds the
+		//AI wrong-girl text plus the play-again line; the original
+		//AI prints them at rows 21/22 on page 2 (lm 0xee41 print +
+		//AI lm 0xda5b query). Drawn ONLY in the death-query phase: on
+		//AI cutscene entry the engine clears the pirate trigger message
+		//AI (kEndingActionEnterCutscene), which otherwise lingered in
+		//AI _message and was drawn over the row-21 proud text
+		//AI (user-reported "text is drawn over other text").
+		if (_phase == kPhaseDeathQuery && !message.empty()) {
+			char buf[256];
+			uint32 start = 0;
+			int row = 21;
+			for (uint32 i = 0; i <= message.size(); i++) {
+				if (i == message.size() || message[i] == '\n') {
+					const uint32 len = i - start;
+					if (len > 0 && len < sizeof(buf)) {
+						memcpy(buf, message.c_str() + start, len);
+						buf[len] = '\0';
+						g.drawText8(0, (row - 1) * kCutRowH, buf, 15);
+					}
+					start = i + 1;
+					row++;
+				}
+			}
+		}
+	}
+	g.endOffscreen(kCutDstX, 0, kCutScaleNum, kCutScaleDen);
 }
 
 void LH2Ending::renderEndp2(GraphicsManager &g) const {
-	//AI ENDP2 cutscene: draw the current scene of the step table. Within
-	//AI a scene the last pix up to the current frame wins and all text
-	//AI lines up to the current frame accumulate (the original prints
-	//AI line-by-line with newlines).
+	//AI ENDP2 cutscene (ENDP2.EXE lm 0x40-0x5d4). The original never
+	//AI clears the screen between scenes: END.PIX @(10,30) stays as the
+	//AI background for the whole sequence, every printed text line
+	//AI persists (a new print at the same LOCATE overwrites the old one
+	//AI in place - the sink text replaces "A battle begins!" at row 18
+	//AI col 37), and the ship/sink/rowboat sprites draw on top (the
+	//AI original erases the ship frames again via its GET/PUT-back
+	//AI region restore lm 0x1aa-0x2f5, so only the current frame's
+	//AI sprite is modeled here). The engine redraws this cumulative
+	//AI state each frame after its per-frame clear (user-reported bug:
+	//AI the background disappeared as soon as boat sprites were drawn).
+	g.drawSprite("END.PIX", 10, 30);
+
+	//AI Active text lines: every print up to the current frame, keyed
+	//AI by its LOCATE (row, col) - a later print at the same LOCATE
+	//AI replaces the earlier one like the original's in-place overwrite.
+	struct ActiveLine {
+		int row, col;
+		const char *text;
+		bool wrap;
+	};
+	ActiveLine lines[20];
+	int numLines = 0;
 	const Endp2Step *steps = kEndp2Steps;
 	const int frame = _endp2Frame;
+	for (int i = 0; i <= frame; i++) {
+		if (!steps[i].text)
+			continue;
+		int slot = -1;
+		for (int j = 0; j < numLines; j++) {
+			if (lines[j].row == steps[i].textRow && lines[j].col == steps[i].textCol) {
+				slot = j;
+				break;
+			}
+		}
+		if (slot < 0) {
+			if (numLines >= (int)ARRAYSIZE(lines))
+				continue;
+			slot = numLines++;
+		}
+		lines[slot].row = steps[i].textRow;
+		lines[slot].col = steps[i].textCol;
+		lines[slot].text = steps[i].text;
+		lines[slot].wrap = steps[i].wrap;
+	}
+	for (int j = 0; j < numLines; j++) {
+		const int tx = (lines[j].col - 1) * kFontWidth;
+		const int ty = (lines[j].row - 1) * kLineHeight + kFontCellTop;
+		if (lines[j].wrap)
+			g.drawTextWrap(tx, ty, kScreenWidth - tx, lines[j].text, 15);
+		else
+			g.drawText(tx, ty, lines[j].text, 15);
+		//AI Mode-9 right-margin wrap: the original's console print wraps
+		//AI chars past column 80 to column 1 of the next row (the row-15
+		//AI line ends at column 81, so its trailing "t" appears at row 16
+		//AI col 1). drawText clips at the screen edge, so the overflow
+		//AI tail is drawn explicitly; every ENDP2 tail fits in 80 cols.
+		if (!lines[j].wrap) {
+			const int endCol = lines[j].col - 1 + (int)strlen(lines[j].text);
+			if (endCol > 80) {
+				const char *tail = lines[j].text + (80 - (lines[j].col - 1));
+				g.drawText(0, lines[j].row * kLineHeight + kFontCellTop, tail, 15);
+			}
+		}
+	}
+
+	//AI Current sprite frame (last pix up to the current frame within
+	//AI the current scene) drawn on top of the persistent background
+	//AI and text. END.PIX itself is skipped: it is the background drawn
+	//AI above, and re-drawing it here would paint its opaque pixels
+	//AI (including the black corners of the round vignette) over the
+	//AI paragraph text (user-reported "round background image partly
+	//AI occludes the text drawn next to it").
 	const int scene = steps[frame].scene;
 	int first = frame;
 	while (first > 0 && steps[first - 1].scene == scene)
@@ -269,18 +484,8 @@ void LH2Ending::renderEndp2(GraphicsManager &g) const {
 			pixY = steps[i].y;
 		}
 	}
-	if (pixFile)
+	if (pixFile && Common::String(pixFile) != "END.PIX")
 		g.drawSprite(pixFile, pixX, pixY);
-	for (int i = first; i <= frame; i++) {
-		if (!steps[i].text)
-			continue;
-		const int tx = (steps[i].textCol - 1) * kFontWidth;
-		const int ty = (steps[i].textRow - 1) * kLineHeight + kFontCellTop;
-		if (steps[i].wrap)
-			g.drawTextWrap(tx, ty, kScreenWidth - tx, steps[i].text, 15);
-		else
-			g.drawText(tx, ty, steps[i].text, 15);
-	}
 }
 
 //AI ENDP2.EXE cutscene step table (the good ending). All strings are

@@ -652,6 +652,11 @@ void LasthalfEngine::applyEnding2Action(EndingAction a) {
 	case kEndingActionEnterCutscene:
 		//AI Pre-delay expired: show the cutscene screen. Direct set like
 		//AI startMapPrint - setScreen(kScreenGame) would reset the game.
+		//AI The pirate trigger message is cleared here: the original's
+		//AI mode switch (SCREEN 7, lm 0xebaf) wipes the game screen, and
+		//AI the stale message would otherwise keep being drawn over the
+		//AI cutscene's row-21 text (user-reported text-over-text bug).
+		_message.clear();
 		_currentScreen = kScreenEnding2;
 		_needRedraw = true;
 		break;
@@ -1151,8 +1156,12 @@ void LasthalfEngine::handleMouseClick(int x, int y) {
 	// No clicks registered while transitioning to the ending screen
 	if (_endingTimer)
 		return;
-	//AI Game-2 ending (pre-delay + cutscene, LH2Ending class) blocks clicks.
+	//AI Game-2 ending (pre-delay + cutscene, LH2Ending class): clicks
+	//AI advance the sequence like keypresses (user request) - the ending
+	//AI class maps them per phase (step skip, input-loop continue, ENDP2
+	//AI frame advance); pre-delay and death query ignore them.
 	if (_lh2Ending.active()) {
+		applyEnding2Action(_lh2Ending.handleClick(_system->getMillis()));
 		_needRedraw = true;
 		return;
 	}
