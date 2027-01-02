@@ -613,14 +613,17 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	LH2State &gs = _gs;
 
 	//AI O2 (lm 0xb880): flute used outside rooms 22/25 -> sound effect +
-	//AI deselect, then FALLS THROUGH to the room rules (non-terminal pre-rule - the
-	//AI original has no jump after the action, lm 0xb8c6-0xb8cc). The
-	//AI sound (RT3E_94 bx=1000 / dx=&5.0 + RT3E_95 0xffff/0xffff, a
-	//AI PC-speaker SOUND statement) is NOT wired - the engine has no raw
-	//AI tone API; logic only. Because the rule falls through, the same
-	//AI click can still select an item below (selectedItem is now 0).
+	//AI deselect, then FALLS THROUGH to the room rules (non-terminal pre-rule -
+	//AI the original has no jump after the action, lm 0xb8c6-0xb8cc). The
+	//AI sound is the QB SOUND statement RT3E_94 bx=1000 / dx=&5.0 +
+	//AI RT3E_95 0xffff/0xffff (1000 Hz square wave, 5 clock ticks ~ 275 ms;
+	//AI BRUN20 handlers disassembled) - signaled via r.fluteSound and
+	//AI played by processOperate (Sound::tone). Because the rule falls
+	//AI through, the same click can still select an item below
+	//AI (selectedItem is now 0).
 	if (gs.currentRoom != 22 && gs.currentRoom != 25 && gs.selectedItem == 12) {
 		gs.selectedItem = 0;
+		r.fluteSound = true;
 		//AI fall through to the room rules (no return)
 	}
 

@@ -1780,6 +1780,15 @@ void LasthalfEngine::processOperate() {
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runOperate(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
+	//AI Game-2 flute sound (operate chain O2 lm 0xb8b5 / F lm 0xc29e):
+	//AI the QB SOUND statement - 1000 Hz PC-speaker square wave for 5
+	//AI clock ticks (~275 ms; BRUN20 RT3E_94/95, handlers disassembled).
+	//AI Signaled by the rules via res.fluteSound; played here so the
+	//AI logic classes stay free of audio calls (same pattern as the
+	//AI speak path's res.voiceFile).
+	if (res.fluteSound)
+		_sound.tone(1000, 10);
+
 	//AI Game-2 ring-head riddle (operate O5 rule lm 0xb9f5 -> dialogue
 	//AI lm 0xbb66-0xbc37): enter the text input modal instead of applying
 	//AI a message. The HEAD.PIX one-shot plays first (applyPostAction,

@@ -57,7 +57,12 @@ public:
 	void init();
 
 	// Plays one voice line from the in-memory copy of lh1sounds.ogg.
-	// Silent when the file was not found. The most recently started
+	//AI When the file is absent (or the build has no vorbis), the
+	//AI PC-speaker melodies fall back to the QB PLAY interpreter
+	//AI (playTune): kVoiceWelcome -> title melody, kVoiceDeath and
+	//AI kVoiceNoEscape (room 28) -> death tune (notations byte-verified
+	//AI against both game EXEs, identical in both). Voice-only lines stay
+	//AI silent. The most recently started
 	// line can be interrupted with stop().
 	void playLH1Sound(VoiceLine line);
 
@@ -73,6 +78,16 @@ public:
 	//AI PLAY MB runs on the timer ISR while SAY.EXE plays. stop()
 	//AI interrupts both melody and voice.
 	void playTune(const char *notation);
+
+	//AI Plays a raw PC-speaker tone, modeling the QB SOUND statement
+	//AI (BRUN20.EXE RT3E_94/95, handlers disassembled): a 50% square wave
+	//AI at PIT divisor floor(1193180 / freqHz), gated for the given number
+	//AI of 18.2 Hz clock ticks (ticks * 65536 / 1193180 seconds; the
+	//AI original's fn95 handler busy-waits the tick count). Same music
+	//AI handle as playTune, so it overlaps voice like the original's
+	//AI PC speaker + Covox Speech Thing. Used for the game-2 flute
+	//AI (SOUND 1000, 5).
+	void tone(uint32 freqHz, uint32 ticks);
 
 	// Interrupts the voice line currently playing (if any).
 	void stop();

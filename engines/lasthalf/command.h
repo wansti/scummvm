@@ -167,6 +167,15 @@ struct CommandResult {
 	//AI (kScreenBlackjack) when set. False by default (NSDMI), so no
 	//AI run* init block needs to touch it.
 	bool startBlackjack = false;
+	//AI Game-2 flute sound (operate chain O2 pre-rule lm 0xb8b5 and F
+	//AI distract rule lm 0xc29e): the QB SOUND statement RT3E_94
+	//AI bx=1000/dx=&5.0 + RT3E_95 0xffff/0xffff - a 1000 Hz PC-speaker
+	//AI square wave for 5 clock ticks (~275 ms; BRUN20 handlers
+	//AI disassembled, sound.cpp Sound::tone). Set by LH2Logic::runOperate
+	//AI (O2) and the room 22/25 operate overrides (F);
+	//AI LasthalfEngine::processOperate plays it. False by default
+	//AI (NSDMI), so no run* init block needs to touch it.
+	bool fluteSound = false;
 };
 
 // Command — static class consolidating all command dispatchers of the original game

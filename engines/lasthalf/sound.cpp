@@ -85,30 +85,47 @@ void Sound::init() {
 
 void Sound::playLH1Sound(VoiceLine line) {
 #ifdef USE_VORBIS
-	if (!_soundData || line < 0 || line >= ARRAYSIZE(kVoiceParts))
-		return;
-	const VoicePart &p = kVoiceParts[line];
+	if (_soundData && line >= 0 && line < ARRAYSIZE(kVoiceParts)) {
+		const VoicePart &p = kVoiceParts[line];
 
-	// Stream from the in-memory copy. The MemoryReadStream does not own
-	// the buffer (DisposeAfterUse::NO default), so the data stays valid
-	// for the whole session. Ownership chain: MemoryReadStream -> Vorbis
-	// stream -> limiting wrapper, all DisposeAfterUse::YES; playStream's
-	// default autofreeStream frees the whole chain when playback ends.
-	Common::MemoryReadStream *mem = new Common::MemoryReadStream(_soundData, _soundSize);
-	Audio::SeekableAudioStream *stream = Audio::makeVorbisStream(mem, DisposeAfterUse::YES);
-	if (!stream) {
-		warning("Sound::playLH1Sound: cannot decode lh1sounds.ogg");
-		return;  // makeVorbisStream already deleted mem
-	}
-	if (!stream->seek(Audio::Timestamp(p.startMs, 1000))) {
-		warning("Sound::playLH1Sound: cannot seek to voice part %d", (int)line);
-		delete stream;  // the stream chain owns mem
+		// Stream from the in-memory copy. The MemoryReadStream does not own
+		// the buffer (DisposeAfterUse::NO default), so the data stays valid
+		// for the whole session. Ownership chain: MemoryReadStream -> Vorbis
+		// stream -> limiting wrapper, all DisposeAfterUse::YES; playStream's
+		// default autofreeStream frees the whole chain when playback ends.
+		Common::MemoryReadStream *mem = new Common::MemoryReadStream(_soundData, _soundSize);
+		Audio::SeekableAudioStream *stream = Audio::makeVorbisStream(mem, DisposeAfterUse::YES);
+		if (!stream) {
+			warning("Sound::playLH1Sound: cannot decode lh1sounds.ogg");
+			return;  // makeVorbisStream already deleted mem
+		}
+		if (!stream->seek(Audio::Timestamp(p.startMs, 1000))) {
+			warning("Sound::playLH1Sound: cannot seek to voice part %d", (int)line);
+			delete stream;  // the stream chain owns mem
+			return;
+		}
+		Audio::AudioStream *limited = makeLimitingAudioStream(stream, Audio::Timestamp(p.durationMs, 1000), DisposeAfterUse::YES);
+		g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_currentHandle, limited);
+		_handleActive = true;
 		return;
 	}
-	Audio::AudioStream *limited = makeLimitingAudioStream(stream, Audio::Timestamp(p.durationMs, 1000), DisposeAfterUse::YES);
-	g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_currentHandle, limited);
-	_handleActive = true;
 #endif
+	//AI Ogg-absent fallback (user request): when lh1sounds.ogg is not
+	//AI present (or the build has no vorbis support, so it cannot load),
+	//AI the PC-speaker melodies are reproduced with the QB PLAY
+	//AI interpreter on the music handle instead of the recording. The
+	//AI notations are byte-verified against both game EXEs and are
+	//AI identical in both games: title melody G1 DS:0x1eaa / G2 DS:0x1dd8,
+	//AI death tune G1 DS:0x3602 / G2 DS:0x401e. kVoiceNoEscape (room 28,
+	//AI where the original plays a voice line instead of the melody) also
+	//AI falls back to the death tune (user request). The ogg parts also
+	//AI contain spoken voice (laugh/welcome, play-again question, the
+	//AI room-28 line) which has no fallback; the remaining lines are
+	//AI voice-only and stay silent.
+	if (line == kVoiceWelcome)
+		playTune("MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A");
+	else if (line == kVoiceDeath || line == kVoiceNoEscape)
+		playTune("L4 O0 G P16 G P16 L8 G P32 L2 G L2 A+ P64 A P64 L4 G P32 G P32 L2 G- L1 G");
 }
 
 void Sound::stop() {
@@ -296,6 +313,47 @@ void Sound::playTune(const char *notation) {
 	if (!pcm)
 		return;
 	tune.render(pcm, rate);
+
+	stopMusic();
+	Audio::SeekableAudioStream *stream = Audio::makeRawStream(pcm, size, (int)rate, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
+	g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_musicHandle, stream);
+	_musicActive = true;
+}
+
+//AI Raw PC-speaker tone (QB SOUND statement, BRUN20.EXE RT3E_94/95 -
+//AI handlers disassembled: fn94 stores bx=frequency to DS:0x1100 and
+//AI copies the 4-byte float duration from [dx] to DS:0x1102, fn95 reads
+//AI them back, starts the speaker and busy-waits the tick count). The
+//AI original programs PIT channel 2 with divisor floor(1193180/freq)
+//AI and gates the speaker for the duration in 18.2 Hz clock ticks.
+//AI Rendered with the same square-wave convention as PlayTune::render
+//AI (play.cpp): unsigned 8-bit mono at 22050 Hz, 0x80 center, amplitude
+//AI 64, phase accumulator at the divisor frequency. Music handle like
+//AI playTune, so the tone overlaps voice playback.
+void Sound::tone(uint32 freqHz, uint32 ticks) {
+	if (freqHz == 0 || ticks == 0)
+		return;
+	const uint32 divisor = (uint32)(1193180.0 / freqHz);  //AI same PIT clock as play.cpp kPitClock
+	if (divisor == 0)
+		return;
+	const double freq = 1193180.0 / divisor;
+	const uint32 rate = 22050;
+	//AI duration in ms: ticks of the 18.2 Hz system timer (65536/1193180 s)
+	const uint32 ms = (uint32)(ticks * 65536.0 * 1000.0 / 1193180.0 + 0.5);
+	const uint32 size = (uint32)(((uint64)ms * rate + 500) / 1000);
+	if (size == 0)
+		return;
+	byte *pcm = (byte *)malloc(size);
+	if (!pcm)
+		return;
+	const double inc = freq / rate;
+	double phase = 0.0;
+	for (uint32 i = 0; i < size; i++) {
+		pcm[i] = (phase < 0.5) ? (byte)(0x80 + 64) : (byte)(0x80 - 64);  //AI amplitude as play.cpp kAmp
+		phase += inc;
+		if (phase >= 1.0)
+			phase -= 1.0;
+	}
 
 	stopMusic();
 	Audio::SeekableAudioStream *stream = Audio::makeRawStream(pcm, size, (int)rate, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
