@@ -350,9 +350,12 @@ public:
 	//AI whose last frame (HOLE3.PIX @(106,92)) persists on screen until the
 	//AI next full redraw in the original; the engine redraw model needs this
 	//AI flag, read by Room2_3::drawSprites and cleared on room change
-	//AI (LasthalfEngine::enterRoom). Visit-scoped, NOT room3Wall-guarded:
+	//AI (LH2Logic::enterRoom). Visit-scoped, NOT room3Wall-guarded:
 	//AI the original composer draws no hole on room re-entry (room3Wall only
-	//AI gates rules), so the hole vanishes on re-entry there too.
+	//AI gates rules), so the hole vanishes on re-entry there too. With
+	//AI Original Behaviour disabled the enterRoom clear is skipped, so
+	//AI the hole and the girl's eyes persist on re-entry until she is
+	//AI taken (user-requested convenience).
 	int32 hole3Visible = 0;
 
 	//AI Engine-side addition (no original DS var): same pattern for the

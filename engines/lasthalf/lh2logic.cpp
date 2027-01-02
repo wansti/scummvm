@@ -347,13 +347,15 @@ void LH2Logic::runClose(Room *room, int x, int y, CommandResult &r) {
 void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI lm 0xd022-0xd11d: "timaz" teleport to room 75 (Ghost Island).
 	//AI Variant 1 (LEFT5=="TIMAZ") is gated on room==71; variants 2-8 are
-	//AI not (quirk above). Mixed case is not accepted. Only a sentence
-	//AI STARTING with uppercase TIMAZ and ending with something else is
-	//AI actually room-gated - every other natural form has an ungated
-	//AI matching variant. Tied to LH2State::originalBehaviour: 1 (DEFAULT)
-	//AI keeps the original quirk (only the uppercase-start variant is
-	//AI room-gated, the other seven fire in ANY room); 0 applies the
-	//AI room==71 gate to all variants (the author's intent per variant 1).
+	//AI not (quirk above). Mixed case is not accepted by the original.
+	//AI Only a sentence STARTING with uppercase TIMAZ and ending with
+	//AI something else is actually room-gated - every other natural form
+	//AI has an ungated matching variant. Tied to LH2State::originalBehaviour:
+	//AI 1 (DEFAULT) keeps the original quirk (only the uppercase-start
+	//AI variant is room-gated, the other seven fire in ANY room); 0 applies
+	//AI the room==71 gate to all variants (the author's intent per
+	//AI variant 1) and also accepts the mixed-case spelling "Timaz"
+	//AI (user request).
 	const bool timazStartUpper = speak2StartsWith(sentence, "TIMAZ");
 	const bool timazOther = speak2StartsWith(sentence, "timaz")
 		|| speak2EndsWith(sentence, "timaz")
@@ -362,9 +364,16 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 		|| speak2EndsWith(sentence, "TIMAZ.")
 		|| speak2EndsWith(sentence, "timaz!")
 		|| speak2EndsWith(sentence, "TIMAZ!");
+	//AI User request: with Original Behaviour disabled the mixed-case
+	//AI spelling "Timaz" is accepted too (sentence-start form and the
+	//AI plain/./! end forms); the original rejects all mixed case.
+	const bool timazMixed = speak2StartsWith(sentence, "Timaz")
+		|| speak2EndsWith(sentence, "Timaz")
+		|| speak2EndsWith(sentence, "Timaz.")
+		|| speak2EndsWith(sentence, "Timaz!");
 	const bool timazMatch = _gs.originalBehaviour
 		? (timazOther || (_gs.currentRoom == 71 && timazStartUpper))
-		: (_gs.currentRoom == 71 && (timazOther || timazStartUpper));
+		: (_gs.currentRoom == 71 && (timazOther || timazStartUpper || timazMixed));
 	if (timazMatch) {
 		//AI lm 0xd115-0xd11d: room = 75.0, then jmp 0xafc (turn++).
 		r.targetRoom = 75;
@@ -461,6 +470,13 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 		//AI any other value plays nothing.
 		if (_gs.soundDevice >= 2 && _gs.soundDevice <= 4)
 			r.voiceFile = "BEGGER2.V2";
+		//AI User request: with Original Behaviour disabled, speaking FRANK
+		//AI again after the book has been opened to the dollar page
+		//AI (book==6 / page-501 sentinel, so the hint above does not
+		//AI print) answers with the default text instead of the original's
+		//AI no reaction (empty message). Voice handling unchanged.
+		if (!_gs.originalBehaviour && r.message.empty())
+			r.message = "Your words go on un-noticed.";
 		return;
 	}
 
@@ -1007,7 +1023,13 @@ const char *LH2Logic::enterRoom(int roomId) {
 	//AI screen until the next full redraw (room change); the engine redraw
 	//AI model needs state flags read by the rooms' drawSprites, cleared
 	//AI when leaving the room.
-	if (roomId != 3)
+	//AI User request: with Original Behaviour disabled the room-3 wall
+	//AI hole also persists when coming back - the flag survives room
+	//AI changes, so the hole and the girl's eyes stay visible on
+	//AI re-entry until she is taken (Room2_3::drawSprites erases the
+	//AI eyes once girlState!=0). Default (originalBehaviour=1) keeps
+	//AI the original's clear-on-room-change (the wall reassembles).
+	if (_gs.originalBehaviour && roomId != 3)
 		_gs.hole3Visible = 0;
 	//AI User request: with Original Behaviour disabled the axe-fellow's
 	//AI last frame (blocked or distracted pose) also persists when coming

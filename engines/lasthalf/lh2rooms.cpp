@@ -653,7 +653,9 @@ public:
 	//AI Room-3 wall hole overlay: the hit rule's last animation frame
 	//AI (HOLE3.PIX @(106,92)) persists until room change in the original
 	//AI (the composer draws no hole on re-entry - room3Wall only gates
-	//AI rules); visit-scoped flag cleared in LasthalfEngine::enterRoom.
+	//AI rules); visit-scoped flag cleared in LH2Logic::enterRoom, except
+	//AI with Original Behaviour disabled, where the hole and the girl's
+	//AI eyes persist on re-entry until she is taken (user request).
 	//AI After the girl is taken (girlState!=0) the original erases her eyes
 	//AI with a filled black rect (149,108)-(172,115) inclusive (take action
 	//AI lm 0x742f-0x7449: fn132/133/134 rect draw, color 0, filled); the
