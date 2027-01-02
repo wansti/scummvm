@@ -31,43 +31,17 @@ namespace Lasthalf {
 //AI Byte-exact from the original DS images; descriptor addresses in the
 //AI trailing comments. Verbatim including the original spacing.
 
-//AI Game-2 no-match examine default, extracted from EXAM2.EXE (string
-//AI descriptor @DS:0x3154, printed when the entry chain finds no match).
-const char LH2Logic::kExamineFallback2[] =
-	"Try repositioning the arrow on an 'Interesting Object!'";
-
-//AI Game-2 go fallback texts (LASTHALF.EXE lm 0xabf8/0xac30/0xac44). The
-//AI exit-map text differs from game 1's kGoMsgExitMap only in punctuation.
-const char LH2Logic::kGoMsgBounds2[] = "You cannot use the GO command outside of the view screen or exit box!";
-const char LH2Logic::kGoMsgFeelExits2[] = "You must feel around for the exits in the EXIT BOX!";
-const char LH2Logic::kGoMsgExitMap2[] = "Refer to the exit map for all possible exits!";
-
-//AI Game-2 take messages (LASTHALF.EXE take chain lm 0x7379 and tail lm 0x7ecf).
-const char LH2Logic::kTakeMsgAlreadyHave2[] = "If it's in your inventory, you already have it!";
-const char LH2Logic::kTakeMsgBounds2[] = "You can't use the TAKE command outside of the view screen!";
-
 //AI Game-2 open-command texts (open handler chain lm 0xac50-0xb494;
 //AI descriptors @DS:0x3150/0x31bc/0x31fc/0x3184/0x3238/0x32d2/0x3306/
 //AI 0x3310). The no-match fallback "You can't open that!" (desc@DS:0x3348)
 //AI is identical to game 1 and stays an inline literal in runOpen.
 const char LH2Logic::kOpen2DoorLocked[] = "The door is locked!";	//AI DS:0x3150/0x3168 (two copies)
-const char LH2Logic::kOpen2Snooping[] = "It's not polite to go snooping around someone elses things!";	//AI DS:0x31bc
-const char LH2Logic::kOpen2BookPromptOpen[] = "To which page would you like to open the book? (1-500): ";	//AI DS:0x31fc
-const char LH2Logic::kOpen2BookPromptTurn[] = "To which page would you like turn to? (1-500): ";	//AI DS:0x3184
-const char LH2Logic::kOpen2BookDollar[] = "There is a dollar on this page and a riddle which reads: This page once found   should long be forgotten, when opened again the dollar is rotten.";	//AI DS:0x3238
-const char LH2Logic::kOpen2BookPageOne[] = "The words FRANK'S BOOK are written on page one.";	//AI DS:0x32d2
-const char LH2Logic::kOpen2BookPagePrefix[] = "Page ";	//AI DS:0x3306
-const char LH2Logic::kOpen2BookPageSuffix[] = " of this book contains scribbles unfamiliar to you.";	//AI DS:0x3310
-const char LH2Logic::kClose2LidWontFit[] = "The lid won't fit back on!";	//AI DS:0x3368
-const char LH2Logic::kClose2Fallback[] = "You can't close that!";	//AI DS:0x3386
 
 //AI Game-2 map print (LASTHALF.EXE lm 0xeef8-0xf10b): the printer
 //AI dialog and the ASCII-art map printout, machine-extracted from
 //AI descs@DS:0x460e/0x464a/0x4678-0x4a00. ScummVM has no LPT1, so
 //AI the printout is shown as a full-screen view (lasthalf.cpp
 //AI renderMapPrintout).
-const char LH2Logic::kMapPrintQuery[] = "The map requires a printer! Is your printer ready? [Y/N]";	//AI DS:0x460e
-const char LH2Logic::kMapPrintPrinting[] = "Printing...";	//AI DS:0x464a
 
 //AI Map printout lines, machine-extracted verbatim from LASTHALF.EXE
 //AI descs@DS:0x4678-0x49ea (printed at lm 0xef9b-0xf0f1). Leading spaces
@@ -104,9 +78,6 @@ const char *const LH2Logic::kMapPrintLines[29] = {
 	"      XXXXXXXXXXX",
 };
 
-//AI desc@DS:0x4a00 (printed at lm 0xf0fc), the printout trailer.
-const char LH2Logic::kMapPrintTrailer[] = "You may resume playing...";
-
 //AI QB LEFT$(s,n) / RIGHT$(s,n) word matches (RT3D_11/RT3D_12 feeding the
 //AI length-exact string compare RT3F_98): a sentence shorter than n never
 //AI matches, and the compare is case-sensitive. (Moved from command.cpp.)
@@ -137,10 +108,13 @@ void LH2Logic::runGo(Room *room, int x, int y, CommandResult &r) {
 	bool inView = Common::Rect(10, 20, 290, 180).contains(x, y);
 	bool inExitBox = Common::Rect(300, 120, 440, 220).contains(x, y);
 	if (!inView && !inExitBox) {
-		r.message = kGoMsgBounds2;
+		r.message = "You cannot use the GO command outside of the view screen or exit box!";  //AI was kGoMsgBounds2
 		return;
 	}
-	r.message = (_gs.torch == 1 || _gs.torch == 2) ? kGoMsgFeelExits2 : kGoMsgExitMap2;
+	r.message = (_gs.torch == 1 || _gs.torch == 2)
+		? "You must feel around for the exits in the EXIT BOX!"
+		: "Refer to the exit map for all possible exits!";
+	//AI was kGoMsgFeelExits2; kGoMsgExitMap2
 }
 
 void LH2Logic::runTake(Room *room, int x, int y, CommandResult &r) {
@@ -151,7 +125,7 @@ void LH2Logic::runTake(Room *room, int x, int y, CommandResult &r) {
 	//AI position is irrelevant. Strict bounds as in the original; the
 	//AI engine Rect is half-open (accepted 1px lower-edge deviation).
 	if (Common::Rect(300, 20, 440, 140).contains(x, y)) {
-		r.message = kTakeMsgAlreadyHave2;
+		r.message = "If it's in your inventory, you already have it!";  //AI was kTakeMsgAlreadyHave2
 		return;
 	}
 
@@ -164,7 +138,7 @@ void LH2Logic::runTake(Room *room, int x, int y, CommandResult &r) {
 	//AI half-open = accepted 1px deviation) get a dedicated message
 	//AI before the shared fallback.
 	if (!Common::Rect(20, 20, 290, 180).contains(x, y)) {
-		r.message = kTakeMsgBounds2;
+		r.message = "You can't use the TAKE command outside of the view screen!";  //AI was kTakeMsgBounds2
 		return;
 	}
 
@@ -261,7 +235,7 @@ void LH2Logic::runOpen(Room *room, int x, int y, CommandResult &r) {
 	//AI jump lm 0x4f05 (no turn increment, no reload). Emitted here (chain
 	//AI position after the coconut rule).
 	if (_gs.currentRoom == 100 && Common::Rect(180, 50, 290, 150).contains(x, y)) {
-		r.message = kOpen2Snooping;
+		r.message = "It's not polite to go snooping around someone elses things!";  //AI was kOpen2Snooping (DS:0x31bc)
 		return;
 	}
 
@@ -347,7 +321,7 @@ void LH2Logic::runClose(Room *room, int x, int y, CommandResult &r) {
 	//AI Fallback (lm 0xb838): desc@DS:0x3386 printed with print-setup
 	//AI CALLSUB lm 0xdd44 + main-loop jump lm 0x4f05 (no turn increment,
 	//AI no reload).
-	r.message = kClose2Fallback;
+	r.message = "You can't close that!";  //AI was kClose2Fallback (DS:0x3386)
 }
 
 //AI Game-2 speak rule chain (LASTHALF.EXE lm 0xcf81-0xd641), moved from
@@ -412,7 +386,11 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 				{ "BALL1.PIX", 146, 107, 2000 },
 				{ "BALL2.PIX", 148, 111, 2000 },
 			}, 5);
-			r.message = Common::String("'I see an island...Yes, a place called Ghost Island... You must go there...") + "\n" + "A boat will take you, money he asks, but give him none, tell him Timaz..." + "\n" + "He will run..." + "\n" + "But first you must present the ring to the Wall of Heads.'";  //AI was kSpeak2Prophecy1 (DS:0x3aa6); kSpeak2Prophecy2 (DS:0x3af6); kSpeak2Prophecy3 (DS:0x3b44); kSpeak2Prophecy4 (DS:0x3b56)
+			r.message = Common::String("'I see an island...Yes, a place called Ghost Island... You must go there...")
+				+ "\n" + "A boat will take you, money he asks, but give him none, tell him Timaz..."
+				+ "\n" + "He will run..."
+				+ "\n" + "But first you must present the ring to the Wall of Heads.'";
+			//AI was kSpeak2Prophecy1 (DS:0x3aa6); kSpeak2Prophecy2 (DS:0x3af6); kSpeak2Prophecy3 (DS:0x3b44); kSpeak2Prophecy4 (DS:0x3b56)
 			_gs.madamTimazSpoken = 1;
 			return;
 		}
@@ -434,7 +412,9 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI original overlay vanishes on the next full redraw). The original
 	//AI handler sets NO flag.
 	if (_gs.currentRoom == 52 && _gs.room52RingEvent == 0) {
-		r.message = "The creature speaks as he points to a doorway, 'A game of 21 is played in that  room, bring back the RING!'";  //AI was kSpeak2Creature (DS:0x3bae)
+		r.message = "The creature speaks as he points to a doorway, 'A game of 21 is played in that  room, "
+			"bring back the RING!'";
+		//AI was kSpeak2Creature (DS:0x3bae)
 		_gs.creaturePointing = 1;
 		r.graphicsReload = true;
 		return;
@@ -467,7 +447,9 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 		//AI format (RT3F_107): leading space for non-negative values plus
 		//AI a trailing space, hence the double space after "page".
 		if (_gs.book != 6 && _gs.bookPageNumber != 501)
-			r.message = Common::String("Hello my friend! Open my book to page ") + Common::String::format(" %d ", _gs.bookPageNumber);  //AI was kSpeak2PageHint (DS:0x3e06)
+			r.message = Common::String("Hello my friend! Open my book to page ")
+				+ Common::String::format(" %d ", _gs.bookPageNumber);
+			//AI was kSpeak2PageHint (DS:0x3e06)
 		//AI SAY BEGGER2.V2 by sound device (lm 0xd56f-0xd5a8): devices
 		//AI 2/3/4 select the hardware routing variant of the SAME file;
 		//AI any other value plays nothing.
@@ -489,7 +471,8 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI FRANK variant matched): any sentence gets the rebuff plus
 	//AI SAY BEGGER.V2 by device.
 	if (_gs.currentRoom == 5) {
-		r.message = "'Fool! Go away!' Mutters the old man. 'I talk to only those who know my name!'";  //AI was kSpeak2BeggarFool (DS:0x3d02)
+		r.message = "'Fool! Go away!' Mutters the old man. 'I talk to only those who know my name!'";
+		//AI was kSpeak2BeggarFool (DS:0x3d02)
 		if (_gs.soundDevice >= 2 && _gs.soundDevice <= 4)
 			r.voiceFile = "BEGGER.V2";
 		return;
@@ -498,7 +481,8 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI lm 0xd615-0xd641: fallbacks - room 74 ghost pirate, else the
 	//AI generic text (identical to game 1's fallback).
 	if (_gs.currentRoom == 74)
-		r.message = "'Go away! I have no time to kill you now. We ship off soon!' Cries the ghost    pirate.";  //AI was kSpeak2Room74 (DS:0x3ef4)
+		r.message = "'Go away! I have no time to kill you now. We ship off soon!' Cries the ghost    pirate.";
+		//AI was kSpeak2Room74 (DS:0x3ef4)
 	else
 		r.message = "Your words go on un-noticed.";  //AI was kSpeak2Fallback (DS:0x3f50, same text as game 1's fallback)
 }
@@ -506,19 +490,8 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 //AI ----- game-2 operate handler texts (chain lm 0xb84c-0xcf80) -----
 //AI Byte-exact from the LASTHALF.EXE DS image (descriptor addresses in
 //AI the trailing comments). Verbatim including the original spacing.
-const char LH2Logic::kOperate2DoorUnlocked[] = "The door is now unlocked!";	//AI DS:0x33a4
-const char LH2Logic::kOperate2NeedItMore[] = "No! You will need it more than I.";	//AI DS:0x33c2
-const char LH2Logic::kOperate2HeadLine1[] = "The ring fits perfectly into the head, as it begins to speak, 'Where is the ";	//AI DS:0x3426
-const char LH2Logic::kOperate2HeadLine2[] = "forgotten land? Only the room of ghouls know, give them the ring and they will";	//AI DS:0x3476
-const char LH2Logic::kOperate2HeadLine3[] = "show...' ";	//AI DS:0x34c8
-const char LH2Logic::kOperate2Trap[] = "You've sprung a trap!";	//AI DS:0x340c
-const char LH2Logic::kOperate2Ghouls1[] = "The ghouls take the ring and examine it closely. They speak, 'The words";	//AI DS:0x35f4
-const char LH2Logic::kOperate2Ghouls2[] = "OUTSIDE have been marked on this ring.' They give back the ring.";	//AI DS:0x3640
-const char LH2Logic::kOperate2Staked[] = "You staked him! He falls to the ground, revealing a small flute behind him.";	//AI DS:0x36d2
 const char LH2Logic::kOperate2Distract[] = "You distract the creature.";	//AI DS:0x3732
 static const char kOperate2PourRum[] = "You pour some rum into the coconut to create a small mixed drink.";	//AI DS:0x3750
-const char LH2Logic::kOperate2PirateTakes[] = "The pirate takes the mixed drink and then prepares to shove off!";	//AI DS:0x3796
-const char LH2Logic::kOperate2PirateReject[] = "'What's this!,' cries the pirate. 'I like my rum prepared the tropical way!'";	//AI DS:0x37de
 
 //AI Item names of the selection blocks (lm 0xc5e4-0xcec4), indexed by the
 //AI LH2State::selectedNameIdx value (descs@DS:0x3858-0x3950). Index = item
@@ -807,7 +780,9 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 void LH2Logic::operate2Select(LH2State &gs, CommandResult &r, int id, int nameIdx) {
 	gs.selectedItem = id;
 	gs.selectedNameIdx = nameIdx;
-	r.message = Common::String("Click on the object you wish to use the ") + kOperate2ItemNames[nameIdx] + " on.";  //AI was kOperate2PromptPrefix (DS:0x41ea); kOperate2PromptSuffix (DS:0x4216)
+	r.message = Common::String("Click on the object you wish to use the ") + kOperate2ItemNames[nameIdx]
+		+ " on.";
+	//AI was kOperate2PromptPrefix (DS:0x41ea); kOperate2PromptSuffix (DS:0x4216)
 }
 
 //AI Tail dispatcher (lm 0xcec7-0xcf7e). selectedItem==0: the name var is
@@ -825,7 +800,8 @@ void LH2Logic::operate2Tail(LH2State &gs, CommandResult &r) {
 	}
 	const char *name = (gs.selectedNameIdx >= 1 && gs.selectedNameIdx <= 18)
 		? kOperate2ItemNames[gs.selectedNameIdx] : "";
-	r.message = Common::String("Nothing happened when you used the ") + name + " on that!";  //AI was kOperate2NothingUsed (DS:0x3998); kOperate2OnThat (DS:0x39c0)
+	r.message = Common::String("Nothing happened when you used the ") + name + " on that!";
+	//AI was kOperate2NothingUsed (DS:0x3998); kOperate2OnThat (DS:0x39c0)
 	gs.selectedItem = 0;
 	//AI selectedNameIdx deliberately left set (the original does not
 	//AI clear the name var on this path; it is unobservable because the
@@ -896,16 +872,20 @@ void LH2Logic::runOpenBookPage(int page, CommandResult &r) {
 	}
 
 	if (page == _gs.bookPageNumber) {
-		r.message = kOpen2BookDollar;
+		r.message = "There is a dollar on this page and a riddle which reads: This page once found   should long "
+			"be forgotten, when opened again the dollar is rotten.";
+		//AI was kOpen2BookDollar (DS:0x3238)
 		_gs.book = 5;
 		_gs.bookPageNumber = 501;
 	} else if (page == 1) {
-		r.message = kOpen2BookPageOne;
+		r.message = "The words FRANK'S BOOK are written on page one.";  //AI was kOpen2BookPageOne (DS:0x32d2)
 		_gs.book = 3;
 	} else {
 		//AI QB number format (cf. the speak page hint): leading space for
 		//AI non-negative values plus a trailing space.
-		r.message = Common::String(kOpen2BookPagePrefix) + Common::String::format(" %d ", page) + kOpen2BookPageSuffix;
+		r.message = Common::String("Page ") + Common::String::format(" %d ", page)
+			+ " of this book contains scribbles unfamiliar to you.";
+		//AI was kOpen2BookPagePrefix (DS:0x3306); kOpen2BookPageSuffix (DS:0x3310)
 		_gs.book = 3;
 	}
 	r.graphicsReload = true;
@@ -1285,7 +1265,9 @@ const char *LH2Logic::bookPagePromptText(int kind) const {
 	//AI = "turn to" (desc@DS:0x3184), everything else = "open the book"
 	//AI (desc@DS:0x31fc) - matching the original's re-prompt quirk (lm
 	//AI 0xb2c6 jne 0xb290 always re-prompts with the kind-1 text).
-	return kind == 2 ? kOpen2BookPromptTurn : kOpen2BookPromptOpen;
+	return kind == 2 ? "To which page would you like turn to? (1-500): "
+		: "To which page would you like to open the book? (1-500): ";
+	//AI was kOpen2BookPromptTurn (DS:0x3184); kOpen2BookPromptOpen (DS:0x31fc)
 }
 
 bool LH2Logic::mapPrintQueryNeeded() const {

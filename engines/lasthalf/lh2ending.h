@@ -115,17 +115,6 @@ public:
 	//AI Back to idle (new game, savegame load).
 	void reset();
 
-	//AI Cutscene texts, byte-exact from the original DS images (descriptor
-	//AI addresses in the definitions in lh2ending.cpp). The row-20 lines
-	//AI share one LOCATE and replace each other; the girl texts print at
-	//AI row 21. kEnding2WrongGirl is also used by the engine's
-	//AI applyEnding2Action for the death query.
-	static const char kEnding2Escaped[];
-	static const char kEnding2OrHaveYou[];
-	static const char kEnding2Aunt[];
-	static const char kEnding2WrongGirl[];
-	static const char kEnding2Proud[];
-
 	//AI One step of the ENDP2.EXE cutscene (the good ending, chained at
 	//AI lm 0xf10e). scene: a new scene id clears the screen; within a
 	//AI scene the last pix up to the current frame wins and text lines

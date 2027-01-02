@@ -82,12 +82,6 @@ static const uint32 kStepBgMs = kStepMs - 3 * kHeadFlashMs;
 //AI empty input continues the loop, a non-empty line exits to DOS once
 //AI the step is >= 4.
 
-const char LH2Ending::kEnding2Escaped[] = "      You have escaped!";	//AI DS:0x44ec
-const char LH2Ending::kEnding2OrHaveYou[] = "          or have you?  ";	//AI DS:0x451a
-const char LH2Ending::kEnding2Aunt[] = "It's seems your mind is haunting you     with thoughts of your aunt...";	//AI DS:0x4536
-const char LH2Ending::kEnding2WrongGirl[] = "She speaks, 'You've taken the wrong girl'";	//AI DS:0x4580
-const char LH2Ending::kEnding2Proud[] = "She speaks, 'You have made me proud!    Thank you!'";	//AI DS:0x45d6
-
 LH2Ending::GirlBranch LH2Ending::girlBranch() const {
 	//AI Step-3 girl branches (lm 0xede8/0xee4a), in the original's
 	//AI evaluation order: the wrong-girl chain is tested first.
@@ -326,10 +320,10 @@ const char *LH2Ending::row20Line() const {
 	//AI equal-length strings overwrite in place; the engine redraws
 	//AI from state, same visual result).
 	if (_step == 1)
-		return kEnding2OrHaveYou;
+		return "          or have you?  ";  //AI was kEnding2OrHaveYou (DS:0x451a)
 	if (_step >= 2)
-		return kEnding2Aunt;
-	return kEnding2Escaped;	//AI step 0 (entry)
+		return "It's seems your mind is haunting you     with thoughts of your aunt...";  //AI was kEnding2Aunt (DS:0x4536)
+	return "      You have escaped!";	//AI step 0 (entry); was kEnding2Escaped (DS:0x44ec)
 }
 
 void LH2Ending::renderCutscene(GraphicsManager &g, const Common::String &message) const {
@@ -366,7 +360,8 @@ void LH2Ending::renderCutscene(GraphicsManager &g, const Common::String &message
 		//AI 2 via the lm 0xee7f SCREEN 7,,2,2 block. The wrong-girl text
 		//AI is drawn via the message below (the death query owns it).
 		if (_step >= 3 && _phase != kPhaseDeathQuery && girlBranch() == kGirlBranchProud)
-			g.drawText8(0, (21 - 1) * kCutRowH, kEnding2Proud, 15);
+			g.drawText8(0, (21 - 1) * kCutRowH, "She speaks, 'You have made me proud!    Thank you!'", 15);
+			//AI was kEnding2Proud (DS:0x45d6)
 
 		//AI Wrong-girl death query: the engine's message holds the
 		//AI wrong-girl text plus the play-again line; the original

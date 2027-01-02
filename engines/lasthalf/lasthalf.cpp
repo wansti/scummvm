@@ -213,7 +213,8 @@ Common::Error LasthalfEngine::run() {
 		//AI voice INTRO.V2. Melody and voice use separate mixer handles so
 		//AI they overlap, like the original (PLAY MB runs on the timer ISR
 		//AI while SAY.EXE plays).
-		_sound.playTune("MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A");  //AI was kTitleTune (QB PLAY title melody; game 2 DS:0x1dd8, game 1 DS:0x1eaa identical)
+		_sound.playTune("MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A");
+		//AI was kTitleTune (QB PLAY title melody; game 2 DS:0x1dd8, game 1 DS:0x1eaa identical)
 		_sound.say("INTRO.V2");
 	} else {
 		//AI Game-1 voice file (lh1sounds.ogg).
@@ -622,13 +623,13 @@ void LasthalfEngine::renderMapPrintout() {
 	_graphics->clear(0);
 	int y = 4;
 	//AI Map printout texts moved to LH2Logic (LH1Logic/LH2Logic cleanup).
-	_graphics->drawText(180, y, LH2Logic::kMapPrintPrinting, 15);
+	_graphics->drawText(180, y, "Printing...", 15);  //AI was kMapPrintPrinting (DS:0x464a)
 	y += 11;
 	for (int i = 0; i < 29; i++) {
 		_graphics->drawText(180, y, LH2Logic::kMapPrintLines[i], 15);
 		y += 11;
 	}
-	_graphics->drawText(180, y, LH2Logic::kMapPrintTrailer, 15);
+	_graphics->drawText(180, y, "You may resume playing...", 15);  //AI was kMapPrintTrailer (DS:0x4a00)
 }
 
 //AI Applies an action returned by LH2Ending::update/handleKey. The
@@ -655,7 +656,7 @@ void LasthalfEngine::applyEnding2Action(EndingAction a) {
 		//AI kScreenGame (handleKeyDown).
 		_sound.say("END.V2");
 		_sound.playTune(kDeathTune);
-		showDeathQuery(LH2Ending::kEnding2WrongGirl);
+		showDeathQuery("She speaks, 'You've taken the wrong girl'");  //AI was kEnding2WrongGirl (DS:0x4580)
 		_needRedraw = true;
 		break;
 	case kEndingActionQuit:
@@ -1547,7 +1548,7 @@ bool LasthalfEngine::runTimedEvents() {
 	// Turn 40 - Scream, girl disappears from bathroom
 	if (gs.turnCounter == 40 && gs.currentRoom != 63) {
 		//AI Timed-event texts moved to LH1Logic (LH1Logic/LH2Logic cleanup).
-		showMessage(LH1Logic::kMsgScream);
+		showMessage("You hear a loud scream in the distance.");  //AI was kMsgScream
 		_sound.playLH1Sound(Sound::kVoiceScream);
 		gs.girlState = 1;
 		gs.bedroomSelect = 0;
@@ -1560,7 +1561,7 @@ bool LasthalfEngine::runTimedEvents() {
 		gs.girlState = 3;
 	// Turn 150 - the dog appears; room 4's exit branches on dog.
 	if (gs.turnCounter == 150) {
-		showMessage(LH1Logic::kMsgBarkingDog);
+		showMessage("You can hear a barking dog in the distance.");  //AI was kMsgBarkingDog
 		gs.dog = 1;
 	}
 	// twins occupy their bedroom up to turn 100
@@ -1580,7 +1581,8 @@ bool LasthalfEngine::runTimedEvents() {
 }
 
 void LasthalfEngine::showDeathQuery(const char *text) {
-	showMessage(Common::String(text) + "\n" + "Would you like to play again? [Y/N]");  //AI was kMsgPlayAgain (death-query text; death-scene texts live in lh1rooms.cpp)
+	showMessage(Common::String(text) + "\n" + "Would you like to play again? [Y/N]");
+	//AI was kMsgPlayAgain (death-query text; death-scene texts live in lh1rooms.cpp)
 	_deathQuery = true;
 }
 
@@ -1664,7 +1666,7 @@ void LasthalfEngine::processExamine() {
 		if (gameID() == 2) {
 			if (_lh2Logic.mapPrintQueryNeeded()) {
 				_mapPrintQuery = true;
-				showMessage(LH2Logic::kMapPrintQuery);
+				showMessage("The map requires a printer! Is your printer ready? [Y/N]");  //AI was kMapPrintQuery (DS:0x460e)
 			} else {
 				startMapPrint();
 			}

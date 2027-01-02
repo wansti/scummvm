@@ -87,21 +87,8 @@ public:
 	Common::String accessCodeResult(const Common::String &code) const;
 
 	//AI ----- game-1 string constants (moved from Command/lasthalf.cpp) -----
-	static const char kExamineFallback[];
-	static const char kGoMsgAlreadyOpen[];
-	static const char kGoMsgReposition[];
-	static const char kGoMsgBounds[];
-	static const char kGoMsgExitMap[];
 	static const char *const kBookReaderPages[4];
-	static const char kBookReaderPrompt[];
 	static const char kAccessCodePrompt[];
-	static const char kAccessCodeDenied[];
-	static const char kAccessCodeSuccessLine1[];
-	static const char kAccessCodeSuccessLine2[];
-	static const char kAccessCodeUpper[];
-	static const char kAccessCodeLower[];
-	static const char kMsgScream[];
-	static const char kMsgBarkingDog[];
 	static const char *const kEndingLines[11];
 
 private:

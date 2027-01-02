@@ -167,43 +167,14 @@ public:
 	//AI ----- game-2 string constants (moved from Command) -----
 	//AI Byte-exact from the original DS images; descriptor addresses in
 	//AI the trailing comments of the definitions in lh2logic.cpp.
-	static const char kExamineFallback2[];
-	static const char kGoMsgBounds2[];
-	static const char kGoMsgFeelExits2[];
-	static const char kGoMsgExitMap2[];
-	static const char kTakeMsgAlreadyHave2[];
-	static const char kTakeMsgBounds2[];
 	static const char kOpen2DoorLocked[];
-	static const char kOpen2Snooping[];
-	static const char kOpen2BookPromptOpen[];
-	static const char kOpen2BookPromptTurn[];
-	static const char kOpen2BookDollar[];
-	static const char kOpen2BookPageOne[];
-	static const char kOpen2BookPagePrefix[];
-	static const char kOpen2BookPageSuffix[];
-	static const char kClose2LidWontFit[];
-	static const char kClose2Fallback[];
 	//AI Operate-chain texts used by the Room2_* operate() overrides in
 	//AI lh2rooms.cpp (the room-gated rules moved out of runOperate into
 	//AI the room classes, like game 1). Defined in lh2logic.cpp with the
 	//AI other operate texts; descriptor addresses in the trailing comments
 	//AI there.
-	static const char kOperate2DoorUnlocked[];
-	static const char kOperate2NeedItMore[];
-	static const char kOperate2HeadLine1[];
-	static const char kOperate2HeadLine2[];
-	static const char kOperate2HeadLine3[];
-	static const char kOperate2Trap[];
-	static const char kOperate2Ghouls1[];
-	static const char kOperate2Ghouls2[];
-	static const char kOperate2Staked[];
 	static const char kOperate2Distract[];
-	static const char kOperate2PirateTakes[];
-	static const char kOperate2PirateReject[];
-	static const char kMapPrintQuery[];
-	static const char kMapPrintPrinting[];
 	static const char *const kMapPrintLines[29];
-	static const char kMapPrintTrailer[];
 
 private:
 	//AI Operate-chain helpers, factored out of runOperate (see

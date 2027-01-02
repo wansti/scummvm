@@ -171,10 +171,10 @@ void Command::runExamine(GameState &state, Room *room, int x, int y, ExamineResu
 		LH2Logic logic(static_cast<LH2State &>(state));
 		if (logic.examineSpecial(x, y, r))
 			return;
-		r.reply = LH2Logic::kExamineFallback2;
+		r.reply = "Try repositioning the arrow on an 'Interesting Object!'";  //AI was kExamineFallback2 (DS:0x3154)
 		return;
 	}
-	r.reply = LH1Logic::kExamineFallback;
+	r.reply = "Try repositioning the cursor on an 'interesting' object.";  //AI was kExamineFallback
 }
 
 void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r) {

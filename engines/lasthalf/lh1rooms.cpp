@@ -1682,7 +1682,7 @@ public:
 		}
 		if ((_exitGlyphs[1].contains(x, y) && _gs->door40BackR > 1)
 			|| (_exitGlyphs[2].contains(x, y) && _gs->door40FrontL > 1)) {
-			r.message = LH1Logic::kGoMsgAlreadyOpen;
+			r.message = "The door is already open!";  //AI was kGoMsgAlreadyOpen
 			return true;
 		}
 		if (_exitGlyphs[3].contains(x, y)) {

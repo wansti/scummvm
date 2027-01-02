@@ -29,16 +29,6 @@ namespace Lasthalf {
 
 //AI ----- game-1 string constants (moved from command.cpp/lasthalf.cpp) -----
 
-const char LH1Logic::kExamineFallback[] =
-	"Try repositioning the cursor on an 'interesting' object.";
-
-//AI Game-1 go-command messages (moved from Command). kGoMsgCantWalk is
-//AI shared with game 2 and stays in Command.
-const char LH1Logic::kGoMsgAlreadyOpen[] = "The door is already open!";
-const char LH1Logic::kGoMsgReposition[] = "Reposition the cursor inside the exit box.";
-const char LH1Logic::kGoMsgBounds[] = "That command can only be used within the view screen or exit box.";
-const char LH1Logic::kGoMsgExitMap[] = "Refer to the exit map for all possible exits.";
-
 //AI messages for reading the book (moved from Command)
 const char *const LH1Logic::kBookReaderPages[4] = {
 	"BOOKMARK 1 (pg. 78): Red of liquid, heat of flame. Give a drop to become quite  tame.",
@@ -46,20 +36,9 @@ const char *const LH1Logic::kBookReaderPages[4] = {
 	"BOOKMARK 3 (pg. 158): Give a drop to girl soon dead. Blossom drop will raise herhead.",
 	"BOOKMARK 4 (pg. 249): Secret lab just over there. Right behind the case of bare."
 };
-const char LH1Logic::kBookReaderPrompt[] = "Press T to turn to the next bookmark or Q to stop reading the book.";
 
 //AI Access-code dialog texts (moved from Command)
 const char LH1Logic::kAccessCodePrompt[] = "Enter Access Code: ";
-const char LH1Logic::kAccessCodeDenied[] = "Access Denied!";
-const char LH1Logic::kAccessCodeSuccessLine1[] = "Potions spoil, mixtures leak. Save the girl or futures bleak. Girl so far and";
-const char LH1Logic::kAccessCodeSuccessLine2[] = "yet so near, say these words to go over there: HABACAS OJECA MISTO.";
-const char LH1Logic::kAccessCodeUpper[] = "EVARG";
-const char LH1Logic::kAccessCodeLower[] = "evarg";
-
-//AI Message texts for timed events (moved from lasthalf.cpp; the
-//AI death-scene texts live with the death rooms in lh1rooms.cpp)
-const char LH1Logic::kMsgScream[] = "You hear a loud scream in the distance.";
-const char LH1Logic::kMsgBarkingDog[] = "You can hear a barking dog in the distance.";
 
 //AI Game-1 ending letter text (moved from LasthalfEngine::
 //AI renderEndingScreen; game 2's ending lives in ENDP2.EXE and is not
@@ -131,14 +110,14 @@ void LH1Logic::runGo(Room *room, int x, int y, CommandResult &r) {
 
 	//AI LH1 fallback (moved from Command::runGo's else branch).
 	if (y > 120 && y < 210 && x < 450 && x > 300) {
-		r.message = kGoMsgReposition;
+		r.message = "Reposition the cursor inside the exit box.";  //AI was kGoMsgReposition
 		return;
 	}
 	if ((y > 1 && x > 280) || (y > 180 && x < 280 && x > 1)) {
-		r.message = kGoMsgBounds;
+		r.message = "That command can only be used within the view screen or exit box.";  //AI was kGoMsgBounds
 		return;
 	}
-	r.message = kGoMsgExitMap;
+	r.message = "Refer to the exit map for all possible exits.";  //AI was kGoMsgExitMap
 }
 
 void LH1Logic::runOpen(Room *room, int x, int y, CommandResult &r) {
@@ -487,16 +466,19 @@ Common::String LH1Logic::bookPageMessage() const {
 	Common::String msg = kBookReaderPages[_gs.bookPage];
 	if (_gs.bookPage < 3) {
 		msg += "\n";
-		msg += kBookReaderPrompt;
+		msg += "Press T to turn to the next bookmark or Q to stop reading the book.";  //AI was kBookReaderPrompt
 	}
 	return msg;
 }
 
 Common::String LH1Logic::accessCodeResult(const Common::String &code) const {
 	//Deviation from original engine: "Access Denied" printed in new line
-	if (code == kAccessCodeUpper || code == kAccessCodeLower)
-		return Common::String(kAccessCodeSuccessLine1) + "\n" + kAccessCodeSuccessLine2;
-	return Common::String(kAccessCodePrompt) + code + "\n" + kAccessCodeDenied;
+	if (code == "EVARG" || code == "evarg")  //AI was kAccessCodeUpper; kAccessCodeLower
+		return Common::String("Potions spoil, mixtures leak. Save the girl or futures bleak. "
+			"Girl so far and")
+			+ "\n" + "yet so near, say these words to go over there: HABACAS OJECA MISTO.";
+		//AI was kAccessCodeSuccessLine1; kAccessCodeSuccessLine2
+	return Common::String(kAccessCodePrompt) + code + "\n" + "Access Denied!";  //AI was kAccessCodeDenied
 }
 
 } // End of namespace Lasthalf

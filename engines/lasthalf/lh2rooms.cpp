@@ -318,7 +318,9 @@ static const char *dogEventPix(const LH2State &gs, const char *base) {
 static const char *dogEventDescription(LH2State &gs, const char *base) {
 	if (gs.dogHead == 1 && gs.dogEventStage != 3) {
 		gs.dogEventStage = 2;
-		return "It's the caretaker's dog... Holding the caretaker's HEAD! The head speaks; 'I ambut just a head; but the other three know; a taste of a  ring will let you go!'";  //AI was kDogEventLine (TEXT2.DAT line 7, verbatim incl. original spacing)
+		return "It's the caretaker's dog... Holding the caretaker's HEAD! The head speaks; 'I ambut just a "
+			"head; but the other three know; a taste of a  ring will let you go!'";
+		//AI was kDogEventLine (TEXT2.DAT line 7, verbatim incl. original spacing)
 	}
 	return base;
 }
@@ -405,7 +407,9 @@ public:
 		//AI selectedItem stays 5 - pure narrative (the ghouls "mark" the
 		//AI ring without any var write).
 		if (_gs2->selectedItem == 5) {
-			r.message = Common::String(LH2Logic::kOperate2Ghouls1) + "\n" + LH2Logic::kOperate2Ghouls2;
+			r.message = Common::String("The ghouls take the ring and examine it closely. They speak, 'The words")
+				+ "\n" + "OUTSIDE have been marked on this ring.' They give back the ring.";
+			//AI was kOperate2Ghouls1 (DS:0x35f4); kOperate2Ghouls2 (DS:0x3640)
 			r.graphicsReload = true;
 			return true;
 		}
@@ -786,7 +790,7 @@ public:
 		//AI + loader jump lm 0x2aa7 (no turn).
 		if (Common::Rect(200, 50, 250, 170).contains(x, y) && _gs2->selectedItem != 0) {
 			_gs2->selectedItem = 0;
-			r.message = LH2Logic::kOperate2NeedItMore;
+			r.message = "No! You will need it more than I.";  //AI was kOperate2NeedItMore (DS:0x33c2)
 			r.graphicsReload = true;
 			return true;
 		}
@@ -3273,7 +3277,7 @@ public:
 			_gs2->beggarDoor == 0) {
 			_gs2->beggarDoor = 1;
 			_gs2->selectedItem = 0;
-			r.message = LH2Logic::kOperate2DoorUnlocked;
+			r.message = "The door is now unlocked!";  //AI was kOperate2DoorUnlocked (DS:0x33a4)
 			r.graphicsReload = true;
 			return true;
 		}
@@ -3354,7 +3358,11 @@ public:
 		//AI is NOT cleared (original quirk).
 		if (Common::Rect(80, 50, 120, 100).contains(x, y) && _gs2->selectedItem == 5) {
 			setAnimSeq(r.anim, { { "HEAD.PIX", 66, 61, 0 } });
-			r.message = Common::String(LH2Logic::kOperate2HeadLine1) + "\n" + LH2Logic::kOperate2HeadLine2 + "\n" + LH2Logic::kOperate2HeadLine3;
+			r.message = Common::String("The ring fits perfectly into the head, as it begins to speak, "
+				"'Where is the ")
+				+ "\n" + "forgotten land? Only the room of ghouls know, give them the ring and they will"
+				+ "\n" + "show...' ";
+			//AI was kOperate2HeadLine1 (DS:0x3426); kOperate2HeadLine2 (DS:0x3476); kOperate2HeadLine3 (DS:0x34c8)
 			r.headPrompt = 1;
 			return true;
 		}
@@ -3370,7 +3378,7 @@ public:
 		//AI integer position.
 		if (Common::Rect(119, 50, 200, 100).contains(x, y) && _gs2->selectedItem == 5) {
 			setAnimSeq(r.anim, { { "TRAPDOOR.PIX", 55, 160, 10000 } });
-			r.message = LH2Logic::kOperate2Trap;
+			r.message = "You've sprung a trap!";  //AI was kOperate2Trap (DS:0x340c)
 			r.targetRoom = 59;
 			r.incrementTurn = true;
 			return true;
@@ -5330,7 +5338,7 @@ public:
 		//AI lm 0xafc).
 		if (Common::Rect(1, 20, 290, 180).contains(x, y) && _gs2->selectedItem == 16) {
 			_gs2->selectedItem = 0;
-			r.message = LH2Logic::kOperate2PirateTakes;
+			r.message = "The pirate takes the mixed drink and then prepares to shove off!";  //AI was kOperate2PirateTakes (DS:0x3796)
 			r.startEnding = true;
 			return true;
 		}
@@ -5342,7 +5350,8 @@ public:
 		if (Common::Rect(1, 20, 290, 180).contains(x, y) &&
 			(_gs2->selectedItem == 13 || _gs2->selectedItem == 14)) {
 			_gs2->selectedItem = 0;
-			r.message = LH2Logic::kOperate2PirateReject;
+			r.message = "'What's this!,' cries the pirate. 'I like my rum prepared the tropical way!'";
+			//AI was kOperate2PirateReject (DS:0x37de)
 			return true;
 		}
 		return false;
@@ -5513,7 +5522,7 @@ public:
 		//AI increment, no reload). The coffin cannot be closed with the dead
 		//AI vampire inside.
 		if (Common::Rect(50, 30, 180, 150).contains(x, y) && _gs2->coffin > 1) {
-			r.message = LH2Logic::kClose2LidWontFit;
+			r.message = "The lid won't fit back on!";  //AI was kClose2LidWontFit (DS:0x3368)
 			return true;
 		}
 		return false;
@@ -5575,7 +5584,7 @@ public:
 				{ "VAMP3.PIX", 56, 70, 0 },
 				{ "FLUTE.PIX", 88, 91, 0 },
 			});
-			r.message = LH2Logic::kOperate2Staked;
+			r.message = "You staked him! He falls to the ground, revealing a small flute behind him.";  //AI was kOperate2Staked (DS:0x36d2)
 			return true;
 		}
 		return false;
