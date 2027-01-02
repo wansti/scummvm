@@ -190,10 +190,10 @@ private:
 
 // Builds the room registry: one heap-allocated instance per room class,
 // each given the engine context. The engine owns the returned map and
-// the room instances
+// the room instances.
 Common::HashMap<int, Room *> buildRoomRegistry(LH1State *gs, Sound *sound);
 
-//AI Game 2 (The Last Half of Darkness II) variant, defined in lh2rooms.cpp.
+// Room registry for Last Half of Darkness II (lh2rooms.cpp)
 // Same ownership rules as buildRoomRegistry().
 Common::HashMap<int, Room *> buildRoomRegistry2(LH2State *gs, Sound *sound);
 

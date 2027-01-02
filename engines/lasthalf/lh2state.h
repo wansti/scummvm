@@ -56,8 +56,9 @@ namespace Lasthalf {
 //AI 0x275a - re-set to (100,100) on every room-91 entry, lh2logic.cpp
 //AI enterRoom) and the roll62/roll72 variant rolls (DS:0x2b7e/0x2b7a -
 //AI re-rolled every animation pass in LH2Animation::advanceFrames).
+//AI The old examine-only door90 (DS:0x2822, never written by anything)
+//AI was removed altogether (user request).
 struct LH2DeathPreserved {
-	int32 door90;		//AI DS:0x2822
 	int32 sacrificeStand;	//AI DS:0x1984
 	int32 passageFlag;	//AI DS:0x199c
 	int32 room54DescSkip;	//AI DS:0x23d4
@@ -90,12 +91,15 @@ public:
 	//AI 8 is set only via the EXAM2.EXE beggar puzzle.
 
 	//AI ----- Doors (0=closed, 1=open) -----
-	int32 door90 = 0;	//AI DS:0x2822 - room 90 (beach house) door
-	int32 door90b = 0;	//AI DS:0x1990 - room 90 second door var (distinct from
-	//AI door90): go rules guard on ==0 ("You can't walk through the door!")
-	//AI and ==1 (move to room 91); ==1 also draws the room-90 overlay at
-	//AI (128,90). Set by the open handler (lm 0xafaa, extracted) and the
-	//AI close handler (lm 0xb494+, not yet extracted).
+	int32 door90Open = 0;	//AI DS:0x1990 - room 90 (beach house) door state:
+	//AI go rules guard on ==0 ("You can't walk through the door!") and ==1
+	//AI (move to room 91); ==1 also draws the room-90 overlay at (128,90).
+	//AI Set by the open handler (lm 0xafaa, extracted) and the close handler
+	//AI (lm 0xb494+, not yet extracted). The original's separate examine var
+	//AI (old door90, DS:0x2822) was never written by anything, so the original
+	//AI always examines the door as closed; that dead var was removed (user
+	//AI request) and Room2_90::examine now reads this var when Original
+	//AI Behaviour is disabled.
 	int32 door92Left = 0;	//AI DS:0x198c - room 92 (hall) left door
 	int32 door92Right = 0;	//AI DS:0x1988 - room 92 (hall) right door
 	int32 door94Fridge = 0;	//AI DS:0x1994 - room 94 (kitchen) refrigerator door

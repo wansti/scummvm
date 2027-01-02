@@ -21,8 +21,6 @@
 
 #include "lasthalf/room.h"
 #include "lasthalf/lh1state.h"
-//AI LH2Logic include for the game-2 unlit-torch marker hover test
-//AI (LH2Logic::exitGlyphHovered) used by drawExitGlyphs below.
 #include "lasthalf/lh2logic.h"
 
 namespace Lasthalf {
@@ -34,12 +32,11 @@ void RoomGraphics::drawAnimation(const char *fileB, const char *fileA, int x, in
 }
 
 void RoomGraphics::drawAnimation(const char *fileB, const char *fileA, int xB, int yB, int xA, int yA) {
-	// animations consist of two frames alternating (except ghost)
-	//AI _gs is base-typed (both games); the frame counters are game-1 fields,
-	//AI so the downcast below is only valid for game 1. Game 2 rooms do not
-	//AI use these helpers yet — guard against a LH2State ever reaching here.
+	// LH1 animations consist of two frames alternating (except the ghost in the dining room).
+	// LH2 uses a different animation system (lh2animation.cpp) so this is LH1 only
 	if (!_gs || _gs->gameID != 1)
 		return;
+
 	if (static_cast<LH1State *>(_gs)->animCounter >= 100) {
 		if (fileB)
 			drawSprite(fileB, xB, yB);
@@ -50,9 +47,10 @@ void RoomGraphics::drawAnimation(const char *fileB, const char *fileA, int xB, i
 }
 
 void RoomGraphics::drawSlide(const char *file, int y) {
-	//AI game-1 counter field, see drawAnimation above (same game-1-only guard).
+	// The matchbox slide animation is only used once in LH1
 	if (!_gs || _gs->gameID != 1)
 		return;
+
 	const int c = static_cast<LH1State *>(_gs)->slideCounter;
 	const int x = (c <= 49) ? 150 - c : c + 52;
 	drawSprite(file, x, y);
@@ -69,17 +67,10 @@ Room::Room(int gameID, int id, const char *name, const char *pix,
 }
 
 void Room::drawExitGlyphs(RoomGraphics &g) const {
-	//AI Game-2 unlit-torch markers: with the torch out (var 1 or 2) the
-	//AI static exit markers are hidden and each glyph only appears while
-	//AI the cursor hovers its box (LH2Logic::exitGlyphHovered, original
-	//AI main-loop hover chain lm 0x5d84-0x6364, torch gate lm 0x5b02).
-	//AI User-verified in the original: this applies in every room (an
-	//AI earlier reading of the panel guard lm 0x3dab-0x3ddd suggested a
-	//AI rooms-1-48 restriction plus a hover-toggle quirk in room 0/49+,
-	//AI but testing shows no such quirk — no blink-off anywhere). The
-	//AI engine redraws every frame, so the original's XOR toggle becomes
-	//AI a plain conditional draw and its erase-cycle counter (DS:0x2bde)
-	//AI needs no equivalent. Game 1 is unaffected (_gs2 null).
+
+	// Last Half 2 has a torch mechanic where exit glyphs only appear
+	// on mouse hover if the torch is unlit.
+	// (Applies only in rooms 1-49.)
 	if (_gs2 && (_gs2->torch == 1 || _gs2->torch == 2)) {
 		for (const Common::Rect &r : exitGlyphs()) {
 			if (LH2Logic::exitGlyphHovered(*_gs2, r))
@@ -87,6 +78,8 @@ void Room::drawExitGlyphs(RoomGraphics &g) const {
 		}
 		return;
 	}
+
+	// draw exit markers as normal
 	for (const Common::Rect &r : exitGlyphs())
 		g.drawExitMarker(r);
 }

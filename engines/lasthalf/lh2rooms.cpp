@@ -4711,8 +4711,13 @@ public:
 	) {}
 
 	bool examine(int x, int y, ExamineResult &r) override {
-		if (_gs2->door90 == 0) POI(125, 89, 158, 119, "The door is closed.")
-		if (_gs2->door90 == 1) POI(125, 89, 158, 119, "The door is open.")
+		//AI Original behaviour: the original's examine var for this door
+		//AI (old door90, DS:0x2822) is never written by anything, so the
+		//AI original always reports "The door is closed." With Original
+		//AI Behaviour disabled, report the real state via door90Open
+		//AI (user request). The two guards are mutually exclusive.
+		if (!_gs2->originalBehaviour && _gs2->door90Open == 1) POI(125, 89, 158, 119, "The door is open.")
+		if (_gs2->originalBehaviour || _gs2->door90Open == 0) POI(125, 89, 158, 119, "The door is closed.")
 		POI(86, 73, 236, 132, "This house looks haunted.")
 		POI(1, 20, 99, 180, "These palm trees offer the finest in coconuts.")
 		return false;
@@ -4726,23 +4731,23 @@ public:
 			return true;
 		}
 		//AI lm 0xa333
-		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->door90b == 0) {
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->door90Open == 0) {
 			r.message = Command::kGoMsgCantWalk;
 			return true;
 		}
 		//AI lm 0xa3a9
-		if (Common::Rect(100, 50, 220, 180).contains(x, y) && _gs2->door90b == 0) {
+		if (Common::Rect(100, 50, 220, 180).contains(x, y) && _gs2->door90Open == 0) {
 			r.message = Command::kGoMsgCantWalk;
 			return true;
 		}
 		//AI lm 0xa424
-		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->door90b == 1) {
+		if (Common::Rect(349, 139, 361, 151).contains(x, y) && _gs2->door90Open == 1) {
 			r.targetRoom = 91;
 			r.incrementTurn = true;
 			return true;
 		}
 		//AI lm 0xa496
-		if (Common::Rect(150, 50, 220, 151).contains(x, y) && _gs2->door90b == 1) {
+		if (Common::Rect(150, 50, 220, 151).contains(x, y) && _gs2->door90Open == 1) {
 			r.targetRoom = 91;
 			r.incrementTurn = true;
 			return true;
@@ -4779,23 +4784,23 @@ public:
 
 	bool open(int x, int y, CommandResult &r) override {
 		//AI Open chain rule R8 (cond lm 0xafaa, action lm 0xb00c): house
-		//AI door rect x(50,200) y(20,151) strict, door90b==0 -> door90b=1 +
+		//AI door rect x(50,200) y(20,151) strict, door90Open==0 -> door90Open=1 +
 		//AI delay + composer redraw jump lm 0x31f4 (no turn increment).
-		//AI The redraw draws DOORISLN.PIX @(128,90) via the door90b==1
+		//AI The redraw draws DOORISLN.PIX @(128,90) via the door90Open==1
 		//AI overlay below.
-		if (Common::Rect(50, 20, 200, 151).contains(x, y) && _gs2->door90b == 0) {
-			_gs2->door90b = 1;
+		if (Common::Rect(50, 20, 200, 151).contains(x, y) && _gs2->door90Open == 0) {
+			_gs2->door90Open = 1;
 			r.graphicsReload = true;
 			return true;
 		}
 		return false;
 	}
 
-	//AI Composer overlay (region A lm 0x3451-0x3485): room 90 && door90b == 1
+	//AI Composer overlay (region A lm 0x3451-0x3485): room 90 && door90Open == 1
 	//AI draws buffer-A DOORISLN.PIX (loader lm 0x2ccd-0x2cdb) at (128,90),
-	//AI mode 3. Matches the door90b note in lh2state.h.
+	//AI mode 3. Matches the door90Open note in lh2state.h.
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->door90b == 1)
+		if (_gs2->door90Open == 1)
 			g.drawSprite("DOORISLN.PIX", 128, 90);
 	}
 

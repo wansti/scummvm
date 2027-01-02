@@ -87,11 +87,7 @@ void Sound::playLH1Sound(VoiceLine line) {
 	if (_soundData && line >= 0 && line < ARRAYSIZE(kVoiceParts)) {
 		const VoicePart &p = kVoiceParts[line];
 
-		// Stream from the in-memory copy. The MemoryReadStream does not own
-		// the buffer (DisposeAfterUse::NO default), so the data stays valid
-		// for the whole session. Ownership chain: MemoryReadStream -> Vorbis
-		// stream -> limiting wrapper, all DisposeAfterUse::YES; playStream's
-		// default autofreeStream frees the whole chain when playback ends.
+		// Stream from the in-memory copy
 		Common::MemoryReadStream *mem = new Common::MemoryReadStream(_soundData, _soundSize);
 		Audio::SeekableAudioStream *stream = Audio::makeVorbisStream(mem, DisposeAfterUse::YES);
 		if (!stream) {
@@ -104,23 +100,14 @@ void Sound::playLH1Sound(VoiceLine line) {
 			return;
 		}
 		Audio::AudioStream *limited = makeLimitingAudioStream(stream, Audio::Timestamp(p.durationMs, 1000), DisposeAfterUse::YES);
-		g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_currentHandle, limited);
+		g_system->getMixer()->playStream(Audio::Mixer::kSpeechSoundType, &_currentHandle, limited);
 		_handleActive = true;
 		return;
 	}
 #endif
-	//AI Ogg-absent fallback (user request): when lh1sounds.ogg is not
-	//AI present (or the build has no vorbis support, so it cannot load),
-	//AI the PC-speaker melodies are reproduced with the QB PLAY
-	//AI interpreter on the music handle instead of the recording. The
-	//AI melodies (Tune enum in sound.h) are byte-verified against both
-	//AI game EXEs and identical in both games: title melody G1 DS:0x1eaa /
-	//AI G2 DS:0x1dd8, death tune G1 DS:0x3602 / G2 DS:0x401e.
-	//AI kVoiceNoEscape (room 28, where the original plays a voice line
-	//AI instead of the melody) also falls back to the death tune (user
-	//AI request). The ogg parts also contain spoken voice (laugh/welcome,
-	//AI play-again question, the room-28 line) which has no fallback; the
-	//AI remaining lines are voice-only and stay silent.
+
+	// fallback for when the audio file cannot be played
+	// we can at least play the title melody and death tune in-engine
 	if (line == kVoiceWelcome)
 		playTune(kTuneTitle);
 	else if (line == kVoiceDeath || line == kVoiceNoEscape)
@@ -132,8 +119,8 @@ void Sound::stop() {
 	stopMusic();
 }
 
-//AI Interrupts only the voice handle (say/playLH1Sound), leaving any
-//AI melody on the music handle playing.
+// Interrupts only the voice handle (say/playLH1Sound), leaving any
+// melody on the music handle playing.
 void Sound::stopVoice() {
 	if (_handleActive) {
 		g_system->getMixer()->stopHandle(_currentHandle);
@@ -289,7 +276,7 @@ void Sound::say(const Common::String &filename) {
 	//AI (DisposeAfterUse::YES, frees with free()) -> raw stream -> mixer
 	//AI autofree, so the buffer lives exactly as long as playback.
 	Audio::SeekableAudioStream *stream = Audio::makeRawStream(pcm, pcmSize, (int)rate, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
-	g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_currentHandle, stream);
+	g_system->getMixer()->playStream(Audio::Mixer::kSpeechSoundType, &_currentHandle, stream);
 	_handleActive = true;
 }
 

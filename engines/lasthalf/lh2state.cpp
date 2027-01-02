@@ -35,8 +35,10 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	static_cast<int32 LH2State::*>(&GameState::cursorX),	//AI hoisted to the GameState base
 	static_cast<int32 LH2State::*>(&GameState::cursorY),	//AI hoisted to the GameState base
 	&LH2State::backgroundGroup,
-	&LH2State::door90,
-	&LH2State::door90b,
+	&LH2State::door90Open,
+	//AI old door90 (DS:0x2822, examine-only, never written by anything)
+	//AI removed per user request - the save stream shrinks by 4 bytes;
+	//AI kSaveVersion bump still pending per user instruction.
 	&LH2State::door92Left,
 	&LH2State::door92Right,
 	&LH2State::door94Fridge,
@@ -144,7 +146,6 @@ void LH2State::saveLoad(Common::Serializer &ser) {
 // clickable after death) so they will be preserved only in
 // original behaviour mode.
 void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
-	p.door90 = door90;
 	p.sacrificeStand = sacrificeStand;
 	p.passageFlag = passageFlag;
 	p.room54DescSkip = room54DescSkip;
@@ -155,7 +156,6 @@ void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 }
 
 void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
-	door90 = p.door90;
 	sacrificeStand = p.sacrificeStand;
 	passageFlag = p.passageFlag;
 	room54DescSkip = p.room54DescSkip;
