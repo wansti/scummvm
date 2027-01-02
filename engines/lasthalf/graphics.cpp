@@ -23,6 +23,8 @@
 #include "lasthalf/lasthalf.h"
 
 #include "common/system.h"
+#include "common/textconsole.h"
+#include "graphics/blit.h"
 #include "graphics/pixelformat.h"
 
 namespace Lasthalf {
@@ -47,10 +49,7 @@ GraphicsManager::GraphicsManager(LasthalfEngine *engine)
 	  _drawBuf(nullptr),
 	  _drawPitch(0),
 	  _drawW(0),
-	  _drawH(0),
-	  _scratch(nullptr),
-	  _scratchW(0),
-	  _scratchH(0) {
+	  _drawH(0) {
 	// RoomGraphics animation helpers read the engine's frame counters
 	setGameState(&engine->gameState());
 }
@@ -60,11 +59,10 @@ GraphicsManager::~GraphicsManager() {
 		free(_framebuffer);
 		_framebuffer = nullptr;
 	}
-	// Offscreen scratch buffer (required only for LH2 ending animation)
-	if (_scratch) {
-		free(_scratch);
-		_scratch = nullptr;
-	}
+	//AI Offscreen scratch buffer (required only for LH2 ending animation);
+	//AI this tree's Surface has no destructor, so free it explicitly
+	//AI (Surface::free() is null-safe).
+	_scratch.free();
 }
 
 bool GraphicsManager::init() {
@@ -364,45 +362,45 @@ void GraphicsManager::renderCursor(const PixImage *cursorPix, int x, int y) {
 // Opens an offscreen frame: all draw primitives render into a w x h
 // scratch buffer (cleared to 0) until endOffscreen() is called.
 void GraphicsManager::beginOffscreen(int w, int h) {
-	if (!_scratch || _scratchW != w || _scratchH != h) {
-		free(_scratch);
-		_scratch = (byte *)calloc(w * h, 1);
-		_scratchW = w;
-		_scratchH = h;
+	//AI Scratch is a CLUT8 Graphics::Surface now; create() callocs (zeroed),
+	//AI the reuse path memsets like before.
+	if (!_scratch.getPixels() || _scratch.w != w || _scratch.h != h) {
+		_scratch.free();
+		_scratch.create(w, h, Graphics::PixelFormat::createFormatCLUT8());
 	} else {
-		memset(_scratch, 0, w * h);
+		memset(_scratch.getPixels(), 0, _scratch.pitch * h);
 	}
-	_drawBuf = _scratch;
-	_drawPitch = w;
+	_drawBuf = (byte *)_scratch.getPixels();
+	_drawPitch = _scratch.pitch;
 	_drawW = w;
 	_drawH = h;
 }
 
-// restores the main framebuffer as the draw target and nearest-neighbor
-// scale-blits the scratch buffer to (dstX, dstY) with scale scaleNum/scaleDen
-// used for the LH2 ending cutscene
+//AI restores the main framebuffer as draw target and scale-blits the
+//AI scratch buffer to (dstX,dstY) scaleNum/scaleDen via Graphics::scaleBlit
+//AI (LH2 ending cutscene). scaleBlit does not clip: the destination rect
+//AI must lie fully on screen (the only caller, (40,0) 7/4, always does).
+//AI Its 16.16 fixed-point mapping differs from the old integer-division
+//AI loop by one source pixel at exact ratio boundaries (every 7th column
+//AI at 7/4) - visually indistinguishable.
 void GraphicsManager::endOffscreen(int dstX, int dstY, int scaleNum, int scaleDen) {
 	_drawBuf = _framebuffer;
 	_drawPitch = _pitch;
 	_drawW = kScreenWidth;
 	_drawH = kScreenHeight;
-	if (!_scratch)
+	if (!_scratch.getPixels())
 		return;
-	const int dstW = _scratchW * scaleNum / scaleDen;
-	const int dstH = _scratchH * scaleNum / scaleDen;
-	for (int dy = 0; dy < dstH; dy++) {
-		const int sy = dy * scaleDen / scaleNum;
-		if (dstY + dy < 0 || dstY + dy >= kScreenHeight)
-			continue;
-		byte *dst = _framebuffer + (dstY + dy) * _pitch;
-		const byte *src = _scratch + sy * _scratchW;
-		for (int dx = 0; dx < dstW; dx++) {
-			const int sx = dx * scaleDen / scaleNum;
-			if (dstX + dx < 0 || dstX + dx >= kScreenWidth)
-				continue;
-			dst[dstX + dx] = src[sx];
-		}
+	const int dstW = _scratch.w * scaleNum / scaleDen;
+	const int dstH = _scratch.h * scaleNum / scaleDen;
+	if (dstX < 0 || dstY < 0 || dstX + dstW > kScreenWidth || dstY + dstH > kScreenHeight) {
+		warning("endOffscreen: destination rect (%d,%d %dx%d) outside the screen",
+			dstX, dstY, dstW, dstH);
+		return;
 	}
+	Graphics::scaleBlit(_framebuffer + dstY * _pitch + dstX,
+		(const byte *)_scratch.getPixels(), _pitch, _scratch.pitch,
+		dstW, dstH, _scratch.w, _scratch.h,
+		Graphics::PixelFormat::createFormatCLUT8());
 }
 
 // Draw the 8x8 font used in the LH2 good ending

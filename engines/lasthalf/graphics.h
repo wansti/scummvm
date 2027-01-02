@@ -129,7 +129,9 @@ public:
 
 	// redirect all draw primitives into scratch buffer (LH2 ending cutscene)
 	void beginOffscreen(int w, int h);
-	// restore main framebuffer and scale-blit the scratch buffer to dstX,dstY
+	//AI restore main framebuffer and nearest-neighbor scale-blit the scratch
+	//AI buffer to dstX,dstY via Graphics::scaleBlit; the destination rect
+	//AI must lie fully on screen (scaleBlit does not clip).
 	void endOffscreen(int dstX, int dstY, int scaleNum, int scaleDen);
 
 	// 8x8 font for LH2 ending cutscene
@@ -153,9 +155,9 @@ private:
 	int   _drawPitch;
 	int   _drawW;
 	int   _drawH;
-	byte *_scratch;
-	int   _scratchW;
-	int   _scratchH;
+	//AI Offscreen scratch buffer (LH2 ending cutscene): a CLUT8
+	//AI Graphics::Surface allocated with create() (calloc'd, zeroed).
+	Graphics::Surface _scratch;
 
 	void blitPixInternal(const PixImage *pix, int x, int y, bool transparent);
 	void drawTargetSurface(Graphics::Surface &surf) const;

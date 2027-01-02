@@ -1515,69 +1515,23 @@ void LasthalfEngine::applyPostAction(const CommandResult &res) {
 				_endingTimer = _system->getMillis() + 2000;
 				return;
 			}
-			reenterHub = runTimedEvents();
+			//AI Timed events moved to LH1Logic::runTimedEvents (LH1Logic/
+			//AI LH2Logic cleanup); the engine performs the returned message
+			//AI and scream voice (purity rule: display/sound access stays
+			//AI here). The path is already game-1-only (gameID() != 1
+			//AI returns above).
+			const LH1Logic::TimedEventsResult ev = _lh1Logic.runTimedEvents();
+			if (ev.message)
+				showMessage(ev.message);
+			if (ev.screamVoice)
+				_sound.playLH1Sound(Sound::kVoiceScream);
+			reenterHub = ev.reenterHub;
 		}
 		
 		// some events require another pass (mostly original engine quirks)
 		hubPass = reenterHub;
 		composerPass = reenterHub;
 	} while (hubPass || composerPass);
-}
-
-bool LasthalfEngine::runTimedEvents() {
-	//AI Game-1 only (every field read here is a LH1State field); game 2's
-	//AI timed events are not yet extracted.
-	if (gameID() != 1)
-		return false;
-
-	//AI All LH1State field access in this function is routed through
-	//AI _state (the downcast is safe: the gameID() check above guarantees
-	//AI _state points at the LH1State object).
-	LH1State &gs = static_cast<LH1State &>(*_state);
-
-	bool reenterHub = false;
-
-	// Girl disappears from closet after discovery
-	if (gs.girlClosetFlag == 1) {
-		gs.girlClosetFlag = 0;
-		gs.girlState = 2;
-	}
-	if (gs.currentRoom == 43 && gs.girlState == 1)
-		gs.girlClosetFlag = 1;
-
-	// Turn 40 - Scream, girl disappears from bathroom
-	if (gs.turnCounter == 40 && gs.currentRoom != 63) {
-		//AI Timed-event texts moved to LH1Logic (LH1Logic/LH2Logic cleanup).
-		showMessage("You hear a loud scream in the distance.");  //AI was kMsgScream
-		_sound.playLH1Sound(Sound::kVoiceScream);
-		gs.girlState = 1;
-		gs.bedroomSelect = 0;
-	}
-	// Turn 100 - girl appears on the slab
-	if (gs.turnCounter == 100)
-		gs.girlState = 2;
-	// Turn 1000 — entering room 72 now results in death.
-	if (gs.turnCounter == 1000)
-		gs.girlState = 3;
-	// Turn 150 - the dog appears; room 4's exit branches on dog.
-	if (gs.turnCounter == 150) {
-		showMessage("You can hear a barking dog in the distance.");  //AI was kMsgBarkingDog
-		gs.dog = 1;
-	}
-	// twins occupy their bedroom up to turn 100
-	gs.twins = (gs.turnCounter <= 100) ? 1 : 0;
-	// increment studySelect (opening the secret lab, quirk of the original engine)
-	if (gs.studySelect == 1) {
-		gs.studySelect = 2;
-		reenterHub = true;
-	}
-	// the fed dog disappears after 5 turns
-	if (gs.dog == 2)
-		gs.dogFedCounter += 1;
-	if (gs.dogFedCounter == 5)
-		gs.dog = 0;
-
-	return reenterHub;
 }
 
 void LasthalfEngine::showDeathQuery(const char *text) {

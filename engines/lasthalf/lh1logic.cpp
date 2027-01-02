@@ -481,4 +481,58 @@ Common::String LH1Logic::accessCodeResult(const Common::String &code) const {
 	return Common::String(kAccessCodePrompt) + code + "\n" + "Access Denied!";  //AI was kAccessCodeDenied
 }
 
+//AI Moved from LasthalfEngine::runTimedEvents (LH1Logic/LH2Logic cleanup).
+//AI Game-1 only by construction: LH1Logic is bound to the LH1State and the
+//AI engine call site sits in applyPostAction's game-1 path (which returns
+//AI early for gameID() != 1).
+LH1Logic::TimedEventsResult LH1Logic::runTimedEvents() {
+	TimedEventsResult res;
+
+	// Girl disappears from closet after discovery
+	if (_gs.girlClosetFlag == 1) {
+		_gs.girlClosetFlag = 0;
+		_gs.girlState = 2;
+	}
+	if (_gs.currentRoom == 43 && _gs.girlState == 1)
+		_gs.girlClosetFlag = 1;
+
+	// Turn 40 - Scream, girl disappears from bathroom
+	if (_gs.turnCounter == 40 && _gs.currentRoom != 63) {
+		//AI Message and voice request go to the engine (purity rule); it
+		//AI shows/plays them after this call returns. The order change vs
+		//AI the old inline showMessage/playLH1Sound is unobservable:
+		//AI showMessage only sets _message/_needRedraw and no state read
+		//AI here depends on them.
+		res.message = "You hear a loud scream in the distance.";  //AI was kMsgScream
+		res.screamVoice = true;
+		_gs.girlState = 1;
+		_gs.bedroomSelect = 0;
+	}
+	// Turn 100 - girl appears on the slab
+	if (_gs.turnCounter == 100)
+		_gs.girlState = 2;
+	// Turn 1000 — entering room 72 now results in death.
+	if (_gs.turnCounter == 1000)
+		_gs.girlState = 3;
+	// Turn 150 - the dog appears; room 4's exit branches on dog.
+	if (_gs.turnCounter == 150) {
+		res.message = "You can hear a barking dog in the distance.";  //AI was kMsgBarkingDog
+		_gs.dog = 1;
+	}
+	// twins occupy their bedroom up to turn 100
+	_gs.twins = (_gs.turnCounter <= 100) ? 1 : 0;
+	// increment studySelect (opening the secret lab, quirk of the original engine)
+	if (_gs.studySelect == 1) {
+		_gs.studySelect = 2;
+		res.reenterHub = true;
+	}
+	// the fed dog disappears after 5 turns
+	if (_gs.dog == 2)
+		_gs.dogFedCounter += 1;
+	if (_gs.dogFedCounter == 5)
+		_gs.dog = 0;
+
+	return res;
+}
+
 } // End of namespace Lasthalf

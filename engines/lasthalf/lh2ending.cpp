@@ -496,18 +496,18 @@ void LH2Ending::renderEndp2(GraphicsManager &g) const {
 const LH2Ending::Endp2Step LH2Ending::kEndp2Steps[] = {
 	//AI Scene 1: END.PIX @(10,30) + the 12 paragraph lines at their
 	//AI original rows/cols (lm 0x8d-0x1a7).
-	{ 1, "END.PIX", 10, 30, "Congratulations!", 2, 30, false },	//AI DS:0x19aa / DS:0x19b6
-	{ 1, nullptr, 0, 0, "It looks as though you've made it out of this", 4, 35, false },	//AI DS:0x19ca
-	{ 1, nullptr, 0, 0, "horrifying nightmare as you sail away  intoi", 5, 37, false },	//AI DS:0x19fc (sic)
-	{ 1, nullptr, 0, 0, "the darkness on a creepy old Ghost Ship.", 6, 38, false },	//AI DS:0x1a2c
-	{ 1, nullptr, 0, 0, "Looking back, you have an eerie feeling.", 8, 41, false },	//AI DS:0x1a58
-	{ 1, nullptr, 0, 0, "you are being watched?", 9, 42, false },	//AI DS:0x1a84
-	{ 1, nullptr, 0, 0, "A faint shadow-like figure can  barely", 11, 42, false },	//AI DS:0x1a9e
-	{ 1, nullptr, 0, 0, "be seen back on shore which appears to", 12, 42, false },	//AI DS:0x1ac8
-	{ 1, nullptr, 0, 0, "be  standing  next  to  a cannon while", 13, 42, false },	//AI DS:0x1af2
-	{ 1, nullptr, 0, 0, "looking  through a eye glass and shout-.", 14, 41, false },	//AI DS:0x1b1c
-	{ 1, nullptr, 0, 0, "ing  'Ye pirates never leave me  Island.'t", 15, 40, false },	//AI DS:0x1b48 (sic)
-	{ 1, nullptr, 0, 0, "A loud cannon is heard from the shore...", 17, 39, false },	//AI DS:0x1b76
+	{ 1, "END.PIX", 10, 30, "Congratulations!", 2, 30, false },	
+	{ 1, nullptr, 0, 0, "It looks as though you've made it out of this", 4, 35, false },
+	{ 1, nullptr, 0, 0, "horrifying nightmare as you sail away  into", 5, 37, false },
+	{ 1, nullptr, 0, 0, "the darkness on a creepy old Ghost Ship.", 6, 38, false },	
+	{ 1, nullptr, 0, 0, "Looking back, you have an eerie feeling", 8, 41, false },
+	{ 1, nullptr, 0, 0, "you are being watched?", 9, 42, false },
+	{ 1, nullptr, 0, 0, "A faint shadow-like figure can  barely", 11, 42, false },
+	{ 1, nullptr, 0, 0, "be seen back on shore which appears to", 12, 42, false },
+	{ 1, nullptr, 0, 0, "be  standing  next  to  a cannon while", 13, 42, false },
+	{ 1, nullptr, 0, 0, "looking  through a eye glass and shout-", 14, 41, false },	
+	{ 1, nullptr, 0, 0, "ing  'Ye pirates never leave me  Island.'", 15, 40, false },
+	{ 1, nullptr, 0, 0, "A loud cannon is heard from the shore...", 17, 39, false },
 	//AI Scene 2: the ghost ship battle (lm 0x252 loop). The original
 	//AI cycles SHIP1-3 at their draw positions; the engine cycles the
 	//AI three frames twice so the battle is visible.

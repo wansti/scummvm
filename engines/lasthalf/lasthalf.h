@@ -186,9 +186,6 @@ private:
 	//AI No-op when the sequence is empty.
 	void playAnim(const AnimSeq &anim);
 
-	// Execute events that depend on the turn counter (e.g. dog, twins, girl in the attic)
-	bool runTimedEvents();
-
 	// Show death text plus "play again" query (the death check itself
 	// lives in the room classes, Room::death())
 	void showDeathQuery(const char *text);

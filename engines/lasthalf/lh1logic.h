@@ -37,8 +37,8 @@ class Room;
 //AI architectural cleanup (sibling of LH2Logic, lh2logic.h): the game-1
 //AI command handler paths (open/close/go/speak/operate globals and
 //AI fallbacks), the book reader and access-code dialog logic, the
-//AI animation counters and all game-1 string constants live here instead
-//AI of being scattered through command.cpp and lasthalf.cpp.
+//AI animation counters, the timed events and all game-1 string constants
+//AI live here instead of being scattered through command.cpp and lasthalf.cpp.
 //AI
 //AI Design rule: member functions are pure apart from the class-wide
 //AI LH1State reference below — they read/write _gs and their result
@@ -85,6 +85,19 @@ public:
 	//AI submitAccessCode): the success or denied message for the entered
 	//AI code.
 	Common::String accessCodeResult(const Common::String &code) const;
+
+	//AI Timed events (moved from LasthalfEngine::runTimedEvents): the
+	//AI game-1 turn-counter events (girl closet/slab, turn-40 scream,
+	//AI turn-100/1000 girl state, turn-150 dog, twins occupancy,
+	//AI studySelect quirk, fed-dog counter). Pure _gs mutation; the
+	//AI message text and the scream-voice request are returned for the
+	//AI engine to perform (purity rule: no engine/sound access here).
+	struct TimedEventsResult {
+		bool reenterHub = false;        //AI hub loop must run another pass
+		const char *message = nullptr;  //AI message for the engine to show
+		bool screamVoice = false;       //AI engine plays Sound::kVoiceScream
+	};
+	TimedEventsResult runTimedEvents();
 
 	//AI ----- game-1 string constants (moved from Command/lasthalf.cpp) -----
 	static const char *const kBookReaderPages[4];
