@@ -399,23 +399,6 @@ public:
 			g.drawSprite("LIGHTN2.PIX", 121, 77);
 	}
 
-	bool operate(int x, int y, CommandResult &r) override {
-		//AI Operate chain rule G (cond lm 0xbe43, action lm 0xbe6a): RING
-		//AI in room 0 (the ghouls) - NO cursor rect guard in the original.
-		//AI -> the two-line hint (descs@DS:0x35f4/0x3640) + loader jump
-		//AI lm 0x2aa7 (redraw, no turn). QUIRK: no state change and
-		//AI selectedItem stays 5 - pure narrative (the ghouls "mark" the
-		//AI ring without any var write).
-		if (_gs2->selectedItem == 5) {
-			r.message = Common::String("The ghouls take the ring and examine it closely. They speak, 'The words")
-				+ "\n" + "OUTSIDE have been marked on this ring.' They give back the ring.";
-			//AI was kOperate2Ghouls1 (DS:0x35f4); kOperate2Ghouls2 (DS:0x3640)
-			r.graphicsReload = true;
-			return true;
-		}
-		return false;
-	}
-
 };
 
 //AI ----- room 1 — Passage -----
@@ -3520,6 +3503,29 @@ public:
 		   || (!_gs2->originalBehaviour && Common::Rect(275, 64, 289, 172).contains(x, y)))
 		{
 			r.startBlackjack = true;
+			return true;
+		}
+		return false;
+	}
+
+	//AI Operate chain rule G (cond lm 0xbe43, action lm 0xbe6a): RING on the
+	//AI attic ghouls. The original gate is room [DS:0x1896] == [DS:0x19c2]
+	//AI (byte-verified lm 0xbe43-0xbe49) - a VAR compare, not a constant:
+	//AI DS:0x19c2 is the room-52 marker var (52.0), the same gate as the
+	//AI ROM052.PIX loader block (lm 0x2609), the region-B ghoul cycle
+	//AI (lm 0x590c), the creature speak rule (lm 0xd1f7) and the room-52
+	//AI exit/go rules. An earlier decode read the reconstructed DS image's
+	//AI initial 0.0 at 0x19c2 literally and placed this rule in room 0.
+	//AI NO cursor rect guard in the original. -> the two-line hint
+	//AI (descs@DS:0x35f4/0x3640) + loader jump lm 0x2aa7 (redraw, no turn).
+	//AI QUIRK: no state change and selectedItem stays 5 - pure narrative
+	//AI (the ghouls "mark" the ring without any var write).
+	bool operate(int x, int y, CommandResult &r) override {
+		if (_gs2->selectedItem == 5) {
+			r.message = Common::String("The ghouls take the ring and examine it closely. They speak, 'The words")
+				+ "\n" + "OUTSIDE have been marked on this ring.' They give back the ring.";
+			//AI was kOperate2Ghouls1 (DS:0x35f4); kOperate2Ghouls2 (DS:0x3640)
+			r.graphicsReload = true;
 			return true;
 		}
 		return false;
