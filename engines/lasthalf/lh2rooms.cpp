@@ -3344,9 +3344,8 @@ public:
 		if (Common::Rect(80, 50, 120, 100).contains(x, y) && _gs2->selectedItem == 5) {
 			setAnimSeq(r.anim, { { "HEAD.PIX", 66, 61, 0 } });
 			r.message = Common::String("The ring fits perfectly into the head, as it begins to speak, "
-				"'Where is the ")
-				+ "\n" + "forgotten land? Only the room of ghouls know, give them the ring and they will"
-				+ "\n" + "show...' ";
+				"'Where is the forgotten land? Only the room of ghouls know, give them the ring and they will "
+				"show...' ");
 			//AI was kOperate2HeadLine1 (DS:0x3426); kOperate2HeadLine2 (DS:0x3476); kOperate2HeadLine3 (DS:0x34c8)
 			r.headPrompt = 1;
 			return true;

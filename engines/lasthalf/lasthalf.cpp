@@ -1067,10 +1067,10 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 		} else if (kbd.keycode == Common::KEYCODE_BACKSPACE) {
 			if (!_headAnswer.empty())
 				_headAnswer.erase(_headAnswer.size() - 1);
-			_message = _headPromptText + _headAnswer;
+			_message = _headPromptText + _headAnswer + headInputHint();
 		} else if (kbd.ascii >= 32 && kbd.ascii < 127 && _headAnswer.size() < 80) {
 			_headAnswer += (char)kbd.ascii;
-			_message = _headPromptText + _headAnswer;
+			_message = _headPromptText + _headAnswer + headInputHint();
 		}
 		_needRedraw = true;
 		return;
@@ -1320,6 +1320,17 @@ void LasthalfEngine::submitHeadAnswer() {
 
 	applyPostAction(res);
 	_needRedraw = true;
+}
+
+//AI Game-2 ring-head input hint (user request): with Original Behaviour
+//AI disabled, the input echo appends "(type to complete sentence)" on the
+//AI line below the typed answer (the answer itself appends to the last
+//AI dialogue line, so the hint lands one line under it). The original
+//AI shows no hint; OB enabled (or any non-game-2 state) returns "".
+const char *LasthalfEngine::headInputHint() const {
+	if (gameID() == 2 && !static_cast<LH2State &>(*_state).originalBehaviour)
+		return "\n(type to complete sentence)";
+	return "";
 }
 
 //AI Blocking playback of a game-2 command-handler animation sequence,
@@ -1780,7 +1791,7 @@ void LasthalfEngine::processOperate() {
 		_headInput = true;
 		_headAnswer.clear();
 		_headPromptText = res.message;
-		showMessage(res.message);
+		showMessage(res.message + headInputHint());
 		_needRedraw = true;
 		return;
 	}

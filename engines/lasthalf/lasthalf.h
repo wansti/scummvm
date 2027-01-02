@@ -254,6 +254,11 @@ private:
 	//AI ESCAPE cancels. _headPromptText remembers the dialogue lines for
 	//AI the input echo.
 	void submitHeadAnswer();
+	//AI Game-2 ring-head input hint (user request): with Original Behaviour
+	//AI disabled the input echo shows "(type to complete sentence)" on the
+	//AI line below the typed answer; the original shows no hint. Returns ""
+	//AI when Original Behaviour is enabled (or outside game 2).
+	const char *headInputHint() const;
 	bool _headInput;
 	Common::String _headAnswer;
 	Common::String _headPromptText;
