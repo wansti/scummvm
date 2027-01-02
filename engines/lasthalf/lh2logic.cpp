@@ -1057,13 +1057,17 @@ const char *LH2Logic::enterRoom(int roomId) {
 	//AI room-entry function lm 0x0d6b-0x0d96 + description dispatch lm
 	//AI 0x46e1-0x47a5): on any room change, a broken wall whose girl was
 	//AI NOT taken yet (room3Wall==1 && girlState==0) un-breaks
-	//AI (room3Wall=0) - you must grab the girl before leaving. Entering
+	//AI (room3Wall=0) - you must grab the girl before leaving; with
+	//AI Original Behaviour disabled the reset is skipped (user request),
+	//AI so the wall stays broken across room changes and the girl stays
+	//AI takeable until taken (consistent with the hole3Visible
+	//AI persistence). Entering
 	//AI room 3 with the wall intact plays the GIRL.V2 voice (SAY by
 	//AI soundDevice 2/3/4, descs@DS:0x2a64/0x2a76/0x2a8e); the original's
 	//AI keypress wait after the inline line-5 print (CALLSUB lm 0x726) is
 	//AI not replicated. The voice file is returned for the engine to play.
 	const char *voice = nullptr;
-	if (_gs.room3Wall == 1 && _gs.girlState == 0)
+	if (_gs.originalBehaviour && _gs.room3Wall == 1 && _gs.girlState == 0)
 		_gs.room3Wall = 0;
 	if (roomId == 3 && _gs.room3Wall == 0 &&
 	    _gs.soundDevice >= 2 && _gs.soundDevice <= 4)
