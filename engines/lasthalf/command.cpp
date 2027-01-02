@@ -46,7 +46,7 @@ const char Command::kSpeakPrompt[] = "Enter your sentence:";
 //AI These walk the polymorphic GameState interface (slot tables, boundary
 //AI rects) and contain no game-specific code, so they stay here.
 
-static bool examineGlobal(GameState &state, int x, int y, ExamineResult &r) {
+static bool examineGlobal(GameState &state, int x, int y, CommandResult &r) {
 	//AI Boundary check: game 1's examine.exe rejects clicks outside the view
 	//AI screen / inventory box. The rects come from the state (LH1State's
 	//AI ctor fills them); game 2's EXAM2.EXE has no boundary check, so its
@@ -54,7 +54,7 @@ static bool examineGlobal(GameState &state, int x, int y, ExamineResult &r) {
 	//AI command texts in this file.
 	if (!state.examineViewRect.isEmpty() &&
 		!state.examineInvRect.contains(x, y) && !state.examineViewRect.contains(x, y)) {
-		r.reply = "That command can only be used within the view screen or inventory box.";
+		r.message = "That command can only be used within the view screen or inventory box.";
 		return true;
 	}
 
@@ -95,7 +95,7 @@ static bool examineGlobal(GameState &state, int x, int y, ExamineResult &r) {
 		}
 	}
 	if (best) {
-		r.reply = best->examineText;
+		r.message = best->examineText;
 		return true;
 	}
 	return false;
@@ -149,11 +149,11 @@ static bool hitGlobal(int x, int y, CommandResult &r) {
 //AI check guarantees the dynamic type (gameID is fixed at state
 //AI construction).
 
-void Command::runExamine(GameState &state, Room *room, int x, int y, ExamineResult &r) {
-	r.reply = nullptr;
+void Command::runExamine(GameState &state, Room *room, int x, int y, CommandResult &r) {
+	r.message.clear();
 	r.special = kExSpecialNone;
 	//AI targetRoom init for the game-2 in-game examine pre-rules (see
-	//AI ExamineResult in command.h); game 1 never sets it.
+	//AI CommandResult in command.h); game 1 never sets it.
 	r.targetRoom = -1;
 
 	//AI Shared global walk (see examineGlobal above).
@@ -171,10 +171,10 @@ void Command::runExamine(GameState &state, Room *room, int x, int y, ExamineResu
 		LH2Logic logic(static_cast<LH2State &>(state));
 		if (logic.examineSpecial(x, y, r))
 			return;
-		r.reply = "Try repositioning the arrow on an 'Interesting Object!'";  //AI was kExamineFallback2 (DS:0x3154)
+		r.message = "Try repositioning the arrow on an 'Interesting Object!'";  //AI was kExamineFallback2 (DS:0x3154)
 		return;
 	}
-	r.reply = "Try repositioning the cursor on an 'interesting' object.";  //AI was kExamineFallback
+	r.message = "Try repositioning the cursor on an 'interesting' object.";  //AI was kExamineFallback
 }
 
 void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r) {

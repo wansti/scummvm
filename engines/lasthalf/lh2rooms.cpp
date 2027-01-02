@@ -276,17 +276,17 @@ static const char kTakeMsgCoconut[] = "You already have a coconut!";
 //AI Shared take rule for the ROM005.PIX maze rooms (red key): take chain
 //AI lm 0x72c6, action lm 0x7ee3. The key sits at the same spot in the shared
 //AI maze background, so every maze room accepts the take; the original
-//AI condition is backgroundGroup==5 && keyColor==0 && room in
+//AI condition is backgroundGroup==5 && redKey==0 && room in
 //AI {9,15,24,31,41,42,47} && cursor x 170-220 / y 150-200. Also sets the
 //AI write-only flag DS:0x192e (no readers in the listing) and one-shot draws
 //AI (subsumed by the engine redraw) - neither emitted.
 static bool takeMazeKey(LH2State &gs, int x, int y, CommandResult &r) {
 	const int room = gs.currentRoom;
-	if (gs.backgroundGroup == 5 && gs.keyColor == 0 &&
+	if (gs.backgroundGroup == 5 && gs.redKey == 0 &&
 		(room == 9 || room == 15 || room == 24 || room == 31 || room == 41 ||
 		 room == 42 || room == 47) &&
 		Common::Rect(170, 150, 220, 200).contains(x, y)) {
-		gs.keyColor = 1;
+		gs.redKey = 1;
 		r.incrementTurn = true;
 		return true;
 	}
@@ -344,7 +344,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs2->book == 0) POI(200, 120, 250, 160, "There is a book inside the bookcase.")
 		POI(100, 20, 220, 120, "Lightning illuminates the sky.")
 		POI(20, 20, 100, 120, "A strange painting decors this room.")
@@ -418,7 +418,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(150, 20, 200, 160, "Nothing special about the wood ladder.")
 		return false;
 	}
@@ -460,7 +460,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(1, 46, 55, 180, "There is a strange red illumination coming from this doorway.")
 		return false;
 	}
@@ -531,7 +531,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs2->girlState == 0 && _gs2->room3Wall == 1) POI(118, 88, 207, 171, "There is a chained little girl in there!")
 		if (_gs2->girlState == 0 && _gs2->room3Wall == 0) POI(50, 20, 250, 180, "There is a strange sound coming from within the wall.")
 		return false;
@@ -668,7 +668,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs2->stake == 0) POI(30, 100, 200, 160, "It looks like a wooden stake.")
 		return false;
 	}
@@ -733,7 +733,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(170, 70, 290, 180, "The beggar sits, holding out a tin can.")
 		return false;
 	}
@@ -1001,12 +1001,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -1188,12 +1188,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -1276,12 +1276,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -1424,7 +1424,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(100, 145, 130, 165, "The piece of paper seems to be a map.")
 		return false;
 	}
@@ -1687,7 +1687,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(100, 145, 130, 165, "This guy looks very strange.")
 		return false;
 	}
@@ -1857,12 +1857,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -1886,7 +1886,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(100, 145, 130, 165, "This guy looks very strange.")
 		return false;
 	}
@@ -2284,12 +2284,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -2379,12 +2379,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -2790,12 +2790,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -2837,12 +2837,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -3080,12 +3080,12 @@ public:
 	}
 
 	//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-	//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+	//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 	//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-	//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+	//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 	//AI like the original composer (rooms 16/17 inherit their group).
 	void drawSprites(RoomGraphics &g) const override {
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -3247,11 +3247,11 @@ public:
 		if (_gs2->beggarDoor == 2 && _gs2->beggarDoorErased)
 			g.fillRect(121, 79, 66, 82, 0);
 		//AI Composer overlay (region A lm 0x38a9-0x38da): backgroundGroup == 5
-		//AI && keyColor == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
+		//AI && redKey == 0 draws buffer-B RED.PIX (loader lm 0x3084-0x30a8) at
 		//AI (180,170), mode 3 - the red key lying in the ROM005.PIX maze rooms
-		//AI while not yet taken (keyColor 1/2 = carried). Runtime group guard
+		//AI while not yet taken (redKey 1/2 = carried). Runtime group guard
 		//AI like the original composer (rooms 16/17 inherit their group).
-		if (_gs2->backgroundGroup == 5 && _gs2->keyColor == 0)
+		if (_gs2->backgroundGroup == 5 && _gs2->redKey == 0)
 			g.drawSprite("RED.PIX", 180, 170);
 	}
 
@@ -3294,7 +3294,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(260, 57, 288, 168, "This doorway leads into darkness.")
 		POI(84, 61, 202, 152, "This wall is known as the Wall of Heads. A closer look reveals a small ring-    shaped compartment in each head.")
 		POI(4, 62, 50, 165, "This doorway leads into darkness.")
@@ -3401,7 +3401,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(197, 101, 228, 135, "This is a very strange looking candle.")
 		POI(166, 131, 279, 175, "There is a skull with a candle sitting on top of this crate.")
 		POI(69, 21, 162, 160, "This ladder leads up into the darkness of the attic.")
@@ -3472,7 +3472,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(270, 55, 285, 180, "There is a very must odor coming from this doorway.")
 		POI(222, 69, 260, 126, "It looks like a sign.")
 		POI(144, 53, 212, 124, "This window gives a great view of a small bridge below.")
@@ -3664,7 +3664,7 @@ public:
 		"hole in the ceiling; it obviously challenges you to find a way out!"
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		//AI In-game examine pre-rule D (LASTHALF.EXE button-1 chain cond lm
 		//AI 0x7002, action lm 0x7056): examining this rect plays the same
 		//AI 3-frame animation at (194,98) as the go rule (lm 0x91b6+) and moves
@@ -3710,7 +3710,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(175, 64, 256, 148, "This doorway looks very scary.")
 		POI(69, 21, 162, 42, "It's looks like an exit.")
 		return false;
@@ -3768,7 +3768,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(202, 84, 238, 131, "It's part of a hand chained to the wall.")
 		POI(200, 137, 260, 180, "This guy didn't get very far!")
 		POI(83, 63, 164, 140, "This doorway reveals a blue glass skull in the next room.")
@@ -3833,7 +3833,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(172, 85, 271, 181, "There is a very scary woman sitting in your aunt's old rocking chair. I hope     it's not your aunt!!!")
 		POI(54, 61, 155, 93, "This shelf reveals the presence of old books.")
 		return false;
@@ -3918,7 +3918,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(194, 20, 280, 46, "The hole in the ceiling reveals a way out of this room of horror.")
 		POI(247, 59, 287, 164, "This strange shelf-like cabinet reveals nothing but dust.")
 		POI(188, 109, 246, 178, "This magnificant glass skull looks as though it may be worth millions. But I    wouldn't suggest taking it...")
@@ -4017,7 +4017,7 @@ public:
 			g.drawSprite("EYES.PIX", 200, 100);
 	}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(50, 67, 70, 95, "This torch illuminates the room.")
 		POI(80, 59, 243, 146, "Do you have the feeling you are being watched...")
 		return false;
@@ -4071,7 +4071,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(90, 90, 234, 184, "An odd woman is sitting here, in front of a crystal ball.")
 		return false;
 	}
@@ -4124,7 +4124,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(224, 106, 281, 164, "This pile of skulls and bones may be trying to tell you something...")
 		POI(39, 106, 147, 159, "It looks like an old pirate chest.")
 		return false;
@@ -4165,7 +4165,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(151, 20, 285, 180, "Looking between the cocount filled palm trees, a small path is revealed leading up to a volcano.")
 		POI(1, 20, 156, 180, "This ship looks extremely old!")
 		return false;
@@ -4239,7 +4239,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(218, 89, 285, 180, "These palm trees offer the finest in coconuts.")
 		if (_gs2->sacrificeStand == 0) POI(43, 39, 139, 119, "This sacrifice stand reveals a woman. She is apparently trying to get free.")
 		POI(127, 56, 234, 90, "This volcano looks like it could erupt at any time.")
@@ -4338,7 +4338,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(179, 99, 234, 149, "Seems like a pretty fair price.")
 		POI(44, 89, 160, 140, "The boat keeper is docked and seems to be waiting for a customer.")
 		POI(119, 53, 175, 185, "There is a small island in the distance.")
@@ -4379,7 +4379,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(1, 20, 285, 180, "This guy looks disgusting.")
 		return false;
 	}
@@ -4414,7 +4414,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(124, 62, 219, 180, "This guy looks like he just stepped out of the swamp.")
 		POI(260, 60, 285, 180, "This doorway leads into the unknown.")
 		return false;
@@ -4517,7 +4517,7 @@ public:
 		}
 	}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(119, 61, 209, 175, "This guy looks very busy... and very dangerous.")
 		return false;
 	}
@@ -4568,7 +4568,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(34, 111, 92, 171, "This sign looks as though its been here a very long time.")
 		POI(91, 21, 285, 152, "These palm trees offer the finest in coconuts.")
 		return false;
@@ -4641,7 +4641,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(79, 98, 220, 181, "This bridge looks very old.")
 		POI(168, 45, 191, 70, "The lantern illuminates this bridge.")
 		return false;
@@ -4710,7 +4710,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		//AI Original behaviour: the original's examine var for this door
 		//AI (old door90, DS:0x2822) is never written by anything, so the
 		//AI original always reports "The door is closed." With Original
@@ -4838,7 +4838,7 @@ public:
 			g.drawSpriteXor("GHST3.PIX", _gs2->ghostX, _gs2->ghostY);
 	}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		//AI In-game examine pre-rule C (LASTHALF.EXE button-1 chain cond lm
 		//AI 0x6f8f, action lm 0x6ff7) - identical to hit rule 4: examining the
 		//AI floating ghost (cursor inside its 40x50 box, strict bounds) moves
@@ -4933,7 +4933,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs2->door92Right == 0) POI(227, 54, 285, 180, "This door is closed.")
 		if (_gs2->door92Right == 1) POI(227, 54, 285, 180, "This doorway leads into a room.")
 		POI(116, 60, 200, 131, "This window gives a view of the backyard.")
@@ -5051,7 +5051,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		//AI In-game examine pre-rule A (LASTHALF.EXE button-1 chain cond lm
 		//AI 0x6e98, action lm 0x6efc) - identical to hit rule 5: examining the
 		//AI kitchen switch flips it 0->1 (original also PUTs/blits the switch
@@ -5199,7 +5199,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs2->rum == 0) POI(191, 54, 204, 80, "There is a bottle of rum here.")
 		POI(165, 72, 254, 145, "This dresser contains nothing but dust.")
 		//AI original rect is empty - never fires in the original:
@@ -5283,7 +5283,7 @@ public:
 		}
 	}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(227, 52, 272, 124, "This open window allows a slight breeze to blow in.")
 		POI(136, 48, 196, 103, "This picture is quite dusty.")
 		POI(105, 105, 285, 180, "This bed seems to habited by a strange ghost located beneath the bed. Nothing   too different...")
@@ -5321,7 +5321,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(1, 20, 285, 180, "The ghost is guarding the front of this very large pirate ship.")
 		return false;
 	}
@@ -5454,7 +5454,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(232, 73, 285, 180, "The doorway leads back into the corridor.")
 		POI(118, 150, 247, 180, "There is a coffin lid sitting on an opened coffin.")
 		if (_gs2->coffin == 0) POI(65, 69, 116, 163, "This coffin is closed.")

@@ -90,7 +90,7 @@ void Room::drawSprites(RoomGraphics &) const {
 
 // All command handlers return false by default
 // Implement for room-specific behaviour
-bool Room::examine(int, int, ExamineResult &) {
+bool Room::examine(int, int, CommandResult &) {
 	return false;
 }
 

@@ -90,23 +90,10 @@ inline void setAnimSeq(AnimSeq &a, const Common::Array<AnimFrame> &frames, int r
 	a.repeat = repeat;
 }
 
-struct ExamineResult {
-	const char *reply;       // message text (nullptr = no message)
-	ExamineSpecial special;  // special case to execute, if any
-	//AI Room to move to after the examine, -1 = no move. Set by the
-	//AI game-2 in-game examine pre-rules (LASTHALF.EXE button-1 chain
-	//AI lm 0x6e98: rooms 94/91/59 move to 95/104/66); handled in
-	//AI processExamine. Game 1 never sets it.
-	int targetRoom;
-	//AI Transient animation sequence (game-2 in-game examine pre-rule
-	//AI one-shot draws, e.g. the room-59 pile flicker lm 0x7056-0x7107);
-	//AI played in processExamine before the reply/room move. Empty by
-	//AI default (NSDMI), so no run*/room method needs to init it.
-	AnimSeq anim;
-};
-
-// Outcome of a go/take/open/close/hit/speak/operate command evaluation (the
-// Room command methods and the Command dispatchers).
+// Outcome of a command evaluation (the Room command methods and the
+//AI Command dispatchers). ExamineResult was consolidated into this struct
+//AI (user request): the examine path uses the same CommandResult as all
+//AI other commands, with `special` carrying the examine special cases.
 struct CommandResult {
 	//AI Message to display, empty = none. Single Common::String field
 	//AI (consolidated from the former const char *message + messageStr
@@ -118,18 +105,30 @@ struct CommandResult {
 	Common::String message;
 	//AI Voice sample to play after the message (game-2 SAY rules, V2 file
 	//AI name); nullptr = none. Set only by runSpeak; initialized to
-	//AI nullptr in every run* init block.
-	const char *voiceFile;
-	int targetRoom;        // room to move to, -1 = no move
-	bool incrementTurn;    // whether the executed command increments the turn counter
-	bool graphicsReload;   // whether the executed command requires a redraw (also increase graphics counter)
-	bool graphicsCounter;  // whether the executed command increments the turn counter
-	bool clearMessage;     // clear message window
-	bool chainExamine;     // special case where the operate command chains an examine at the same cursor position
+	//AI nullptr in every run* init block (NSDMI default as well, so a bare
+	//AI CommandResult is safe to construct).
+	const char *voiceFile = nullptr;
+	//AI Examine special case (moved from the deleted ExamineResult struct,
+	//AI user-approved consolidation): kExSpecialNone = none. Set only by the
+	//AI runExamine paths (room examine overrides, LH2Logic::examineSpecial);
+	//AI read by LasthalfEngine::processExamine. NSDMI default; runExamine
+	//AI still initializes it explicitly like the other scalar fields.
+	ExamineSpecial special = kExSpecialNone;
+	int targetRoom = -1;   // room to move to, -1 = no move. Also set by the
+	//AI game-2 in-game examine pre-rules (LASTHALF.EXE button-1 chain
+	//AI lm 0x6e98: rooms 94/91/59 move to 95/104/66), handled in
+	//AI processExamine; game 1 never sets it from examine.
+	bool incrementTurn = false;    // whether the executed command increments the turn counter
+	bool graphicsReload = false;   // whether the executed command requires a redraw (also increase graphics counter)
+	bool graphicsCounter = false;  // whether the executed command increments the turn counter
+	bool clearMessage = false;     // clear message window
+	bool chainExamine = false;     // special case where the operate command chains an examine at the same cursor position
 	//AI Transient animation sequence (game-2 command-handler one-shot
 	//AI draws, e.g. the room-63 take phantom flicker); played at the top
 	//AI of LasthalfEngine::applyPostAction, before the result's state
-	//AI effects and the wrapper's redraw. Empty by default (NSDMI), so no
+	//AI effects and the wrapper's redraw, and in processExamine for the
+	//AI game-2 examine pre-rule one-shots (e.g. the room-59 pile flicker
+	//AI lm 0x7056-0x7107). Empty by default (NSDMI), so no
 	//AI run* init block needs to touch it.
 	AnimSeq anim;
 	//AI Game-2 book page prompt (open chain lm 0xae72/0xb0bd -> out-of-line
@@ -190,10 +189,11 @@ struct CommandResult {
 //AI shared rules, the dispatchers and the shared texts.
 class Command {
 public:
-	// Run commands at the given cursor position. Examine has its own
-	// result struct, all others use the generic CommandResult.
+	// Run commands at the given cursor position. All dispatchers use the
+	//AI generic CommandResult (ExamineResult consolidated into it, user
+	//AI request).
 	// gs is the engine's game state, room the current room (may be nullptr).
-	static void runExamine(GameState &gs, Room *room, int x, int y, ExamineResult &r);
+	static void runExamine(GameState &gs, Room *room, int x, int y, CommandResult &r);
 	static void runGo(GameState &gs, Room *room, int x, int y, CommandResult &r);
 	static void runTake(GameState &gs, Room *room, int x, int y, CommandResult &r);
 	static void runOpen(GameState &gs, Room *room, int x, int y, CommandResult &r);

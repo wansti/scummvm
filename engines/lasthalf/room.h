@@ -39,7 +39,7 @@ class Sound;
 
 // Point of interest — shorthand macro to make examine commands more readable
 #define POI(x1, y1, x2, y2, text) \
-	if (Common::Rect(x1, y1, x2, y2).contains(x, y)) { r.reply = text; return true; }
+	if (Common::Rect(x1, y1, x2, y2).contains(x, y)) { r.message = text; return true; }
 
 // Forward declaration for drawing functiond (so room.h does not depend on graphics.h)
 class RoomGraphics {
@@ -113,7 +113,7 @@ public:
 	// ----- command execution -----
 	// Executed for the current room after global evaluation finished.
 	// Override these to implement room-specific behaviour.
-	virtual bool examine(int x, int y, ExamineResult &r);
+	virtual bool examine(int x, int y, CommandResult &r);
 	virtual bool go(int x, int y, CommandResult &r);
 	virtual bool take(int x, int y, CommandResult &r);
 	virtual bool open(int x, int y, CommandResult &r);

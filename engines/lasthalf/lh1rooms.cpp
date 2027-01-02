@@ -25,8 +25,6 @@
 
 #include "lasthalf/lh1state.h"
 #include "lasthalf/command.h"
-//AI LH1Logic include for the game-1 message constants moved out of Command
-//AI (LH1Logic/LH2Logic cleanup), e.g. kGoMsgAlreadyOpen below.
 #include "lasthalf/lh1logic.h"
 #include "lasthalf/sound.h"
 
@@ -47,7 +45,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(206, 70, 265, 134, "What a scary tree!")
 		POI(59, 117, 111, 166, "That sign looks as though it has been there a very long time.")
 		POI(16, 36, 205, 143, "This house is in major need of some repairs!")
@@ -85,7 +83,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(74, 45, 102, 76, "The torch is unlit and very old.")
 		POI(102, 20, 200, 136, "This door is made of strong oakwood and the knob has tarnished through the years of use.")
 		POI(228, 20, 290, 81, "The window is covered with cobwebs and dust. Dust so thick you couldn't scrape it off with a knife.")
@@ -154,7 +152,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(270, 29, 290, 94, "You notice a storm approaching through the open window.")
 		POI(108, 22, 173, 50, "Rembrant definetly didn't paint this one! The brush strokes are sloppy, there's no depth, and the colors clash... a complete waste of paint.")
 		POI(56, 33, 102, 116, "It's an old time grandfather clock. Too bad it doesn't keep time anymore.")
@@ -214,7 +212,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(257, 88, 290, 132, "This doorway leads into the dining room.")
 		POI(225, 94, 243, 126, "A portrait of a wizard practicing his skills.")
 		POI(149, 69, 159, 120, "This spear probably belonged to a Mohabi tribe.")
@@ -316,7 +314,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(133, 123, 154, 173, "The torch illuminates the dark path.")
 		POI(102, 151, 290, 166, "On the other side of this twisted fence lies the cemetery.")
 		POI(33, 91, 102, 164, "This tree is illuminated by the lighted torch.")
@@ -363,7 +361,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(198, 34, 290, 186, "The solid stone fireplace makes this room warm and cozy.")
 		POI(129, 83, 183, 107, "This painting resembles a house from one of those horror movies.")
 		if (_gs->doorAttic == 0) POI(36, 73, 111, 150, "This door is closed.")
@@ -446,7 +444,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs->dog == 1) POI(100, 100, 200, 186, "This dog looks mean!")
 		if (_gs->dog == 2) POI(100, 100, 200, 186, "The dog is busy nawing on the bone.")
 		POI(247, 20, 290, 153, "This doorway leads into the trophy room.")
@@ -529,7 +527,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(2, 20, 290, 180, "This guy looks angry.")
 		return false;
 	}
@@ -594,7 +592,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(240, 39, 290, 81, "He didn't have a chance.")
 		POI(187, 44, 240, 139, "This door is made from solid oak.")
 		POI(183, 103, 290, 186, "A old dusty sheet covers the chair.")
@@ -653,7 +651,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(118, 58, 290, 147, "The cemetery gate is rusted in place.")
 		POI(80, 91, 118, 157, "You wonder what the old caretaker is digging up.")
 		POI(63, 139, 77, 157, "The lantern illuminates on the caretaker and his wimpering dog.")
@@ -724,7 +722,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs->door14Right == 0) POI(216, 45, 285, 175, "This door is infested with termites.")
 		if (_gs->door14Right != 0) POI(216, 45, 285, 175, "This doorway leads into the study.")
 		if (_gs->door14Back == 0) POI(93, 57, 183, 155, "This door's hinges are tarnished.")
@@ -821,7 +819,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(229, 40, 290, 168, "This doorway leads into a closet.")
 		POI(127, 62, 158, 106, "A painting of a rose lies within the center of this gold frame.")
 		POI(121, 121, 168, 136, "The pillow is very soft.")
@@ -1076,7 +1074,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(256, 69, 270, 166, "Just your average post.")
 		POI(203, 80, 256, 166, "A cousin of the poinsettia family.")
 		// Water can can still be examined after it has been picked up.
@@ -1216,7 +1214,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(210, 41, 290, 186, "The bookcase contains mostly ghost stories.")
 		POI(114, 52, 192, 169, "This bookcase is empty.")
 		POI(80, 52, 110, 100, "The barometer predicts rain.")
@@ -1288,7 +1286,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(210, 41, 290, 186, "The bookcase contains mostly ghost stories.")
 		POI(80, 52, 110, 100, "The barometer predicts rain.")
 		// book on the study table (bookmark reader)
@@ -1353,7 +1351,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(254, 20, 290, 85, "This flag looks like it's from the sixteenth century.")
 		POI(229, 83, 290, 175, "This fireplace hasn't been used in years.")
 		POI(224, 27, 245, 77, "A picture your aunt took while vacationing in Hawaii.")
@@ -1427,7 +1425,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(156, 34, 193, 75, "The fixture is from centuries ago.")
 		POI(55, 61, 290, 110, "Some real quality made cabinetry. (Although, the hinges look a little rusty.)")
 		POI(75, 112, 136, 169, "The sink is filled with dust and cobwebs and the faucet knob is labeled 'COLD.'")
@@ -1559,7 +1557,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs->room39PlatterCover == 0) POI(160, 100, 186, 117, "This shiny serving platter cover is the only thing that separates you from what might be FOOD!")
 		POI(103, 97, 269, 180, "This solid wood table with matching chairs provided a meeting place at one time.")
 		POI(229, 2, 290, 97, "A view of the cemetery is given through this window.")
@@ -1636,7 +1634,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs->key < 3) POI(251, 25, 290, 173, "This door contains a padlock which is locked.")
 		if (_gs->key == 3) POI(251, 25, 290, 173, "This door has been unlocked.")
 		if (_gs->door40BackR == 0) POI(220, 36, 251, 137, "This door is closed.")
@@ -1682,7 +1680,7 @@ public:
 		}
 		if ((_exitGlyphs[1].contains(x, y) && _gs->door40BackR > 1)
 			|| (_exitGlyphs[2].contains(x, y) && _gs->door40FrontL > 1)) {
-			r.message = "The door is already open!";  //AI was kGoMsgAlreadyOpen
+			r.message = "The door is already open!";
 			return true;
 		}
 		if (_exitGlyphs[3].contains(x, y)) {
@@ -1786,7 +1784,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(256, 152, 290, 186, "There is nothing on the nightstand.")
 		POI(222, 48, 236, 79, "This plaque contains a pressed leaf.")
 		POI(206, 68, 222, 101, "This is a silhoutte of your aunt.")
@@ -1850,7 +1848,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(256, 152, 290, 186, "There is nothing on the nightstand.")
 		POI(222, 48, 236, 79, "This plaque contains a pressed leaf.")
 		POI(206, 68, 222, 101, "This is a silhoutte of your aunt.")
@@ -1918,7 +1916,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(255, 40, 290, 114, "The moonlight shines through the window.")
 		POI(182, 87, 240, 132, "This marble sink contains a faucet labeled 'COLD.'")
 		POI(35, 33, 172, 173, "This shower probably hasn't been used in years.")
@@ -1988,7 +1986,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(255, 40, 290, 114, "The moonlight shines through the window.")
 		POI(182, 87, 240, 132, "This marble sink contains a faucet labeled 'COLD.'")
 		POI(35, 33, 172, 173, "This shower probably hasn't been used in years.")
@@ -2061,7 +2059,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(263, 47, 290, 96, "Just another one of your aunt's friends.")
 		POI(91, 58, 242, 180, "This bed sure looks comfortable.")
 		POI(2, 118, 81, 186, "This dresser contains two drawers.")
@@ -2170,7 +2168,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		// Special case: Operating the computer calls examine - check for this first
 		if (_gs->commandMode == 2 && Common::Rect(153, 69, 210, 110).contains(x, y)) {
 			_gs->commandMode = 0;
@@ -2297,7 +2295,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(201, 68, 238, 106, "This dead plant once bloomed the rare Gi-Gi flower.")
 		POI(101, 117, 206, 169, "You could sleep for days in this bed.")
 		POI(55, 103, 245, 131, "The dresser contains several empty drawers.")
@@ -2429,7 +2427,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(117, 101, 161, 144, "The headstone reads: Mrs. Hurst is gone and dead, she died asleep and in her bed. Her heir is here and will die too, before the night is over and thru...")
 		POI(70, 145, 175, 180, "This firmly packed soil hides the unknown.")
 		POI(2, 20, 145, 170, "Your aunt always said she wanted to be buried underneath an old oak tree.")
@@ -2510,7 +2508,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(210, 40, 225, 66, "Another one of your relatives.")
 		POI(197, 59, 210, 89, "It's a picture of your aunt working in her garden.")
 		POI(127, 114, 168, 138, "This nightstand is covered with dust.")
@@ -2562,7 +2560,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		if (_gs->matches == 0) POI(1, 20, 300, 186, "Is your mind playing tricks on you or are these matches haunted...")
 		return false;
 	}
@@ -2607,7 +2605,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(139, 63, 229, 72, "This shelf contains nothing but dust.")
 		POI(77, 85, 213, 171, "It's not very polite to examine a naked girl in a hot tub very closely.")
 		POI(2, 115, 65, 151, "This sink is made of marble.")
@@ -2717,7 +2715,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(267, 41, 290, 186, "This doorway leads into a cozy room.")
 		POI(215, 46, 246, 86, "Who is this? Probably one of your relatives.")
 		POI(38, 79, 88, 115, "Don't worry, it's stuffed! Some sort of rodent, perhaps.")
@@ -2773,7 +2771,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(220, 154, 251, 168, "The pair of children's shoes look very lonely.")
 		POI(2, 57, 75, 131, "A complete wardrobe for a small child.")
 		POI(2, 37, 290, 57, "The shelf contains nothing but a layer of dust.")
@@ -3039,7 +3037,7 @@ public:
 		}
 	) {}
 
-	bool examine(int x, int y, ExamineResult &r) override {
+	bool examine(int x, int y, CommandResult &r) override {
 		POI(139, 63, 229, 72, "This shelf contains nothing but dust.")
 		POI(77, 85, 213, 171, "The tub is filled with cold water.")
 		POI(2, 115, 65, 151, "This sink is made of marble.")

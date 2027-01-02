@@ -48,7 +48,9 @@ public:
 	}
 
 	// ----- Flow / identity -----
-	int32 turnCounter = 0;	// turn counter (one per action, drives the timed events at turns 40/100/150/1000)
+	//AI turnCounter (and its incrementTurn helper) hoisted to the GameState
+	//AI base (gamestate.h) - both games have one (user request). Game 1's
+	//AI timed events at turns 40/100/150/1000 read it in lh1logic.cpp.
 	int32 scoreCount = 0;	// score counter = number of dollar bills drawn
 	int32 commandMode = 0;	// command mode: 0=examine, 1=load game, 2=computer access-code dialog (set by the room-49 operate rule)
 
@@ -166,9 +168,6 @@ public:
 
 	//AI Savegame serialization for ScummVM framework
 	void saveLoad(Common::Serializer &ser) override;
-
-	// increment the turn counter
-	void incrementTurn() { turnCounter++; }
 
 };
 

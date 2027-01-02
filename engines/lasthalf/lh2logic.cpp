@@ -743,12 +743,12 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	}
 
 	//AI Carry check (lm 0xc4e6): QUIRK - only 8 vars are tested
-	//AI (keyColor, book, torch, girlState, boltCutters, stake, map,
+	//AI (redKey, book, torch, girlState, boltCutters, stake, map,
 	//AI flute); ring, rum, coconut and girlPresent are NOT tested, so
 	//AI carrying only those yields "You aren't carrying anything!" and
 	//AI the ring can never be selected unless another tested item is
 	//AI also carried. No deselect on this path (jmp 0xcf05).
-	if (gs.keyColor == 0 && gs.book == 0 && gs.torch == 0 &&
+	if (gs.redKey == 0 && gs.book == 0 && gs.torch == 0 &&
 	    gs.girlState == 0 && gs.boltCutters == 0 && gs.stake == 0 &&
 	    gs.map == 0 && gs.flute == 0) {
 		r.message = "You aren't carrying anything!";  //AI was kOperate2CarryNothing (DS:0x3832)
@@ -759,9 +759,9 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	//AI selectedItem==0, so with an item already selected the whole
 	//AI section is skipped and the tail dispatcher runs.
 	if (gs.selectedItem == 0) {
-		//AI Block 1 (lm 0xc56f): KEY - compound guard keyColor==1||==2
+		//AI Block 1 (lm 0xc56f): KEY - compound guard redKey==1||==2
 		//AI (ORed capture trios, lm 0xc56f-0xc58a).
-		if ((gs.keyColor == 1 || gs.keyColor == 2) &&
+		if ((gs.redKey == 1 || gs.redKey == 2) &&
 			Common::Rect(300, 20, 350, 35).contains(x, y)) {
 			operate2Select(gs, r, 1, 1);
 			return;
@@ -916,7 +916,7 @@ void LH2Logic::runOpenBookPage(int page, CommandResult &r) {
 	r.graphicsReload = true;
 }
 
-bool LH2Logic::examineSpecial(int x, int y, ExamineResult &r) {
+bool LH2Logic::examineSpecial(int x, int y, CommandResult &r) {
 	//AI Game-2 map print (LASTHALF.EXE button-1 chain lm 0x710a-0x715b ->
 	//AI lm 0xeef8), moved from Command::runExamine: with the map in
 	//AI inventory and shown (map==2), clicking the map sprite rect
@@ -1223,7 +1223,7 @@ const char *LH2Logic::screamRoll() {
 	//AI rules) and the composer jumps lm 0x31f4 of the room-90/92 door
 	//AI rules (lm 0xaf35/0xafa7/0xb019) - all converge on lm 0x38a3.
 	//AI Gate: backgroundGroup == 5.0 (DS:0x1998 vs const DS:0x1ed0) AND
-	//AI keyColor == 0 (DS:0x1902 zero test) - the same gate as the
+	//AI redKey == 0 (DS:0x1902 zero test) - the same gate as the
 	//AI red-key composer overlay (the block draws RED.PIX @(180,170)
 	//AI via arg block 0x1870 before rolling). On a gate pass the
 	//AI original rolls INT(RND(1.0)*50.0) (lm 0x38dd-0x391e, result
@@ -1236,9 +1236,9 @@ const char *LH2Logic::screamRoll() {
 	//AI probability each. The soundDevice 2/3/4 gate mirrors the
 	//AI original's SAY-device select (the three sites per file are the
 	//AI /Q, /PISP and /PLPT1 SAY.EXE routings; the engine plays the
-	//AI file once). Taking the red key (keyColor 1/2) stops the
+	//AI file once). Taking the red key (redKey 1/2) stops the
 	//AI screams, like the original.
-	if (_gs.backgroundGroup != 5 || _gs.keyColor != 0)
+	if (_gs.backgroundGroup != 5 || _gs.redKey != 0)
 		return nullptr;
 	int32 roll = _gs.drawRoll(50);
 	if (_gs.soundDevice < 2 || _gs.soundDevice > 4)

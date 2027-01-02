@@ -31,33 +31,11 @@ namespace Common { class Serializer; }
 
 namespace Lasthalf {
 
-//AI LH2State - all mutable game state of "The Last Half of Darkness II"
-//AI (gameID 2), held as instance members. Derives from the common GameState
-//AI base (gamestate.h), which holds the shared fields (gameID, currentRoom,
-//AI cursorX, cursorY) and the reset/saveLoad interface; this class adds the
-//AI game-2-specific variables. LH1State (game 1) is a sibling subclass, so
-//AI same-named fields in the two games (book, girlState) never hide each
-//AI other - the base declares neither.
-//AI
-//AI All variables were machine-extracted from the original LASTHALF.EXE and
-//AI EXAM2.EXE (compiled from PART2.BAS); each field notes its fixed DS address
-//AI in the original. The original initializes all of them to 0. Semantics
-//AI marked "unknown" are observed uses only, not yet fully reverse engineered.
-//AI Snapshot of the fields the original's death restart does NOT
-//AI reset: the "play again" Y branch (lm 0xdba6-0xdd01) resets ~40 vars and
-//AI jumps to the new-game init (lm 0x998), but these mapped vars are absent
-//AI from its list and therefore persist across deaths. Saved/restored around
-//AI LasthalfEngine::startNewGame() in the death-query Y handler (game 2 only,
-//AI and only while Original Behaviour is enabled - with it disabled the
-//AI partial reset is treated as unintentional and everything full-resets,
-//AI user request).
-//AI Also absent from the original's list but deliberately NOT preserved
-//AI (user request: negligible, purely visual): ghostX/ghostY (DS:0x2756/
-//AI 0x275a - re-set to (100,100) on every room-91 entry, lh2logic.cpp
-//AI enterRoom) and the roll62/roll72 variant rolls (DS:0x2b7e/0x2b7a -
-//AI re-rolled every animation pass in LH2Animation::advanceFrames).
-//AI The old examine-only door90 (DS:0x2822, never written by anything)
-//AI was removed altogether (user request).
+// Variables that are preserved across death.
+// I believe that this is purely unintentional (e.g. preserving
+// sacrificeStand makes the volcano girl invisible but still 
+// clickable after death) so they will be preserved only in
+// original behaviour mode.
 struct LH2DeathPreserved {
 	int32 sacrificeStand;	//AI DS:0x1984
 	int32 passageFlag;	//AI DS:0x199c
@@ -169,8 +147,12 @@ public:
 	//AI 6 = open at the magic page with the dollar (BOOKDOL.PIX).
 	//AI 3/5 = pending draws set by the open handler page prompt (lm
 	//AI 0xb31b/0xb344 resp. 0xb2e7), settling to 4/6 via the slot quirk.
-	int32 keyColor = 0;	//AI DS:0x1902 - key color 1/2 (the "This key is red."
-	//AI examine fires for both 1 and 2)
+	int32 redKey = 0;	//AI DS:0x1902 - the RED key's state: 0 = not taken,
+	//AI 1/2 = carried (pending draw / shown; the "This key is red." examine
+	//AI fires for both 1 and 2). Renamed from keyColor (user request): it is
+	//AI not a color enum - the original only ever writes 0/1.0 and compares
+	//AI against 0/1.0/2.0, and the other color-key images (BLUE/CYAN/GREEN/
+	//AI GREY/PURPLE/YELLOW.PIX) are referenced by no executable (cut content).
 	int32 boltCutters = 0;	//AI DS:0x18ea - 0 = on the shelf (room 51),
 	//AI 2 = in inventory
 	int32 torch = 0;	//AI DS:0x197c - 2 = unlit in inventory, 4 = lit;
@@ -206,7 +188,8 @@ public:
 	//AI one-time RT3E_74 effect), lm 0x4e35 (turn==1000.0 -> timed event
 	//AI DS:0x2b28=3.0); also read by EXAM2.EXE (chained EXEs share the DS
 	//AI layout). Previously mapped only as "room0Effect" for the room-0 use.
-	int32 turnCounter = 0;
+	//AI The field itself is hoisted to the GameState base (gamestate.h) -
+	//AI both games have a turn counter (user request).
 	//AI DS:0x1950 (second counter incremented alongside turnCounter in the
 	//AI same post-command tail, lm 0x0b0d) was removed per user request:
 	//AI write-only in every EXE (no readers in LASTHALF/ENDP2/BJ/EXAM2/

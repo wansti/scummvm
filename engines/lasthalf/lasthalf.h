@@ -34,17 +34,9 @@ namespace Common { class Serializer; }
 #include "lasthalf/graphics.h"
 #include "lasthalf/room.h"
 #include "lasthalf/lh1state.h"
-//AI LH2State is included here because the engine owns both concrete
-//AI state objects as members (see below).
 #include "lasthalf/lh2state.h"
-//AI Per-game logic helpers (LH1Logic/LH2Logic cleanup): the engine holds
-//AI one member of each, bound to the respective state, so lasthalf.cpp
-//AI can delegate game-specific logic without downcasts at every call site.
 #include "lasthalf/lh1logic.h"
 #include "lasthalf/lh2logic.h"
-//AI Game-2 ending sequence as a self-contained class (lh2ending.h): the
-//AI engine only triggers it, pumps update()/handleKey() and applies the
-//AI returned actions; all ending state and timers live in the class.
 #include "lasthalf/lh2ending.h"
 #include "lasthalf/command.h"
 #include "lasthalf/sound.h"
@@ -65,19 +57,17 @@ static const int kScreenHeight = 350;
 
 // Screen states
 enum GameScreen {
+	// Title screen
 	kScreenTitle,
+	// In-game 
 	kScreenGame,
+	// LH1 ending
 	kScreenEnding,
-	//AI Game-2 map printout view (lm 0xeef8; ScummVM shows the LPT1
-	//AI printout full-screen since there is no printer)
+	// LH2 print map dialog
 	kScreenMapPrint,
-	//AI Game-2 ending cutscene (LASTHALF.EXE lm 0xebaf step machine plus
-	//AI the ENDP2.EXE chain at lm 0xf10e). Appended last so existing save
-	//AI files' serialized screen values keep their meaning.
+	// LH2 ending
 	kScreenEnding2,
-	//AI Game-2 blackjack minigame (BJ.EXE, chained from room 52;
-	//AI blackjack wire-in). Appended LAST so existing save files'
-	//AI serialized screen values keep their meaning.
+	// LH2 blackjack minigame
 	kScreenBlackjack
 };
 

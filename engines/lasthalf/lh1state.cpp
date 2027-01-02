@@ -35,10 +35,10 @@ namespace Lasthalf {
 //AI saveLoad(). Entries for the fields hoisted to the GameState base
 //AI (currentRoom/cursorX/cursorY) downcast the member pointer explicitly.
 static int32 LH1State::*const kGameVarPtrs[] = {
-	static_cast<int32 LH1State::*>(&GameState::currentRoom),	//AI hoisted to the GameState base
-	static_cast<int32 LH1State::*>(&GameState::cursorX),	//AI hoisted to the GameState base
-	static_cast<int32 LH1State::*>(&GameState::cursorY),	//AI hoisted to the GameState base
-	&LH1State::turnCounter,	
+	static_cast<int32 LH1State::*>(&GameState::currentRoom),
+	static_cast<int32 LH1State::*>(&GameState::cursorX),
+	static_cast<int32 LH1State::*>(&GameState::cursorY),
+	static_cast<int32 LH1State::*>(&GameState::turnCounter),
 	&LH1State::scoreCount,	
 	&LH1State::commandMode,	
 	&LH1State::doorFront,	
@@ -107,9 +107,7 @@ static int32 LH1State::*const kGameVarPtrs[] = {
 	&LH1State::hitLoopCounter,	
 	&LH1State::girlClosetFlag,	
 	&LH1State::fileCabinetExamine,	
-	static_cast<int32 LH1State::*>(&GameState::examineInvFlag),	//AI hoisted to the GameState base
-	//AI bookPage moved here from LasthalfEngine::_bookPage; serialized
-	//AI with the table like every other LH1State variable.
+	static_cast<int32 LH1State::*>(&GameState::examineInvFlag),
 	&LH1State::bookPage,	
 };
 

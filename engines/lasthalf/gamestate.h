@@ -59,6 +59,14 @@ public:
 	int32 cursorX = 0;	    // cursor X (screen pixels; game 1 clamps to [2,600])
 	int32 cursorY = 0;	    // cursor Y (screen pixels; game 1 clamps to [2,330])
 
+	// Turn counter, incremented after each successful action (exceptions exist).
+	// Drives turn-based events in LH1 (e.g. girl state, dog).
+	// Written to in LH2's actions but has no identified effect.
+	int32 turnCounter = 0;
+
+	// increment the turn counter
+	void incrementTurn() { turnCounter++; }
+
 	//AI Hoisted from LH1State (was an examine-specific field there) so the
 	//AI shared examine walk in Command::runExamine can read it for both games.
 	//AI ==0 required for most inventory-box examines (game 1 axe excepted);

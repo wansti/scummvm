@@ -1606,7 +1606,7 @@ void LasthalfEngine::startNewGame() {
 }
 
 void LasthalfEngine::processExamine() {
-	ExamineResult res;
+	CommandResult res;
 	//AI Active state passed through the GameState base; cursorX/cursorY and
 	//AI currentRoom are base fields shared by both games.
 	Command::runExamine(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
@@ -1659,7 +1659,7 @@ void LasthalfEngine::processExamine() {
 		}
 		break;
 	default:
-		if (res.reply) showMessage(res.reply);
+		if (!res.message.empty()) showMessage(res.message);
 		break;
 	}
 	//AI Game-2 in-game examine pre-rules can move rooms (LASTHALF.EXE

@@ -31,14 +31,11 @@ namespace Lasthalf {
 //AI fields hoisted to the GameState base (currentRoom/cursorX/cursorY)
 //AI downcast the member pointer explicitly.
 static int32 LH2State::*const kGame2VarPtrs[] = {
-	static_cast<int32 LH2State::*>(&GameState::currentRoom),	//AI hoisted to the GameState base
-	static_cast<int32 LH2State::*>(&GameState::cursorX),	//AI hoisted to the GameState base
-	static_cast<int32 LH2State::*>(&GameState::cursorY),	//AI hoisted to the GameState base
+	static_cast<int32 LH2State::*>(&GameState::currentRoom),
+	static_cast<int32 LH2State::*>(&GameState::cursorX),
+	static_cast<int32 LH2State::*>(&GameState::cursorY),
 	&LH2State::backgroundGroup,
 	&LH2State::door90Open,
-	//AI old door90 (DS:0x2822, examine-only, never written by anything)
-	//AI removed per user request - the save stream shrinks by 4 bytes;
-	//AI kSaveVersion bump still pending per user instruction.
 	&LH2State::door92Left,
 	&LH2State::door92Right,
 	&LH2State::door94Fridge,
@@ -51,7 +48,7 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	&LH2State::dogEventStage,
 	&LH2State::axeFellow,
 	&LH2State::book,
-	&LH2State::keyColor,
+	&LH2State::redKey,
 	&LH2State::boltCutters,
 	&LH2State::torch,
 	&LH2State::stake,
@@ -59,13 +56,9 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	&LH2State::rum,
 	&LH2State::coconut,
 	&LH2State::map,
-	//AI &LH2State::v1954 (DS:0x1954 CHAIN-return code) removed with the
-	//AI v1954 removal (user decision: BJ.EXE/EXAM2.EXE implemented inline,
-	//AI nothing read the variable). The save stream shrinks by 4 bytes;
-	//AI kSaveVersion bump still pending per user instruction.
 	&LH2State::coffin,
 	&LH2State::sacrificeStand,
-	&LH2State::turnCounter,	//AI DS:0x18fa (renamed from room0Effect with the speak extraction)
+	static_cast<int32 LH2State::*>(&GameState::turnCounter),
 	&LH2State::passageFlag,
 	&LH2State::group6Flag,
 	&LH2State::room54DescSkip,
@@ -140,11 +133,7 @@ void LH2State::saveLoad(Common::Serializer &ser) {
 		ser.syncAsSint32LE(this->*kGame2VarPtrs[i]);
 }
 
-// Variables that are preserved across death.
-// I believe that this is purely unintentional (e.g. preserving
-// sacrificeStand makes the volcano girl invisible but still 
-// clickable after death) so they will be preserved only in
-// original behaviour mode.
+// save preserved variables
 void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 	p.sacrificeStand = sacrificeStand;
 	p.passageFlag = passageFlag;
@@ -155,6 +144,7 @@ void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 	p.selectedNameIdx = selectedNameIdx;
 }
 
+// restore preserved variables
 void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
 	sacrificeStand = p.sacrificeStand;
 	passageFlag = p.passageFlag;
@@ -172,12 +162,12 @@ void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
 //AI are screen pixels, top-left corner. Slot order follows the original
 //AI savegame-load redraw order (lm 0xe67b-0xeb21).
 
-//AI Red key — keyColor (DS:0x1902): 1=pending draw, 2=shown
-//AI Examine (EXAM2.EXE lm 0x27e4): guard is keyColor == 1 || == 2, so both
+//AI Red key — redKey (DS:0x1902): 1=pending draw, 2=shown
+//AI Examine (EXAM2.EXE lm 0x27e4): guard is redKey == 1 || == 2, so both
 //AI states carry the reply. The state-1 entry is draw-neutral (the pending
 //AI quirk draws the state-2 sprite for cur==1 either way, and the promotion
 //AI best->state == cur+1 still fires).
-static const GameState::InventorySlotState kKeyColorStates[] = {
+static const GameState::InventorySlotState kRedKeyStates[] = {
 	{ 1, "RED.PIX", 310, 25, Common::Rect(300, 20, 350, 35), "This key is red." },
 	{ 2, "RED.PIX", 310, 25, Common::Rect(300, 20, 350, 35), "This key is red." },
 };
@@ -270,10 +260,10 @@ static const GameState::InventorySlotState kGirlPresentStates[] = {
 
 //AI Slot ctor args default examineOrder to -1 (slot table position): verified
 //AI to reproduce the EXAM2.EXE chain order for every overlapping examine
-//AI rect pair — keyColor(0) before book(1), ring(2) before stake(8) and
+//AI rect pair — redKey(0) before book(1), ring(2) before stake(8) and
 //AI before bag girl(4) — so no explicit examineOrder values are needed here.
 const GameState::InventorySlot LH2State::kInventorySlots[] = {
-	{ static_cast<int32 GameState::*>(&LH2State::keyColor), ARRAYSIZE(kKeyColorStates), kKeyColorStates },
+	{ static_cast<int32 GameState::*>(&LH2State::redKey), ARRAYSIZE(kRedKeyStates), kRedKeyStates },
 	{ static_cast<int32 GameState::*>(&LH2State::book), ARRAYSIZE(kBook2States), kBook2States },
 	{ static_cast<int32 GameState::*>(&LH2State::ring), ARRAYSIZE(kRingStates), kRingStates },
 	{ static_cast<int32 GameState::*>(&LH2State::map), ARRAYSIZE(kMapStates), kMapStates },

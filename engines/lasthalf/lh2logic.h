@@ -87,7 +87,7 @@ public:
 	void runOpenBookPage(int page, CommandResult &r);
 	//AI Game-2 examine specials (map print dialog check, moved from
 	//AI Command::runExamine). Returns true when a special was set.
-	bool examineSpecial(int x, int y, ExamineResult &r);
+	bool examineSpecial(int x, int y, CommandResult &r);
 
 	//AI ----- engine helpers (dispatched from LasthalfEngine) -----
 	//AI Game-2 unlit-torch dark view (original room-draw routine lm

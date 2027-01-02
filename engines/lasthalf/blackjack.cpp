@@ -1239,13 +1239,8 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 			g.drawText(128, 294, betCode, 15);
 	}
 
-	//AI Status line (engine-side convenience, not in the original):
-	//AI money/bet/hand values at a glance for testing the economy sync.
-	//AI Moved to row 20 = (0,266): on the blanked bottom strip, below
-	//AI the cards (y<=244) and the window frame (y=250), clear of the
-	//AI bet prompt rows 21-22 (y=280/294). Per user request only drawn
-	//AI when original behaviour is DISABLED (fixed mode):
-	//AI originalBehaviour=1 (default) hides it.
+	// Game status line
+	// Convenience function, not drawn in original behaviour mode
 	if (!_gs.originalBehaviour) {
 		Common::String dealerStr = _holeRevealed
 			? Common::String::format("%d", _dealerValue) : Common::String("?");
