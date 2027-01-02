@@ -20,7 +20,6 @@
  */
 
 #include "lasthalf/sound.h"
-#include "lasthalf/play.h"
 
 #include "common/array.h"
 #include "common/file.h"
@@ -114,18 +113,18 @@ void Sound::playLH1Sound(VoiceLine line) {
 	//AI present (or the build has no vorbis support, so it cannot load),
 	//AI the PC-speaker melodies are reproduced with the QB PLAY
 	//AI interpreter on the music handle instead of the recording. The
-	//AI notations are byte-verified against both game EXEs and are
-	//AI identical in both games: title melody G1 DS:0x1eaa / G2 DS:0x1dd8,
-	//AI death tune G1 DS:0x3602 / G2 DS:0x401e. kVoiceNoEscape (room 28,
-	//AI where the original plays a voice line instead of the melody) also
-	//AI falls back to the death tune (user request). The ogg parts also
-	//AI contain spoken voice (laugh/welcome, play-again question, the
-	//AI room-28 line) which has no fallback; the remaining lines are
-	//AI voice-only and stay silent.
+	//AI melodies (Tune enum in sound.h) are byte-verified against both
+	//AI game EXEs and identical in both games: title melody G1 DS:0x1eaa /
+	//AI G2 DS:0x1dd8, death tune G1 DS:0x3602 / G2 DS:0x401e.
+	//AI kVoiceNoEscape (room 28, where the original plays a voice line
+	//AI instead of the melody) also falls back to the death tune (user
+	//AI request). The ogg parts also contain spoken voice (laugh/welcome,
+	//AI play-again question, the room-28 line) which has no fallback; the
+	//AI remaining lines are voice-only and stay silent.
 	if (line == kVoiceWelcome)
-		playTune("MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A");
+		playTune(kTuneTitle);
 	else if (line == kVoiceDeath || line == kVoiceNoEscape)
-		playTune("L4 O0 G P16 G P16 L8 G P32 L2 G L2 A+ P64 A P64 L4 G P32 G P32 L2 G- L1 G");
+		playTune(kTuneDeath);
 }
 
 void Sound::stop() {
@@ -294,25 +293,149 @@ void Sound::say(const Common::String &filename) {
 	_handleActive = true;
 }
 
-//AI Plays a QB PLAY melody (PC speaker tune) on the dedicated music
-//AI handle, so it can overlap with voice playback like the original.
-//AI The notation is parsed and rendered to a square wave by PlayTune
-//AI (play.cpp); the PCM buffer ownership chain is the same as in say()
-//AI (malloc -> raw stream -> mixer autofree).
-void Sound::playTune(const char *notation) {
-	PlayTune tune;
-	if (!tune.parse(notation)) {
-		warning("Sound::playTune: cannot parse tune notation");
-		return;
+//AI --- PC-speaker melodies (QB PLAY) ---
+//AI PIT input clock. The runtime computes the channel 2 divisor with
+//AI integer division floor(kPitClock / freq) (BRUN20.EXE file offset
+//AI 0x90fb: DX:AX = 0x1234DC, div cx).
+static const double kPitClock = 1193180.0;
+
+//AI Square wave amplitude for the unsigned 8-bit PCM (centered at 0x80).
+static const byte kAmp = 64;
+
+struct TuneEvent {
+	uint32 divisor;	//AI PIT channel 2 divisor; 0 = rest
+	uint16 soundMs;	//AI audible part of the slot
+	uint16 gapMs;		//AI silence after the sound (articulation)
+};
+
+//AI Event tables dumped from the old notation parser's output, so the
+//AI rendered PCM is byte-identical to the parsed version. The parser's
+//AI empirical calibration is baked into these numbers: runtime octave N
+//AI sounds at equal-temperament octave N + 2 (A = 110 Hz at O0), MN
+//AI articulation (a note sounds 7/8 of its slot, then 1/8 silence),
+//AI default tempo T120, and the ~3% slot stretch (600/582.6) measured
+//AI from the lh1sounds.ogg recording. divisor 0 = rest (silence for the
+//AI whole slot). The per-event comments show the notation tokens.
+
+//AI Title melody: "MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A"
+//AI (G1 DS:0x1eaa / G2 DS:0x1dd8, identical in both games).
+static const TuneEvent kTitleEvents[] = {
+	{ 10847, 450, 65 },	//AI A  L4 (O0)
+	{ 10847, 450, 65 },	//AI A  L4
+	{ 13666, 450, 65 },	//AI F  L4
+	{ 13666, 450, 65 },	//AI F  L4
+	{ 10847, 1802, 258 },	//AI A  L1
+	{ 13666, 901, 129 },	//AI F  L2
+	{ 10847, 901, 129 },	//AI A  L2
+	{ 12175, 901, 129 },	//AI G  L2
+	{ 13666, 901, 129 },	//AI F  L2
+	{ 10847, 901, 129 },	//AI A  L2
+	{ 13666, 901, 129 },	//AI F  L2
+	{ 10847, 1802, 258 },	//AI A  L1
+};
+
+//AI Death tune: "L4 O0 G P16 G P16 L8 G P32 L2 G L2 A+ P64 A P64 L4 G P32 G P32 L2 G- L1 G"
+//AI (G1 DS:0x3602 / G2 DS:0x401e, identical in both games).
+static const TuneEvent kDeathEvents[] = {
+	{ 12175, 450, 65 },	//AI G  L4 (O0)
+	{ 0, 129, 0 },		//AI P16 rest
+	{ 12175, 450, 65 },	//AI G  L4
+	{ 0, 129, 0 },		//AI P16 rest
+	{ 12175, 224, 33 },	//AI G  L8
+	{ 0, 64, 0 },		//AI P32 rest
+	{ 12175, 901, 129 },	//AI G  L2
+	{ 10238, 901, 129 },	//AI A+ L2 (A sharp)
+	{ 0, 32, 0 },		//AI P64 rest
+	{ 10847, 901, 129 },	//AI A  L2
+	{ 0, 32, 0 },		//AI P64 rest
+	{ 12175, 450, 65 },	//AI G  L4
+	{ 0, 64, 0 },		//AI P32 rest
+	{ 12175, 450, 65 },	//AI G  L4
+	{ 0, 64, 0 },		//AI P32 rest
+	{ 12899, 901, 129 },	//AI G- L2 (G flat = F sharp)
+	{ 12175, 1802, 258 },	//AI G  L1
+};
+
+static const TuneEvent *tuneEvents(Sound::Tune tune, uint32 &count) {
+	switch (tune) {
+	case Sound::kTuneTitle:
+		count = ARRAYSIZE(kTitleEvents);
+		return kTitleEvents;
+	case Sound::kTuneDeath:
+		count = ARRAYSIZE(kDeathEvents);
+		return kDeathEvents;
+	default:
+		count = 0;
+		return nullptr;
 	}
+}
+
+//AI Total length of a tune in ms.
+static uint32 tuneTotalMs(Sound::Tune tune) {
+	uint32 count;
+	const TuneEvent *events = tuneEvents(tune, count);
+	uint32 total = 0;
+	for (uint32 i = 0; i < count; i++)
+		total += events[i].soundMs + events[i].gapMs;
+	return total;
+}
+
+//AI Bytes needed to render the tune at the given sample rate.
+static uint32 tuneRenderSize(Sound::Tune tune, uint32 rate) {
+	return (uint32)(((uint64)tuneTotalMs(tune) * rate + 999) / 1000);
+}
+
+//AI Renders the tune as unsigned 8-bit mono PCM (0x80 = silence) into buf,
+//AI which must hold at least tuneRenderSize(tune, rate) bytes. Square wave
+//AI at each event's PIT divisor, 0x80 center, amplitude kAmp - what the
+//AI original BRUN20.EXE runtime produces on the PC speaker.
+static void tuneRender(Sound::Tune tune, byte *buf, uint32 rate) {
+	uint32 count;
+	const TuneEvent *events = tuneEvents(tune, count);
+	uint32 pos = 0;
+	uint32 cumMs = 0;
+	for (uint32 i = 0; i < count; i++) {
+		const TuneEvent &e = events[i];
+		//AI sample boundaries from cumulative ms, so rounding never drifts
+		uint32 soundEndMs = cumMs + e.soundMs;
+		uint32 gapEndMs = soundEndMs + e.gapMs;
+		uint32 s1 = (uint32)(((uint64)soundEndMs * rate + 500) / 1000);
+		uint32 s2 = (uint32)(((uint64)gapEndMs * rate + 500) / 1000);
+		if (e.divisor == 0) {
+			while (pos < s2)
+				buf[pos++] = 0x80;
+		} else {
+			double freq = kPitClock / e.divisor;
+			double inc = freq / rate;
+			double phase = 0.0;
+			while (pos < s1) {
+				buf[pos++] = (phase < 0.5) ? (byte)(0x80 + kAmp) : (byte)(0x80 - kAmp);
+				phase += inc;
+				if (phase >= 1.0)
+					phase -= 1.0;
+			}
+			while (pos < s2)
+				buf[pos++] = 0x80;
+		}
+		cumMs = gapEndMs;
+	}
+}
+
+//AI Plays one of the fixed PC-speaker melodies (Tune enum in sound.h) on
+//AI the dedicated music handle, so it can overlap with voice playback
+//AI like the original. The event tables above are pre-rendered from the
+//AI QB PLAY notations byte-verified against both game EXEs; the PCM
+//AI buffer ownership chain is the same as in say() (malloc -> raw stream
+//AI -> mixer autofree).
+void Sound::playTune(Tune tune) {
 	const uint32 rate = 22050;
-	uint32 size = tune.renderSize(rate);
+	uint32 size = tuneRenderSize(tune, rate);
 	if (size == 0)
 		return;
 	byte *pcm = (byte *)malloc(size);
 	if (!pcm)
 		return;
-	tune.render(pcm, rate);
+	tuneRender(tune, pcm, rate);
 
 	stopMusic();
 	Audio::SeekableAudioStream *stream = Audio::makeRawStream(pcm, size, (int)rate, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
@@ -326,20 +449,20 @@ void Sound::playTune(const char *notation) {
 //AI them back, starts the speaker and busy-waits the tick count). The
 //AI original programs PIT channel 2 with divisor floor(1193180/freq)
 //AI and gates the speaker for the duration in 18.2 Hz clock ticks.
-//AI Rendered with the same square-wave convention as PlayTune::render
-//AI (play.cpp): unsigned 8-bit mono at 22050 Hz, 0x80 center, amplitude
-//AI 64, phase accumulator at the divisor frequency. Music handle like
+//AI Rendered with the same square-wave convention as tuneRender above:
+//AI unsigned 8-bit mono at 22050 Hz, 0x80 center, amplitude kAmp, phase
+//AI accumulator at the divisor frequency. Music handle like
 //AI playTune, so the tone overlaps voice playback.
-void Sound::tone(uint32 freqHz, uint32 ticks) {
+void Sound::playTone(uint32 freqHz, uint32 ticks) {
 	if (freqHz == 0 || ticks == 0)
 		return;
-	const uint32 divisor = (uint32)(1193180.0 / freqHz);  //AI same PIT clock as play.cpp kPitClock
+	const uint32 divisor = (uint32)(kPitClock / freqHz);
 	if (divisor == 0)
 		return;
-	const double freq = 1193180.0 / divisor;
+	const double freq = kPitClock / divisor;
 	const uint32 rate = 22050;
 	//AI duration in ms: ticks of the 18.2 Hz system timer (65536/1193180 s)
-	const uint32 ms = (uint32)(ticks * 65536.0 * 1000.0 / 1193180.0 + 0.5);
+	const uint32 ms = (uint32)(ticks * 65536.0 * 1000.0 / kPitClock + 0.5);
 	const uint32 size = (uint32)(((uint64)ms * rate + 500) / 1000);
 	if (size == 0)
 		return;
@@ -349,7 +472,7 @@ void Sound::tone(uint32 freqHz, uint32 ticks) {
 	const double inc = freq / rate;
 	double phase = 0.0;
 	for (uint32 i = 0; i < size; i++) {
-		pcm[i] = (phase < 0.5) ? (byte)(0x80 + 64) : (byte)(0x80 - 64);  //AI amplitude as play.cpp kAmp
+		pcm[i] = (phase < 0.5) ? (byte)(0x80 + kAmp) : (byte)(0x80 - kAmp);
 		phase += inc;
 		if (phase >= 1.0)
 			phase -= 1.0;

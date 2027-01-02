@@ -66,13 +66,6 @@ static const byte kEGAPalette[16 * 3] = {
 	0xFF, 0xFF, 0xFF,  // 15: white
 };
 
-//AI QB PLAY notation of the death melody (game 2 LASTHALF.EXE DS:0x401a;
-//AI game 1 DS:0x3602 holds the identical string). The original plays it
-//AI on death only when the setup-menu music flag (DS:0x192a) is 1; the
-//AI engine has no setup menu, so it plays unconditionally like the title
-//AI tune. Wired in LasthalfEngine::enterRoom's game-2 death-room check.
-static const char kDeathTune[] = "L4 O0 G P16 G P16 L8 G P32 L2 G L2 A+ P64 A P64 L4 G P32 G P32 L2 G- L1 G";
-
 // Savegame payload version. Bump when the serialized layout changes.
 // Backwards compatibility is not supported at this stage.
 static const uint32 kSaveVersion = 0;
@@ -215,8 +208,7 @@ Common::Error LasthalfEngine::run() {
 		//AI voice INTRO.V2. Melody and voice use separate mixer handles so
 		//AI they overlap, like the original (PLAY MB runs on the timer ISR
 		//AI while SAY.EXE plays).
-		_sound.playTune("MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A");
-		//AI was kTitleTune (QB PLAY title melody; game 2 DS:0x1dd8, game 1 DS:0x1eaa identical)
+		_sound.playTune(Sound::kTuneTitle);
 		_sound.say("INTRO.V2");
 	} else {
 		//AI Game-1 voice file (lh1sounds.ogg).
@@ -520,7 +512,7 @@ void LasthalfEngine::enterRoom(int roomId) {
 		Room *room = getRoom(roomId);
 		if (room && room->death()) {
 			_sound.say("END.V2");
-			_sound.playTune(kDeathTune);
+			_sound.playTune(Sound::kTuneDeath);
 			const char *text = room->deathText();
 			showDeathQuery(text ? text : room->getDescription());
 		}
@@ -668,7 +660,7 @@ void LasthalfEngine::applyEnding2Action(EndingAction a) {
 		//AI query runs on the cutscene screen; its Y branch returns to
 		//AI kScreenGame (handleKeyDown).
 		_sound.say("END.V2");
-		_sound.playTune(kDeathTune);
+		_sound.playTune(Sound::kTuneDeath);
 		showDeathQuery("She speaks, 'You've taken the wrong girl'");  //AI was kEnding2WrongGirl (DS:0x4580)
 		_needRedraw = true;
 		break;
@@ -1787,7 +1779,7 @@ void LasthalfEngine::processOperate() {
 	//AI logic classes stay free of audio calls (same pattern as the
 	//AI speak path's res.voiceFile).
 	if (res.fluteSound)
-		_sound.tone(1000, 10);
+		_sound.playTone(1000, 10);
 
 	//AI Game-2 ring-head riddle (operate O5 rule lm 0xb9f5 -> dialogue
 	//AI lm 0xbb66-0xbc37): enter the text input modal instead of applying

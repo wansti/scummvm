@@ -1743,7 +1743,7 @@ public:
 		//AI on the creature rect x(50,200) y(20,180) strict with
 		//AI axeFellow==0 -> axeFellow=1 + BLOAD desc@DS:0x3722 (ZOMBIE4.PIX)
 		//AI + sound effect (RT3E_94/95 QB SOUND 1000 Hz/5 ticks, wired via
-		//AI r.fluteSound -> processOperate Sound::tone) +
+		//AI r.fluteSound -> processOperate Sound::playTone) +
 		//AI PUT @(86,59) + "You distract the creature." (desc@DS:0x3732) +
 		//AI deselect + main-loop jump lm 0x4f05 (no turn, NO redraw - the
 		//AI PUT frame persists on screen until the next room change;
@@ -1942,7 +1942,7 @@ public:
 		//AI on the creature rect x(50,200) y(20,180) strict with
 		//AI axeFellow==0 -> axeFellow=1 + BLOAD desc@DS:0x3722 (ZOMBIE4.PIX)
 		//AI + sound effect (RT3E_94/95 QB SOUND 1000 Hz/5 ticks, wired via
-		//AI r.fluteSound -> processOperate Sound::tone) +
+		//AI r.fluteSound -> processOperate Sound::playTone) +
 		//AI PUT @(86,59) + "You distract the creature." (desc@DS:0x3732) +
 		//AI deselect + main-loop jump lm 0x4f05 (no turn, NO redraw - the
 		//AI PUT frame persists on screen until the next room change;
