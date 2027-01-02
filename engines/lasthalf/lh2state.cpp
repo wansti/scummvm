@@ -132,31 +132,24 @@ int32 LH2State::drawRoll(int32 n) {
 	return (int32)(((uint64)rndSeed * (uint32)n) >> 24) + 1;
 }
 
-//AI The dedicated animation roll (drawAnimRoll) moved to LH2Animation
-//AI (lh2animation.cpp) with the animation extraction.
-
-//AI Savegame serialization
+// Savegame serialization
 void LH2State::saveLoad(Common::Serializer &ser) {
 	for (int i = 0; i < ARRAYSIZE(kGame2VarPtrs); i++)
 		ser.syncAsSint32LE(this->*kGame2VarPtrs[i]);
 }
 
-//AI Death-restart preservation: fields the original's "play again" Y branch
-//AI (lm 0xdba6-0xdd01) does not reset, saved/restored around
-//AI LasthalfEngine::startNewGame() so they persist across deaths like the
-//AI original. backgroundGroup (DS:0x1998) is also absent from the original's
-//AI list but is re-set by the room loader on entry, so it is not preserved.
+// Variables that are preserved across death.
+// I believe that this is purely unintentional (e.g. preserving
+// sacrificeStand makes the volcano girl invisible but still 
+// clickable after death) so they will be preserved only in
+// original behaviour mode.
 void LH2State::saveDeathPreserved(LH2DeathPreserved &p) const {
 	p.door90 = door90;
 	p.sacrificeStand = sacrificeStand;
 	p.passageFlag = passageFlag;
 	p.room54DescSkip = room54DescSkip;
 	p.kitchenSwitch = kitchenSwitch;
-	p.ghostX = ghostX;
-	p.ghostY = ghostY;
 	p.madamTimazSpoken = madamTimazSpoken;
-	p.roll62 = anim.roll62;
-	p.roll72 = anim.roll72;
 	p.selectedItem = selectedItem;
 	p.selectedNameIdx = selectedNameIdx;
 }
@@ -167,11 +160,7 @@ void LH2State::restoreDeathPreserved(const LH2DeathPreserved &p) {
 	passageFlag = p.passageFlag;
 	room54DescSkip = p.room54DescSkip;
 	kitchenSwitch = p.kitchenSwitch;
-	ghostX = p.ghostX;
-	ghostY = p.ghostY;
 	madamTimazSpoken = p.madamTimazSpoken;
-	anim.roll62 = p.roll62;
-	anim.roll72 = p.roll72;
 	selectedItem = p.selectedItem;
 	selectedNameIdx = p.selectedNameIdx;
 }

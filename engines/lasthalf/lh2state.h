@@ -25,8 +25,6 @@
 #include "common/scummsys.h"
 
 #include "lasthalf/gamestate.h"
-//AI LH2Animation is included here because LH2State owns it as a member
-//AI (the game-2 animation system extraction; see lh2animation.h).
 #include "lasthalf/lh2animation.h"
 
 namespace Common { class Serializer; }
@@ -49,23 +47,22 @@ namespace Lasthalf {
 //AI reset: the "play again" Y branch (lm 0xdba6-0xdd01) resets ~40 vars and
 //AI jumps to the new-game init (lm 0x998), but these mapped vars are absent
 //AI from its list and therefore persist across deaths. Saved/restored around
-//AI LasthalfEngine::startNewGame() in the death-query Y handler (game 2 only).
-//AI roll62/roll72 live in LH2Animation since the animation extraction
-//AI (accessed via the anim member in save/restoreDeathPreserved).
+//AI LasthalfEngine::startNewGame() in the death-query Y handler (game 2 only,
+//AI and only while Original Behaviour is enabled - with it disabled the
+//AI partial reset is treated as unintentional and everything full-resets,
+//AI user request).
+//AI Also absent from the original's list but deliberately NOT preserved
+//AI (user request: negligible, purely visual): ghostX/ghostY (DS:0x2756/
+//AI 0x275a - re-set to (100,100) on every room-91 entry, lh2logic.cpp
+//AI enterRoom) and the roll62/roll72 variant rolls (DS:0x2b7e/0x2b7a -
+//AI re-rolled every animation pass in LH2Animation::advanceFrames).
 struct LH2DeathPreserved {
 	int32 door90;		//AI DS:0x2822
-	//AI DS:0x1954 (CHAIN-return code) removed with the v1954 removal: the
-	//AI original's death restart does not reset it, but no engine code read
-	//AI it, so there is nothing to preserve.
 	int32 sacrificeStand;	//AI DS:0x1984
 	int32 passageFlag;	//AI DS:0x199c
 	int32 room54DescSkip;	//AI DS:0x23d4
 	int32 kitchenSwitch;	//AI DS:0x2662
-	int32 ghostX;		//AI DS:0x2756
-	int32 ghostY;		//AI DS:0x275a
 	int32 madamTimazSpoken;	//AI DS:0x3aa2
-	int32 roll62;		//AI DS:0x2b7e
-	int32 roll72;		//AI DS:0x2b7a
 	int32 selectedItem;	//AI DS:0x26ac
 	int32 selectedNameIdx;	//AI model of name var DS:0x3854
 };

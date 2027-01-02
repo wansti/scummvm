@@ -49,18 +49,13 @@ public:
 		kVoiceDeath         // Death melody with the play-again question
 	};
 
-	//AI The two PC-speaker melodies of the games. Only these two exist,
-	//AI so the QB PLAY notation parser was replaced by fixed event tables
-	//AI (sound.cpp) dumped from the parser's output - the rendered PCM is
-	//AI byte-identical to the parsed version. The notations are
-	//AI byte-verified against both game EXEs and are identical in game 1
-	//AI and game 2.
+	// The two PC-speaker melodies of the games.
+	// Originally in QuickBasic PLAY notation (see below)
 	enum Tune {
-		kTuneTitle = 0,	//AI "MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A" (G1 DS:0x1eaa / G2 DS:0x1dd8)
-		kTuneDeath,		//AI "L4 O0 G P16 G P16 L8 G P32 L2 G L2 A+ P64 A P64 L4 G P32 G P32 L2 G- L1 G" (G1 DS:0x3602 / G2 DS:0x401e).
-						//AI The original plays it on death only when the setup-menu music flag
-						//AI (G2 DS:0x192a) is 1; the engine has no setup menu, so it plays
-						//AI unconditionally, like the title tune.
+		// "MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A"
+		kTuneTitle = 0,
+		// "L4 O0 G P16 G P16 L8 G P32 L2 G L2 A+ P64 A P64 L4 G P32 G P32 L2 G- L1 G"
+		kTuneDeath,
 	};
 
 	~Sound();
@@ -71,36 +66,22 @@ public:
 	void init();
 
 	// Plays one voice line from the in-memory copy of lh1sounds.ogg.
-	//AI When the file is absent (or the build has no vorbis), the
-	//AI PC-speaker melodies fall back to the synthesized tunes
-	//AI (playTune): kVoiceWelcome -> title melody, kVoiceDeath and
-	//AI kVoiceNoEscape (room 28) -> death tune (notations byte-verified
-	//AI against both game EXEs, identical in both). Voice-only lines stay
-	//AI silent. The most recently started
-	// line can be interrupted with stop().
+	// When the file is absent (or ScummVM was built without vorbis),
+	// it falls back to PC speaker tunes.
+	// Line can be interrupted with stop().
 	void playLH1Sound(VoiceLine line);
 
-	//AI Plays a game-2 voice file in the Covox SAY "V2" format (3-bit ADPCM,
-	//AI decoded in sound.cpp). Analogous to playLH1Sound: shares the same
-	//AI handle, so stop() interrupts whichever sound is playing. Silent
-	//AI when the file is missing or has an unsupported format.
+	// Plays a voice file in the Covox SAY (.v2) format (Last Half II).
+	// Silently fails (literally) when the file is missing or parsing fails.
 	void say(const Common::String &filename);
 
-	//AI Plays one of the two PC-speaker melodies (Tune enum above),
-	//AI rendered to a square wave from the fixed event tables in
-	//AI sound.cpp. Uses a dedicated music handle so it can overlap with
-	//AI voice playback, like the original where PLAY MB runs on the timer
-	//AI ISR while SAY.EXE plays. stop() interrupts both melody and voice.
+	// Plays one of the two PC-speaker melodies (Tune enum above)
 	void playTune(Tune tune);
 
-	//AI Plays a raw PC-speaker tone, modeling the QB SOUND statement
-	//AI (BRUN20.EXE RT3E_94/95, handlers disassembled): a 50% square wave
-	//AI at PIT divisor floor(1193180 / freqHz), gated for the given number
-	//AI of 18.2 Hz clock ticks (ticks * 65536 / 1193180 seconds; the
-	//AI original's fn95 handler busy-waits the tick count). Same music
-	//AI handle as playTune, so it overlaps voice like the original's
-	//AI PC speaker + Covox Speech Thing. Used for the game-2 flute
-	//AI (SOUND 1000, 5).
+	// Plays a raw PC speaker tone, modeling the QB SOUND statement
+	// a 50% square wave at PIT divisor floor(1193180 / freqHz),
+	// gated for the given number of 18.2 Hz clock ticks
+	// (ticks * 65536 / 1193180 seconds)
 	void playTone(uint32 freqHz, uint32 ticks);
 
 	// Interrupts the voice line currently playing (if any).
@@ -116,7 +97,8 @@ private:
 	Audio::SoundHandle _musicHandle;
 	bool _musicActive = false;
 #ifdef USE_VORBIS
-	byte *_soundData = nullptr;       // in-memory copy of lh1sounds.ogg
+	// in-memory copy of lh1sounds.ogg
+	byte *_soundData = nullptr;
 	uint32 _soundSize = 0;
 #endif
 };

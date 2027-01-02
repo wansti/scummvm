@@ -54,9 +54,11 @@ class LH2State;
 //AI presentation state that re-establishes itself within a few
 //AI animation passes. roll62/roll72 were removed from the save table
 //AI with this extraction (they are written and read inline within
-//AI advanceFrames every pass, so serialization was pointless); they
-//AI remain in LH2DeathPreserved because the original's death restart
-//AI does not reset DS:0x2b7e/0x2b7a. kSaveVersion bump still pending
+//AI advanceFrames every pass, so serialization was pointless). The
+//AI original's death restart does not reset DS:0x2b7e/0x2b7a either,
+//AI but they are deliberately not in LH2DeathPreserved either (user
+//AI request: re-rolled every pass, so preserving them across deaths
+//AI has no visible effect). kSaveVersion bump still pending
 //AI per user instruction.
 class LH2Animation {
 public:

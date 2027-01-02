@@ -830,8 +830,10 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 			//AI 0xdba6-0xdd01) resets only ~40 vars before the new-game
 			//AI init (lm 0x998); the LH2DeathPreserved vars persist across
 			//AI deaths there, so save/restore them around startNewGame's
-			//AI full reset. Game 1 keeps its existing full-reset behavior.
-			if (gameID() == 2) {
+			//AI full reset. With Original Behaviour disabled the partial
+			//AI reset is treated as unintentional (user request): full
+			//AI reset instead, like game 1. Game 1 always full-resets.
+			if (gameID() == 2 && _lh2State.originalBehaviour) {
 				LH2DeathPreserved p;
 				static_cast<LH2State &>(*_state).saveDeathPreserved(p);
 				startNewGame();
