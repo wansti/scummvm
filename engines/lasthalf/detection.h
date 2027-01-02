@@ -32,28 +32,14 @@ enum LasthalfGameFeatures {
 
 enum GameType {
 	kGameTypeLasthalf = 0,
-	//AI Game 2 ("The Last Half of Darkness II", Lasthalf2 dir, LASTHALF.EXE
-	//AI compiled from PART2.BAS). Added with the game-2 detection entry so the
-	//AI engine can branch on gd->gameType when game-2 wiring happens.
 	kGameTypeLasthalf2 = 1
 };
 
-//AI Game-option flag for the "original behaviour" toggle
-//AI (common/gui_options.h GUIO_GAMEOPTIONS1): when set, the engine
-//AI replicates the original interpreters' behavior including known bugs
-//AI and quirks; unset = the engine's fixed/convenience behavior. Enabled
-//AI by default (metaengine.cpp optionsList defaultState, per user
-//AI request). Backs LH2State::originalBehaviour (game 2 only so far,
-//AI hence only the game-2 detection entry carries the flag).
+// Toggle original engine behaviour (LH2) vs bugfixed version
 #define GAMEOPTION_ORIGINAL_BEHAVIOUR GUIO_GAMEOPTIONS1
 
-//AI Game-option flag for the "alternate dealer" toggle
-//AI (common/gui_options.h GUIO_GAMEOPTIONS2): when set, the blackjack
-//AI dealer is drawn from the unused female-dealer graphics DEALER.PIX
-//AI (cropped in engine code to the dealer overlay rect) instead of the
-//AI hooded figure. Default off (metaengine.cpp optionsList
-//AI defaultState). Backs LH2State::alternateDealer (game 2 only,
-//AI hence only the game-2 detection entry carries the flag).
+// Toggle alternate blackjack dealer sprite in LH2
+// (unused graphics discovered in the game data)
 #define GAMEOPTION_ALTERNATE_DEALER GUIO_GAMEOPTIONS2
 
 struct LasthalfGameDescription {

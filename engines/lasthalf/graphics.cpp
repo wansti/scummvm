@@ -60,7 +60,7 @@ GraphicsManager::~GraphicsManager() {
 		free(_framebuffer);
 		_framebuffer = nullptr;
 	}
-	//AI Offscreen scratch buffer (ending cutscene mode-7 emulation).
+	// Offscreen scratch buffer (required only for LH2 ending animation)
 	if (_scratch) {
 		free(_scratch);
 		_scratch = nullptr;
@@ -70,8 +70,6 @@ GraphicsManager::~GraphicsManager() {
 bool GraphicsManager::init() {
 	_pitch = kScreenWidth;
 	_framebuffer = (byte *)calloc(_pitch * kScreenHeight, 1);
-	//AI Draw primitives target the main framebuffer until an offscreen
-	//AI frame is opened (beginOffscreen).
 	_drawBuf = _framebuffer;
 	_drawPitch = _pitch;
 	_drawW = kScreenWidth;
@@ -170,40 +168,25 @@ void GraphicsManager::drawTextWrap(int x, int y, int w, const Common::String &te
 	}
 }
 
+// Wraps the current render target in a Graphics::Surface for ScummVM to draw
+void GraphicsManager::drawTargetSurface(Graphics::Surface &surf) const {
+	surf.w = _drawW;
+	surf.h = _drawH;
+	surf.pitch = _drawPitch;
+	surf.format = Graphics::PixelFormat::createFormatCLUT8();
+	surf.setPixels(_drawBuf);
+}
+
 void GraphicsManager::fillRect(int x, int y, int w, int h, byte color) {
-	for (int row = 0; row < h; row++) {
-		int dy = y + row;
-		if (dy < 0 || dy >= _drawH)
-			continue;
-		byte *dst = _drawBuf + dy * _drawPitch;
-		for (int col = 0; col < w; col++) {
-			int dx = x + col;
-			if (dx < 0 || dx >= _drawW)
-				continue;
-			dst[dx] = color;
-		}
-	}
+	Graphics::Surface surf;
+	drawTargetSurface(surf);
+	surf.fillRect(Common::Rect(x, y, x + w, y + h), color);
 }
 
 void GraphicsManager::drawRect(int x, int y, int w, int h, byte color) {
-	// Top and bottom
-	for (int col = 0; col < w; col++) {
-		if (x + col >= 0 && x + col < _drawW) {
-			if (y >= 0 && y < _drawH)
-				_drawBuf[y * _drawPitch + x + col] = color;
-			if (y + h - 1 >= 0 && y + h - 1 < _drawH)
-				_drawBuf[(y + h - 1) * _drawPitch + x + col] = color;
-		}
-	}
-	// Left and right
-	for (int row = 0; row < h; row++) {
-		if (y + row >= 0 && y + row < _drawH) {
-			if (x >= 0 && x < _drawW)
-				_drawBuf[(y + row) * _drawPitch + x] = color;
-			if (x + w - 1 >= 0 && x + w - 1 < _drawW)
-				_drawBuf[(y + row) * _drawPitch + x + w - 1] = color;
-		}
-	}
+	Graphics::Surface surf;
+	drawTargetSurface(surf);
+	surf.frameRect(Common::Rect(x, y, x + w, y + h), color);
 }
 
 void GraphicsManager::renderTitle() {
@@ -225,41 +208,26 @@ void GraphicsManager::renderTitle() {
 void GraphicsManager::renderTitle2() {
 	clear(0);
 
-	//AI Game 2 title screen, extracted from LASTHALF.EXE (lm 0x083e-0x0996).
-	//AI The original PUTs TITLE.PIX at (180,50) — not centered like game 1's
-	//AI renderTitle() — then prints four text lines at LOCATE row 20, col 1
-	//AI (lm 0x089c-0x08a5), one per row (rows 20-23), each followed by a
-	//AI newline. After the text the original plays a melody/intro sound and
-	//AI waits silently for a key (no "press any key" prompt in game 2).
+	// title logo
 	PixImage *title = _engine->getPix("title.pix");
 	if (title)
 		blitPix(title, 180, 50, false);
 
-	//AI LOCATE row R col C maps to drawText((C-1)*kFontWidth,
-	//AI (R-1)*kLineHeight + kFontCellTop) — calibrated against the panel
-	//AI labels ("Inventory" row 1/col 38 -> (296,2), "Exits" row 9/col 38 ->
-	//AI (296,114)). Row 20 col 1 -> (0,268); rows advance by kLineHeight.
-	//AI Line 3 of the original prints the never-written empty string var
-	//AI DS:0x1ada (a blank row 22) — spacing preserved, nothing drawn there.
-	//AI Source strings: DS:0x1ce0 (77 chars), DS:0x1d32 (77), DS:0x1d84 (80).
+	// copyright text at the bottom
 	drawText(0, 268, "  For a Hint Booklet to ALL of SoftLab's Adventures, Send Check for $9.95 to:", 15);
 	drawText(0, 282, "  SoftLab Laboratories P.O. BOX 4886 San Diego, CA 92164 (C) Copyrighted 1992", 15);
 	drawText(0, 310, "Please report any Copyright Violation to SoftLab Laboratories at 1-619-2-TERROR.", 15);
 
-	//AI Animated "II" below the logo (LASTHALF.EXE lm 0xe0b9 sub): the
-	//AI engine advances one frame per timer tick in the main loop
-	//AI (LH2Animation::advanceTitleAnim, driven via pollTitleAnim) and
-	//AI re-renders the accumulated pixels here - two noisy vertical bars
-	//AI (left x 280-289, right x 300-309, y 200-229) in palette colors
-	//AI 1 (blue) and 9 (light blue). Unlike the original, input is not
-	//AI blocked until the animation finishes.
+	// animated "II" below logo
+	// Original engine blocks until animation is finished
+	// here, it can be skipped with mouse button or key press
 	if (_gs && _gs->gameID == 2) {
 		const LH2State &gs2 = static_cast<const LH2State &>(*_gs);
-		for (int row = 0; row < LH2Animation::kTitleAnimRows; row++) {
-			for (int col = 0; col < LH2Animation::kTitleAnimCols; col++) {
-				byte c = gs2.anim.titleAnimPixels[row * LH2Animation::kTitleAnimCols + col];
+		for (int row = 0; row < gs2.anim.kTitleAnimRows; row++) {
+			for (int col = 0; col < gs2.anim.kTitleAnimCols; col++) {
+				byte c = gs2.anim.titleAnimPixels[row * gs2.anim.kTitleAnimCols + col];
 				if (c)
-					fillRect(LH2Animation::kTitleAnimX0 + col, LH2Animation::kTitleAnimY0 + row, 1, 1, c);
+					fillRect(gs2.anim.kTitleAnimX0 + col, gs2.anim.kTitleAnimY0 + row, 1, 1, c);
 			}
 		}
 	}
@@ -304,11 +272,9 @@ void GraphicsManager::drawSprite(const char *file, int x, int y) {
 		blitPix(pix, x, y, false);
 }
 
-//AI Opaque sub-rect blit (see graphics.h): the source rectangle
-//AI (sx, sy, w, h) is clamped to the pix bounds and drawn at (x, y).
-//AI No transparency - color-0 source pixels overwrite the destination
-//AI like the original's PSET, which the dealer overlay relies on to
-//AI cover the baked-in hooded figure in HOOD.PIX completely.
+// Opaque sub-rect blit
+// the source rectangle (sx, sy, w, h) is clamped to the pix bounds and drawn at (x, y).
+// Used to draw alternate sprite for blackjack dealer
 void GraphicsManager::drawSpritePart(const char *file, int x, int y, int sx, int sy, int w, int h) {
 	PixImage *pix = _engine->getPix(file);
 	if (!pix || !pix->getPixels())
@@ -336,10 +302,7 @@ void GraphicsManager::drawSpritePart(const char *file, int x, int y, int sx, int
 	}
 }
 
-//AI XOR blit (original BLIT mode 4): palette-index XOR, color-0 pixels
-//AI are no-ops - used for the game-2 ghost (GHST1-3, white-on-black
-//AI pix) and the room-64 eyes flash, which the original draws with
-//AI mode-4 XOR blits (region B, lm 0x51d6-0x53b1 / 0x583b-0x5909).
+// XOR blit, used for some LH2 animations
 void GraphicsManager::drawSpriteXor(const char *file, int x, int y) {
 	PixImage *pix = _engine->getPix(file);
 	if (!pix || !pix->getPixels())
@@ -398,8 +361,8 @@ void GraphicsManager::renderCursor(const PixImage *cursorPix, int x, int y) {
 	}
 }
 
-//AI Opens an offscreen frame: all draw primitives render into a w x h
-//AI scratch buffer (cleared to 0) until endOffscreen() is called.
+// Opens an offscreen frame: all draw primitives render into a w x h
+// scratch buffer (cleared to 0) until endOffscreen() is called.
 void GraphicsManager::beginOffscreen(int w, int h) {
 	if (!_scratch || _scratchW != w || _scratchH != h) {
 		free(_scratch);
@@ -415,9 +378,9 @@ void GraphicsManager::beginOffscreen(int w, int h) {
 	_drawH = h;
 }
 
-//AI Closes the offscreen frame: restores the main framebuffer as the
-//AI draw target and nearest-neighbor scale-blits the scratch buffer to
-//AI (dstX, dstY) with scale scaleNum/scaleDen (integer ratio, e.g. 7/4).
+// restores the main framebuffer as the draw target and nearest-neighbor
+// scale-blits the scratch buffer to (dstX, dstY) with scale scaleNum/scaleDen
+// used for the LH2 ending cutscene
 void GraphicsManager::endOffscreen(int dstX, int dstY, int scaleNum, int scaleDen) {
 	_drawBuf = _framebuffer;
 	_drawPitch = _pitch;
@@ -442,9 +405,7 @@ void GraphicsManager::endOffscreen(int dstX, int dstY, int scaleNum, int scaleDe
 	}
 }
 
-//AI 8x8 BIOS font glyph (font.h kFontData8), drawn into the current
-//AI render target. No cell-top offset: mode-7 text rows are exactly
-//AI 8px apart and the glyphs fill their 8-row cell.
+// Draw the 8x8 font used in the LH2 good ending
 void GraphicsManager::drawChar8(int x, int y, byte ch, byte color) {
 	const byte *rows = nullptr;
 	for (int i = 0; i < kNumFont8Chars; i++) {
@@ -472,11 +433,7 @@ void GraphicsManager::drawChar8(int x, int y, byte ch, byte color) {
 }
 
 void GraphicsManager::drawText8(int x, int y, const Common::String &text, byte color) {
-	//AI Right-margin wrap like the original's console print: a char that
-	//AI would cross the render target's right edge continues at column 0
-	//AI of the next row. The mode-7 cutscene strings rely on this - the
-	//AI proud text pads to exactly one 40-column row so "Thank you!'"
-	//AI lands on the next row, and the aunt text spans rows 20-21.
+	// draw right-aligned text with the 8x8 font (LH2 good ending)
 	int cx = x;
 	for (uint32 i = 0; i < text.size(); i++) {
 		if (cx + kFont8Width > _drawW) {
@@ -489,17 +446,7 @@ void GraphicsManager::drawText8(int x, int y, const Common::String &text, byte c
 }
 
 void GraphicsManager::flushToScreen() {
-	Graphics::Surface *screen = _engine->getSystem()->lockScreen();
-	if (screen) {
-		byte *dst = (byte *)screen->getPixels();
-		int dstPitch = screen->pitch;
-
-		for (int y = 0; y < kScreenHeight; y++) {
-			memcpy(dst + y * dstPitch, _framebuffer + y * _pitch, kScreenWidth);
-		}
-
-		_engine->getSystem()->unlockScreen();
-	}
+	_engine->getSystem()->copyRectToScreen(_framebuffer, _pitch, 0, 0, kScreenWidth, kScreenHeight);
 	_engine->getSystem()->updateScreen();
 }
 

@@ -107,10 +107,11 @@ public:
 	void fillRect(int x, int y, int w, int h, byte color) override;
 	void drawRect(int x, int y, int w, int h, byte color);
 
-	// Screen rendering
+	// LH1 title screen
 	void renderTitle();
-	//AI Game 2 title screen (extracted from LASTHALF.EXE); not wired in yet.
+	// LH2 title screen
 	void renderTitle2();
+	// Screen rendering
 	void renderGameFrame(); // borders + empty panels
 	void renderRoomName(const Common::String &name);
 	void renderRoomPicture(const PixImage *pix);
@@ -122,28 +123,16 @@ public:
 	// Draw state-dependent sprites of the current room
 	void drawSprite(const char *file, int x, int y) override;
 	void drawSpriteXor(const char *file, int x, int y) override;
-	//AI Opaque sub-rect sprite blit (GraphicsManager-only, not a
-	//AI RoomGraphics override): the source rectangle (sx, sy, w, h) of
-	//AI the pix file is drawn at (x, y). Used by the "alternate dealer"
-	//AI game option to crop DEALER.PIX (76x101) into the exact 76x93
-	//AI dealer overlay rect without editing the image file.
+	// Draw a cropped sprite
 	void drawSpritePart(const char *file, int x, int y, int sx, int sy, int w, int h);
 	void renderCursor(const PixImage *cursorPix, int x, int y);
 
-	//AI Offscreen render target (game-2 ending cutscene, mode-7
-	//AI emulation): beginOffscreen() redirects all draw primitives into
-	//AI a w x h scratch buffer cleared to 0; endOffscreen() restores the
-	//AI main framebuffer and nearest-neighbor scale-blits the scratch
-	//AI buffer to (dstX, dstY) with scale scaleNum/scaleDen (7/4 = x1.75:
-	//AI 320x200 -> 560x350, centered with 40px side bars - user-chosen
-	//AI uniform scale). flushToScreen() always presents the main
-	//AI framebuffer, never the scratch buffer.
+	// redirect all draw primitives into scratch buffer (LH2 ending cutscene)
 	void beginOffscreen(int w, int h);
+	// restore main framebuffer and scale-blit the scratch buffer to dstX,dstY
 	void endOffscreen(int dstX, int dstY, int scaleNum, int scaleDen);
 
-	//AI 8x8 BIOS font text (font.h kFontData8): the mode-7 cutscene text
-	//AI rows are 8px apart, so the main 8x14 font would overlap. Drawn
-	//AI into the current render target like the other primitives.
+	// 8x8 font for LH2 ending cutscene
 	void drawText8(int x, int y, const Common::String &text, byte color);
 
 	// Present framebuffer to screen
@@ -159,8 +148,7 @@ private:
 	int   _pitch;
 	LasthalfFont _font;
 
-	//AI Current render target (main framebuffer unless an offscreen
-	//AI frame is open, see beginOffscreen/endOffscreen).
+	// Current render target (main framebuffer or scratch buffer)
 	byte *_drawBuf;
 	int   _drawPitch;
 	int   _drawW;
@@ -170,6 +158,7 @@ private:
 	int   _scratchH;
 
 	void blitPixInternal(const PixImage *pix, int x, int y, bool transparent);
+	void drawTargetSurface(Graphics::Surface &surf) const;
 	void drawChar8(int x, int y, byte ch, byte color);
 };
 

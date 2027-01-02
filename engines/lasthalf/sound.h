@@ -78,7 +78,7 @@ public:
 	void stop();
 
 private:
-	//AI stop() interrupts both handles; these interrupt only one.
+	// stop() interrupts both handles; these interrupt only one.
 	void stopVoice();
 	void stopMusic();
 

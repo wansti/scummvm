@@ -269,14 +269,8 @@ static const FontChar kFontData[] = {
 	{ 0xff, { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } }, // 0xff
 };
 
-//AI 8x8 BIOS font for the game-2 ending cutscene (mode-7 text rows are
-//AI 8px apart, so the main 8x14 font would overlap). Extracted from the
-//AI video BIOS ROM 8x8 font table (DOSBox-X C000-segment dump,
-//AI lhod_re/BIOSC.BIN offset 0x1e8; cell alignment verified via the
-//AI CP437 smiley at 0x01, blank space at 0x20 and 'A' at 0x41) - the
-//AI same dump whose 8x14 table validated the main font byte-identical.
-//AI Cross-checked against Px437_IBM_EGA_8x8.ttf (VileR Oldschool PC
-//AI Font Pack v2.2, CC BY-SA 4.0): 87 of 95 printable chars identical.
+// 8x8 font for the LH2 ending cutscene
+// based on Px437_IBM_EGA_8x8.ttf (VileR Oldschool PC Font Pack v2.2, CC BY-SA 4.0)
 struct FontChar8 {
 	byte code;
 	byte rows[8];
