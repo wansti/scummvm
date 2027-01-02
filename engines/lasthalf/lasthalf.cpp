@@ -36,6 +36,8 @@
 #include "common/serializer.h"
 #include "common/util.h"
 #include "engines/util.h"
+#include "gui/gui-manager.h"
+#include "graphics/managed_surface.h"
 #include "graphics/palette.h"
 #include "graphics/paletteman.h"
 #include "graphics/pixelformat.h"
@@ -612,24 +614,35 @@ void LasthalfEngine::startMapPrint() {
 	_needRedraw = true;
 }
 
+//AI Map print Y branch (user-chosen flow): render the paper-style map page
+//AI and offer it through ScummVM's print dialog - real printer where the
+//AI backend supports it (Windows), save-as-image otherwise (the dialog
+//AI pre-checks the checkbox when no printers exist). Returns to the game
+//AI directly; the full-screen view is the N-branch fallback only.
+void LasthalfEngine::printMapPage() {
+	Graphics::ManagedSurface surf;
+	_graphics->renderMapPrintPage(surf);
+	g_gui.printImage(surf);
+}
+
 void LasthalfEngine::renderMapPrintout() {
-	//AI Game-2 map printout (LASTHALF.EXE lm 0xeef8-0xf10b): the original
-	//AI prints the ASCII map to LPT1; ScummVM has no printer, so the
-	//AI printout is shown full-screen. 31 lines ("Printing..." + 29 map
+	//AI Game-2 map printout full-screen view (LASTHALF.EXE lm 0xeef8-0xf10b):
+	//AI shown for the N branch of the map print query and the remembered-N
+	//AI dispatch (user-chosen flow); the Y branch prints the page through
+	//AI ScummVM's print dialog instead. 31 lines ("Printing..." + 29 map
 	//AI lines + trailer) at 11px leading = 341px fit the 350px screen;
 	//AI the standard 14px leading would need 434px. The X glyph occupies
 	//AI cell rows 2-10 (font.h), so 11px leading causes no pixel overlap.
 	//AI Map width: 35 chars x 8px = 280px, centered at x=180.
 	_graphics->clear(0);
 	int y = 4;
-	//AI Map printout texts moved to LH2Logic (LH1Logic/LH2Logic cleanup).
-	_graphics->drawText(180, y, "Printing...", 15);  //AI was kMapPrintPrinting (DS:0x464a)
+	_graphics->drawText(180, y, LH2Logic::kMapPrintPrinting, 15);
 	y += 11;
 	for (int i = 0; i < 29; i++) {
 		_graphics->drawText(180, y, LH2Logic::kMapPrintLines[i], 15);
 		y += 11;
 	}
-	_graphics->drawText(180, y, "You may resume playing...", 15);  //AI was kMapPrintTrailer (DS:0x4a00)
+	_graphics->drawText(180, y, LH2Logic::kMapPrintTrailer, 15);
 }
 
 //AI Applies an action returned by LH2Ending::update/handleKey. The
@@ -925,21 +938,27 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 		return;
 	}
 
-	//AI Game-2 map print query (lm 0xeef8): Y confirms the printer and
-	//AI remembers it (LH2State::mapPrintConfirmed, so the question is
-	//AI not asked again); N aborts back to the game. Other keys re-ask
-	//AI (original loops on invalid input, lm 0xef76).
+	//AI Game-2 map print query (lm 0xeef8), user-chosen flow: Y confirms,
+	//AI remembers it (LH2State::mapPrintResponse) and prints the map page
+	//AI through ScummVM's print dialog (real printer where the backend
+	//AI supports it, save-as-image otherwise), then back to the game; N
+	//AI remembers the decline (LH2State::mapPrintResponse) and shows the
+	//AI map on screen. Other keys re-ask (original loops on invalid
+	//AI input, lm 0xef76).
 	if (_mapPrintQuery) {
 		if (kbd.ascii == 'y' || kbd.ascii == 'Y') {
 			_mapPrintQuery = false;
 			//AI Map print confirm moved to LH2Logic (LH1Logic/LH2Logic cleanup).
 			if (gameID() == 2)
 				_lh2Logic.confirmMapPrint();
-			startMapPrint();
-		} else if (kbd.ascii == 'n' || kbd.ascii == 'N') {
-			_mapPrintQuery = false;
+			printMapPage();
 			_message.clear();
 			_needRedraw = true;
+		} else if (kbd.ascii == 'n' || kbd.ascii == 'N') {
+			_mapPrintQuery = false;
+			if (gameID() == 2)
+				_lh2Logic.declineMapPrint();
+			startMapPrint();
 		}
 		return;
 	}
@@ -1610,19 +1629,27 @@ void LasthalfEngine::processExamine() {
 		//AI Prompt text moved to LH1Logic (LH1Logic/LH2Logic cleanup).
 		showMessage(LH1Logic::kAccessCodePrompt);
 		break;
-	//AI Game-2 map print (LASTHALF.EXE lm 0xeef8): the original asks
-	//AI "The map requires a printer! Is your printer ready? [Y/N]" on
-	//AI every map click; per user request the question appears only until
-	//AI the first Y (LH2State::mapPrintConfirmed), then yes is assumed.
-	//AI "The printer is not ready!" (desc@DS:0x465a) cannot occur here
-	//AI (no LPT1). Query state check + texts moved to LH2Logic.
+	//AI Game-2 map print (LASTHALF.EXE lm 0xeef8), user-chosen flow: the
+	//AI printer question appears only until the first answer
+	//AI (LH2State::mapPrintResponse); afterwards the
+	//AI remembered choice dispatches map clicks - Y prints the map page
+	//AI through ScummVM's print dialog, N shows the full-screen view.
+	//AI Query state check + texts moved to LH2Logic.
 	case kExSpecialMapPrint:
 		if (gameID() == 2) {
-			if (_lh2Logic.mapPrintQueryNeeded()) {
+			switch (_lh2Logic.mapPrintChoice()) {
+			case LH2Logic::kMapPrintUnset:
 				_mapPrintQuery = true;
 				showMessage("The map requires a printer! Is your printer ready? [Y/N]");  //AI was kMapPrintQuery (DS:0x460e)
-			} else {
+				break;
+			case LH2Logic::kMapPrintConfirmed:
+				printMapPage();
+				_message.clear();
+				_needRedraw = true;
+				break;
+			case LH2Logic::kMapPrintDeclined:
 				startMapPrint();
+				break;
 			}
 		}
 		break;

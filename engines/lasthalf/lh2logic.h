@@ -137,11 +137,18 @@ public:
 	//AI desc@DS:0x31fc, 2 = "turn to" desc@DS:0x3184; any other value
 	//AI yields the kind-1 text, matching the original's re-prompt quirk).
 	const char *bookPagePromptText(int kind) const;
-	//AI Map print query state (moved from LasthalfEngine): the original
-	//AI asks the printer question on every map click; per user request
-	//AI the question appears only until the first Y.
-	bool mapPrintQueryNeeded() const;
+	//AI Map print choice state (user-chosen flow): the original asks the
+	//AI printer question on every map click (lm 0xeef8); per user request
+	//AI the question appears only until the first answer, then the
+	//AI remembered choice dispatches map clicks without asking.
+	enum MapPrintChoice {
+		kMapPrintUnset = 0,  //AI not answered yet -> ask the Y/N question
+		kMapPrintConfirmed, //AI Y remembered -> print the map page
+		kMapPrintDeclined   //AI N remembered -> show the map on screen
+	};
+	MapPrintChoice mapPrintChoice() const;
 	void confirmMapPrint();
+	void declineMapPrint();
 
 	//AI ----- blackjack minigame (BJ.EXE, wire-in) -----
 	//AI The minigame object. ONLY the engine's persistent _lh2Logic
@@ -175,6 +182,11 @@ public:
 	//AI there.
 	static const char kOperate2Distract[];
 	static const char *const kMapPrintLines[29];
+	//AI Map printout header/trailer texts (DS:0x464a/0x4a00) - used by both
+	//AI the full-screen view and the print page renderer since the print
+	//AI dialog wire-in (multi-use, hence constants again after the inlining).
+	static const char kMapPrintPrinting[];
+	static const char kMapPrintTrailer[];
 
 private:
 	//AI Operate-chain helpers, factored out of runOperate (see

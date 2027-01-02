@@ -78,6 +78,12 @@ const char *const LH2Logic::kMapPrintLines[29] = {
 	"      XXXXXXXXXXX",
 };
 
+//AI Map printout header/trailer texts, machine-extracted verbatim from
+//AI LASTHALF.EXE descs@DS:0x464a/0x4a00 (trailer printed at lm 0xf0fc).
+//AI Used by both the full-screen view and the print page renderer.
+const char LH2Logic::kMapPrintPrinting[] = "Printing...";
+const char LH2Logic::kMapPrintTrailer[] = "You may resume playing...";
+
 //AI QB LEFT$(s,n) / RIGHT$(s,n) word matches (RT3D_11/RT3D_12 feeding the
 //AI length-exact string compare RT3F_98): a sentence shorter than n never
 //AI matches, and the compare is case-sensitive. (Moved from command.cpp.)
@@ -1270,17 +1276,32 @@ const char *LH2Logic::bookPagePromptText(int kind) const {
 	//AI was kOpen2BookPromptTurn (DS:0x3184); kOpen2BookPromptOpen (DS:0x31fc)
 }
 
-bool LH2Logic::mapPrintQueryNeeded() const {
-	//AI Map print query state, moved from LasthalfEngine::processExamine:
+LH2Logic::MapPrintChoice LH2Logic::mapPrintChoice() const {
+	//AI Map print choice state, moved from LasthalfEngine::processExamine:
 	//AI the original asks "The map requires a printer! Is your printer
 	//AI ready? [Y/N]" on every map click (lm 0xeef8); per user request the
-	//AI question appears only until the first Y (mapPrintConfirmed).
-	return _gs.mapPrintConfirmed == 0;
+	//AI question appears only until the first answer (mapPrintResponse),
+	//AI then the remembered response dispatches. Unknown values fall back
+	//AI to unset (re-ask) defensively.
+	switch (_gs.mapPrintResponse) {
+	case kMapPrintConfirmed:
+		return kMapPrintConfirmed;
+	case kMapPrintDeclined:
+		return kMapPrintDeclined;
+	default:
+		return kMapPrintUnset;
+	}
 }
 
 void LH2Logic::confirmMapPrint() {
 	//AI Moved from LasthalfEngine::handleKeyDown's map print Y branch.
-	_gs.mapPrintConfirmed = 1;
+	_gs.mapPrintResponse = kMapPrintConfirmed;
+}
+
+void LH2Logic::declineMapPrint() {
+	//AI N branch of the map print query (user-chosen flow): remember the
+	//AI decline so the question is not asked again until reset.
+	_gs.mapPrintResponse = kMapPrintDeclined;
 }
 
 //AI ----- blackjack minigame (BJ.EXE, wire-in) -----

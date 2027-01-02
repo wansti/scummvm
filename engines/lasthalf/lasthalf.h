@@ -194,6 +194,10 @@ private:
 	//AI Game-2 map print (lm 0xeef8): Y/N query state and printout view
 	bool _mapPrintQuery;
 	void startMapPrint();
+	//AI Map print Y branch (user-chosen flow): renders the paper-style map
+	//AI page and offers it through ScummVM's print dialog (real printer
+	//AI where the backend supports it, save-as-image otherwise).
+	void printMapPage();
 
 	//AI Game-2 blackjack minigame (BJ.EXE, wire-in): the session lives
 	//AI in the engine's persistent _lh2Logic member (LH2Logic owns the

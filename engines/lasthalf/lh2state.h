@@ -311,8 +311,13 @@ public:
 
 	//AI Engine-side addition (no original DS var): the original asks the
 	//AI map printer question on every map click (lm 0xeef8); per user request
-	//AI the question is shown only until the first Y, then yes is assumed.
-	int32 mapPrintConfirmed = 0;
+	//AI the question is shown only until the first answer, then the remembered
+	//AI response dispatches map clicks (user-chosen flow). NOT serialized and
+	//AI NOT in kGame2VarPtrs (user request: must not be preserved on save) -
+	//AI reset() zeroes it explicitly. 0 = unanswered (ask), 1 = Y (print the
+	//AI map page), 2 = N (show the map on screen); values mirror
+	//AI LH2Logic::MapPrintChoice.
+	int32 mapPrintResponse = 0;
 
 	//AI Engine-side addition (no original DS var): 1 = replicate the
 	//AI original interpreters' behavior including known bugs and quirks

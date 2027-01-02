@@ -25,6 +25,8 @@
 #include "common/system.h"
 #include "common/textconsole.h"
 #include "graphics/blit.h"
+#include "graphics/managed_surface.h"
+#include "graphics/paletteman.h"
 #include "graphics/pixelformat.h"
 
 namespace Lasthalf {
@@ -401,6 +403,51 @@ void GraphicsManager::endOffscreen(int dstX, int dstY, int scaleNum, int scaleDe
 		(const byte *)_scratch.getPixels(), _pitch, _scratch.pitch,
 		dstW, dstH, _scratch.w, _scratch.h,
 		Graphics::PixelFormat::createFormatCLUT8());
+}
+
+//AI Renders the paper-style LH2 map print page into surf (user-chosen
+//AI flow): light background, dark glyphs, content-sized page with a
+//AI margin. Same layout as the full-screen view (lasthalf.cpp
+//AI renderMapPrintout): 31 lines at 11px leading with the 8x14 font.
+//AI The EGA palette is attached so the print dialog's save-as-image
+//AI export writes correct colors.
+void GraphicsManager::renderMapPrintPage(Graphics::ManagedSurface &surf) {
+	const int margin = 16;
+	const int leading = 11;
+	const int lineCount = 31;  // header + 29 map lines + trailer
+	const int maxChars = 35;   // longest ASCII map line
+	const int w = maxChars * kFontWidth + 2 * margin;
+	const int h = margin + (lineCount - 1) * leading + kFontHeight + margin;
+	surf.create(w, h, Graphics::PixelFormat::createFormatCLUT8());
+	byte pal[256 * 3];
+	_engine->getSystem()->getPaletteManager()->grabPalette(pal, 0, 256);
+	surf.setPalette(pal, 0, 256);
+	//AI Paper-style page: EGA 15 (white) background, EGA 0 (black) glyphs.
+	memset(surf.getPixels(), 15, surf.pitch * surf.h);
+	//AI Wrap the page pixels in a plain Surface for the font renderer
+	//AI (same ad-hoc wrapper pattern as drawChar).
+	Graphics::Surface page;
+	page.w = surf.w;
+	page.h = surf.h;
+	page.pitch = surf.pitch;
+	page.format = Graphics::PixelFormat::createFormatCLUT8();
+	page.setPixels(surf.getPixels());
+	int y = margin;
+	drawTextToSurface(page, margin, y, LH2Logic::kMapPrintPrinting, 0);
+	y += leading;
+	for (int i = 0; i < 29; i++) {
+		drawTextToSurface(page, margin, y, LH2Logic::kMapPrintLines[i], 0);
+		y += leading;
+	}
+	drawTextToSurface(page, margin, y, LH2Logic::kMapPrintTrailer, 0);
+}
+
+void GraphicsManager::drawTextToSurface(Graphics::Surface &dst, int x, int y, const char *text, byte color) {
+	int cx = x;
+	for (const char *p = text; *p; p++) {
+		_font.drawChar(&dst, (byte)*p, cx, y, color);
+		cx += kFontWidth;
+	}
 }
 
 // Draw the 8x8 font used in the LH2 good ending

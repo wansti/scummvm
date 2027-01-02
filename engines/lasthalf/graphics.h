@@ -26,6 +26,7 @@
 #include "common/rect.h"
 #include "common/str.h"
 #include "graphics/surface.h"
+#include "graphics/managed_surface.h"
 
 #include "lasthalf/pix.h"
 #include "lasthalf/font.h"
@@ -134,6 +135,13 @@ public:
 	//AI must lie fully on screen (scaleBlit does not clip).
 	void endOffscreen(int dstX, int dstY, int scaleNum, int scaleDen);
 
+	//AI Renders the paper-style LH2 map print page into surf (user-chosen
+	//AI flow): light background, dark glyphs, content-sized page with a
+	//AI margin; same layout as the full-screen view (31 lines, 11px
+	//AI leading, 8px font). Attaches the EGA palette so the print dialog's
+	//AI save-as-image export writes correct colors.
+	void renderMapPrintPage(Graphics::ManagedSurface &surf);
+
 	// 8x8 font for LH2 ending cutscene
 	void drawText8(int x, int y, const Common::String &text, byte color);
 
@@ -161,6 +169,9 @@ private:
 
 	void blitPixInternal(const PixImage *pix, int x, int y, bool transparent);
 	void drawTargetSurface(Graphics::Surface &surf) const;
+	//AI Draws one text line into an arbitrary target surface (used by
+	//AI renderMapPrintPage; drawText only targets the current render buffer).
+	void drawTextToSurface(Graphics::Surface &dst, int x, int y, const char *text, byte color);
 	void drawChar8(int x, int y, byte ch, byte color);
 };
 

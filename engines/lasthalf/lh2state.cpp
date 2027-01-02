@@ -83,7 +83,6 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 	//AI was pointless). The save stream shrinks by 8 bytes; kSaveVersion
 	//AI bump still pending per user instruction.
 	&LH2State::creaturePointing,	//AI engine-side addition (room-52 CREAT2.PIX overlay, no DS var)
-	&LH2State::mapPrintConfirmed,	//AI engine-side addition (map print query, no DS var)
 	&LH2State::hole3Visible,	//AI engine-side addition (room-3 HOLE3.PIX overlay, no DS var)
 	&LH2State::zombieVisible,	//AI engine-side addition (rooms 22/25 ZOMBIE3.PIX overlay, no DS var)
 	&LH2State::woman1Visible,	//AI engine-side addition (room-62 WOMAN1.PIX overlay, no DS var)
@@ -95,6 +94,11 @@ static int32 LH2State::*const kGame2VarPtrs[] = {
 void LH2State::reset() {
 	for (int i = 0; i < ARRAYSIZE(kGame2VarPtrs); i++)
 		this->*kGame2VarPtrs[i] = 0;
+
+	//AI mapPrintResponse is deliberately NOT in kGame2VarPtrs (user request:
+	//AI it must not be serialized), so reset() zeroes it explicitly -
+	//AI "remember the answer until reset" without savefile preservation.
+	mapPrintResponse = 0;
 
 	//AI Magic book page stays 0 here (zeroed by the loop above): the
 	//AI original draws it only at new-game init after the title keypress
