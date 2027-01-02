@@ -107,22 +107,6 @@ const char *const LH2Logic::kMapPrintLines[29] = {
 //AI desc@DS:0x4a00 (printed at lm 0xf0fc), the printout trailer.
 const char LH2Logic::kMapPrintTrailer[] = "You may resume playing...";
 
-//AI ----- game-2 speak handler texts (moved from command.cpp) -----
-//AI Byte-exact from the LASTHALF.EXE DS image (string descriptor addresses
-//AI in the trailing comments). Verbatim including the original double
-//AI spaces.
-static const char kSpeak2Prophecy1[] = "'I see an island...Yes, a place called Ghost Island... You must go there...";	//AI DS:0x3aa6
-static const char kSpeak2Prophecy2[] = "A boat will take you, money he asks, but give him none, tell him Timaz...";	//AI DS:0x3af6
-static const char kSpeak2Prophecy3[] = "He will run...";	//AI DS:0x3b44
-static const char kSpeak2Prophecy4[] = "But first you must present the ring to the Wall of Heads.'";	//AI DS:0x3b56
-static const char kSpeak2ProphecyAgain[] = "'I can see no more...'";	//AI DS:0x3b94
-static const char kSpeak2Creature[] = "The creature speaks as he points to a doorway, 'A game of 21 is played in that  room, bring back the RING!'";	//AI DS:0x3bae
-static const char kSpeak2BeggarFool[] = "'Fool! Go away!' Mutters the old man. 'I talk to only those who know my name!'";	//AI DS:0x3d02
-static const char kSpeak2PageHint[] = "Hello my friend! Open my book to page ";	//AI DS:0x3e06
-static const char kSpeak2Pirate[] = "Ahoy Mate! Where's me Bottle of Rum?";	//AI DS:0x3cda
-static const char kSpeak2Room74[] = "'Go away! I have no time to kill you now. We ship off soon!' Cries the ghost    pirate.";	//AI DS:0x3ef4
-static const char kSpeak2Fallback[] = "Your words go on un-noticed.";	//AI DS:0x3f50, same text as game 1's fallback
-
 //AI QB LEFT$(s,n) / RIGHT$(s,n) word matches (RT3D_11/RT3D_12 feeding the
 //AI length-exact string compare RT3F_98): a sentence shorter than n never
 //AI matches, and the compare is case-sensitive. (Moved from command.cpp.)
@@ -428,7 +412,7 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 				{ "BALL1.PIX", 146, 107, 2000 },
 				{ "BALL2.PIX", 148, 111, 2000 },
 			}, 5);
-			r.messageStr = Common::String(kSpeak2Prophecy1) + "\n" + kSpeak2Prophecy2 + "\n" + kSpeak2Prophecy3 + "\n" + kSpeak2Prophecy4;
+			r.message = Common::String("'I see an island...Yes, a place called Ghost Island... You must go there...") + "\n" + "A boat will take you, money he asks, but give him none, tell him Timaz..." + "\n" + "He will run..." + "\n" + "But first you must present the ring to the Wall of Heads.'";  //AI was kSpeak2Prophecy1 (DS:0x3aa6); kSpeak2Prophecy2 (DS:0x3af6); kSpeak2Prophecy3 (DS:0x3b44); kSpeak2Prophecy4 (DS:0x3b56)
 			_gs.madamTimazSpoken = 1;
 			return;
 		}
@@ -437,7 +421,7 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 				{ "BALL1.PIX", 146, 107, 2000 },
 				{ "BALL2.PIX", 148, 111, 2000 },
 			}, 5);
-			r.message = kSpeak2ProphecyAgain;
+			r.message = "'I can see no more...'";  //AI was kSpeak2ProphecyAgain (DS:0x3b94)
 			return;
 		}
 	}
@@ -450,7 +434,7 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI original overlay vanishes on the next full redraw). The original
 	//AI handler sets NO flag.
 	if (_gs.currentRoom == 52 && _gs.room52RingEvent == 0) {
-		r.message = kSpeak2Creature;
+		r.message = "The creature speaks as he points to a doorway, 'A game of 21 is played in that  room, bring back the RING!'";  //AI was kSpeak2Creature (DS:0x3bae)
 		_gs.creaturePointing = 1;
 		r.graphicsReload = true;
 		return;
@@ -483,7 +467,7 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 		//AI format (RT3F_107): leading space for non-negative values plus
 		//AI a trailing space, hence the double space after "page".
 		if (_gs.book != 6 && _gs.bookPageNumber != 501)
-			r.messageStr = Common::String(kSpeak2PageHint) + Common::String::format(" %d ", _gs.bookPageNumber);
+			r.message = Common::String("Hello my friend! Open my book to page ") + Common::String::format(" %d ", _gs.bookPageNumber);  //AI was kSpeak2PageHint (DS:0x3e06)
 		//AI SAY BEGGER2.V2 by sound device (lm 0xd56f-0xd5a8): devices
 		//AI 2/3/4 select the hardware routing variant of the SAME file;
 		//AI any other value plays nothing.
@@ -497,7 +481,7 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	if (_gs.currentRoom == 102) {
 		if (_gs.soundDevice >= 2 && _gs.soundDevice <= 4)
 			r.voiceFile = "PIRATE.V2";
-		r.message = kSpeak2Pirate;
+		r.message = "Ahoy Mate! Where's me Bottle of Rum?";  //AI was kSpeak2Pirate (DS:0x3cda)
 		return;
 	}
 
@@ -505,7 +489,7 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI FRANK variant matched): any sentence gets the rebuff plus
 	//AI SAY BEGGER.V2 by device.
 	if (_gs.currentRoom == 5) {
-		r.message = kSpeak2BeggarFool;
+		r.message = "'Fool! Go away!' Mutters the old man. 'I talk to only those who know my name!'";  //AI was kSpeak2BeggarFool (DS:0x3d02)
 		if (_gs.soundDevice >= 2 && _gs.soundDevice <= 4)
 			r.voiceFile = "BEGGER.V2";
 		return;
@@ -514,9 +498,9 @@ void LH2Logic::runSpeak(const Common::String &sentence, CommandResult &r) {
 	//AI lm 0xd615-0xd641: fallbacks - room 74 ghost pirate, else the
 	//AI generic text (identical to game 1's fallback).
 	if (_gs.currentRoom == 74)
-		r.message = kSpeak2Room74;
+		r.message = "'Go away! I have no time to kill you now. We ship off soon!' Cries the ghost    pirate.";  //AI was kSpeak2Room74 (DS:0x3ef4)
 	else
-		r.message = kSpeak2Fallback;
+		r.message = "Your words go on un-noticed.";  //AI was kSpeak2Fallback (DS:0x3f50, same text as game 1's fallback)
 }
 
 //AI ----- game-2 operate handler texts (chain lm 0xb84c-0xcf80) -----
@@ -527,12 +511,7 @@ const char LH2Logic::kOperate2NeedItMore[] = "No! You will need it more than I."
 const char LH2Logic::kOperate2HeadLine1[] = "The ring fits perfectly into the head, as it begins to speak, 'Where is the ";	//AI DS:0x3426
 const char LH2Logic::kOperate2HeadLine2[] = "forgotten land? Only the room of ghouls know, give them the ring and they will";	//AI DS:0x3476
 const char LH2Logic::kOperate2HeadLine3[] = "show...' ";	//AI DS:0x34c8
-static const char kOperate2HeadWrong[] = "The stone structure slides closed.";	//AI DS:0x34ee
-static const char kOperate2HeadCorrect[] = "A strange force carries you outside as those words are spoken.";	//AI DS:0x3514
 const char LH2Logic::kOperate2Trap[] = "You've sprung a trap!";	//AI DS:0x340c
-static const char kOperate2BurnFail[] = "You attempt to burn the object, but it doesn't catch on fire.";	//AI DS:0x3562
-static const char kOperate2TorchOut[] = "The torch has gone out!";	//AI DS:0x35a4
-static const char kOperate2TorchOutDark[] = "The torch has gone out! You can't see anything!";	//AI DS:0x35c0
 const char LH2Logic::kOperate2Ghouls1[] = "The ghouls take the ring and examine it closely. They speak, 'The words";	//AI DS:0x35f4
 const char LH2Logic::kOperate2Ghouls2[] = "OUTSIDE have been marked on this ring.' They give back the ring.";	//AI DS:0x3640
 const char LH2Logic::kOperate2Staked[] = "You staked him! He falls to the ground, revealing a small flute behind him.";	//AI DS:0x36d2
@@ -540,12 +519,6 @@ const char LH2Logic::kOperate2Distract[] = "You distract the creature.";	//AI DS
 static const char kOperate2PourRum[] = "You pour some rum into the coconut to create a small mixed drink.";	//AI DS:0x3750
 const char LH2Logic::kOperate2PirateTakes[] = "The pirate takes the mixed drink and then prepares to shove off!";	//AI DS:0x3796
 const char LH2Logic::kOperate2PirateReject[] = "'What's this!,' cries the pirate. 'I like my rum prepared the tropical way!'";	//AI DS:0x37de
-static const char kOperate2CarryNothing[] = "You aren't carrying anything!";	//AI DS:0x3832
-static const char kOperate2PromptPrefix[] = "Click on the object you wish to use the ";	//AI DS:0x41ea
-static const char kOperate2PromptSuffix[] = " on.";	//AI DS:0x4216
-static const char kOperate2NothingUsed[] = "Nothing happened when you used the ";	//AI DS:0x3998
-static const char kOperate2OnThat[] = " on that!";	//AI DS:0x39c0
-static const char kOperate2Nothing[] = "Nothing happened!";	//AI DS:0x39ce
 
 //AI Item names of the selection blocks (lm 0xc5e4-0xcec4), indexed by the
 //AI LH2State::selectedNameIdx value (descs@DS:0x3858-0x3950). Index = item
@@ -688,7 +661,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	//AI extinguished here).
 	if (gs.selectedItem == 8 && (gs.currentRoom == 0 || gs.currentRoom > 48)) {
 		gs.selectedItem = 0;
-		r.message = kOperate2BurnFail;
+		r.message = "You attempt to burn the object, but it doesn't catch on fire.";  //AI was kOperate2BurnFail (DS:0x3562)
 		return;
 	}
 
@@ -700,7 +673,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		gs.torch = 1;
 		gs.selectedItem = 0;
 		gs.dogEventStage = 3;
-		r.message = kOperate2TorchOut;
+		r.message = "The torch has gone out!";  //AI was kOperate2TorchOut (DS:0x35a4)
 		r.incrementTurn = true;
 		return;
 	}
@@ -713,7 +686,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		gs.torch = 1;
 		gs.selectedItem = 0;
 		gs.dogEventStage = 3;
-		r.message = kOperate2TorchOutDark;
+		r.message = "The torch has gone out! You can't see anything!";  //AI was kOperate2TorchOutDark (DS:0x35c0)
 		r.graphicsReload = true;
 		return;
 	}
@@ -780,7 +753,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	if (gs.keyColor == 0 && gs.book == 0 && gs.torch == 0 &&
 	    gs.girlState == 0 && gs.boltCutters == 0 && gs.stake == 0 &&
 	    gs.map == 0 && gs.flute == 0) {
-		r.message = kOperate2CarryNothing;
+		r.message = "You aren't carrying anything!";  //AI was kOperate2CarryNothing (DS:0x3832)
 		return;
 	}
 
@@ -834,7 +807,7 @@ void LH2Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 void LH2Logic::operate2Select(LH2State &gs, CommandResult &r, int id, int nameIdx) {
 	gs.selectedItem = id;
 	gs.selectedNameIdx = nameIdx;
-	r.messageStr = Common::String(kOperate2PromptPrefix) + kOperate2ItemNames[nameIdx] + kOperate2PromptSuffix;
+	r.message = Common::String("Click on the object you wish to use the ") + kOperate2ItemNames[nameIdx] + " on.";  //AI was kOperate2PromptPrefix (DS:0x41ea); kOperate2PromptSuffix (DS:0x4216)
 }
 
 //AI Tail dispatcher (lm 0xcec7-0xcf7e). selectedItem==0: the name var is
@@ -847,12 +820,12 @@ void LH2Logic::operate2Select(LH2State &gs, CommandResult &r, int id, int nameId
 void LH2Logic::operate2Tail(LH2State &gs, CommandResult &r) {
 	if (gs.selectedItem == 0) {
 		gs.selectedNameIdx = 0;
-		r.message = kOperate2Nothing;
+		r.message = "Nothing happened!";  //AI was kOperate2Nothing (DS:0x39ce)
 		return;
 	}
 	const char *name = (gs.selectedNameIdx >= 1 && gs.selectedNameIdx <= 18)
 		? kOperate2ItemNames[gs.selectedNameIdx] : "";
-	r.messageStr = Common::String(kOperate2NothingUsed) + name + kOperate2OnThat;
+	r.message = Common::String("Nothing happened when you used the ") + name + " on that!";  //AI was kOperate2NothingUsed (DS:0x3998); kOperate2OnThat (DS:0x39c0)
 	gs.selectedItem = 0;
 	//AI selectedNameIdx deliberately left set (the original does not
 	//AI clear the name var on this path; it is unobservable because the
@@ -870,7 +843,7 @@ void LH2Logic::operate2Tail(LH2State &gs, CommandResult &r) {
 //AI or the name var (original quirk - the dialogue jumps straight to
 //AI lm 0xafc). The busy-waits (10000 iterations) are skipped.
 void LH2Logic::submitHeadAnswer(const Common::String &answer, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -882,11 +855,11 @@ void LH2Logic::submitHeadAnswer(const Common::String &answer, CommandResult &r) 
 	r.headPrompt = 0;
 
 	if (answer == "OUTSIDE" || answer == "outside") {
-		r.message = kOperate2HeadCorrect;
+		r.message = "A strange force carries you outside as those words are spoken.";  //AI was kOperate2HeadCorrect (DS:0x3514)
 		r.targetRoom = 76;
 		r.incrementTurn = true;
 	} else {
-		r.message = kOperate2HeadWrong;
+		r.message = "The stone structure slides closed.";  //AI was kOperate2HeadWrong (DS:0x34ee)
 		r.incrementTurn = true;
 	}
 }
@@ -907,7 +880,7 @@ void LH2Logic::submitHeadAnswer(const Common::String &answer, CommandResult &r) 
 //AI original quirk). The gameID guard of the old Command wrapper is gone:
 //AI callers (Command dispatchers, the engine modal) guarantee game 2.
 void LH2Logic::runOpenBookPage(int page, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	r.voiceFile = nullptr;
 	r.targetRoom = -1;
 	r.incrementTurn = false;
@@ -932,7 +905,7 @@ void LH2Logic::runOpenBookPage(int page, CommandResult &r) {
 	} else {
 		//AI QB number format (cf. the speak page hint): leading space for
 		//AI non-negative values plus a trailing space.
-		r.messageStr = Common::String(kOpen2BookPagePrefix) + Common::String::format(" %d ", page) + kOpen2BookPageSuffix;
+		r.message = Common::String(kOpen2BookPagePrefix) + Common::String::format(" %d ", page) + kOpen2BookPageSuffix;
 		_gs.book = 3;
 	}
 	r.graphicsReload = true;
@@ -1121,6 +1094,25 @@ bool LH2Logic::isViewDark() const {
 		return false;
 	return !(_gs.backgroundGroup == 6 || _gs.currentRoom == 0 ||
 	         _gs.currentRoom == 22 || _gs.currentRoom == 25);
+}
+
+void LH2Logic::autoTorchRelight() {
+	//AI Auto-relight rule (original room-draw routine lm 0x3118-0x3152,
+	//AI running on every room draw immediately before the dark guard lm
+	//AI 0x3155): the routine compares the room var (DS:0x1896) against
+	//AI const 49.0 (DS:0x1fae) and, when the room is above 49 and the
+	//AI torch var (DS:0x197c) is 1 or 2 (unlit), stores const 3.0
+	//AI (DS:0x1af6) into the torch var — pending lit; the inventory slot
+	//AI draw then shows TORCHLIT.PIX and promotes the var to 4, and the
+	//AI dark guard that follows sees a lit torch. Net effect: the
+	//AI unlit-torch dark view only exists in rooms 0-49; rooms 50+
+	//AI (island, passages, room 200s) always draw lit. Same compare
+	//AI direction as the T2 burn-fail gate (lm 0xbd60: NOT-jbe on const
+	//AI 48.0 = room > 48). User-verified in the original: speaking
+	//AI "timaz" with the torch out teleports to room 75 (Island) and
+	//AI the torch comes back on.
+	if (_gs.currentRoom > 49 && (_gs.torch == 1 || _gs.torch == 2))
+		_gs.torch = 3;
 }
 
 //AI Game-2 unlit-torch exit-marker hover rules (original main-loop

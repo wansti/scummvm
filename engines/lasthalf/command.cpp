@@ -178,7 +178,7 @@ void Command::runExamine(GameState &state, Room *room, int x, int y, ExamineResu
 }
 
 void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
 	r.voiceFile = nullptr;
@@ -207,7 +207,7 @@ void Command::runGo(GameState &state, Room *room, int x, int y, CommandResult &r
 }
 
 void Command::runTake(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
 	r.voiceFile = nullptr;
@@ -242,7 +242,7 @@ void Command::runTake(GameState &state, Room *room, int x, int y, CommandResult 
 }
 
 void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
 	r.voiceFile = nullptr;
@@ -267,7 +267,7 @@ void Command::runOpen(GameState &state, Room *room, int x, int y, CommandResult 
 }
 
 void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
 	r.voiceFile = nullptr;
@@ -292,7 +292,7 @@ void Command::runClose(GameState &state, Room *room, int x, int y, CommandResult
 }
 
 void Command::runHit(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
 	r.voiceFile = nullptr;
@@ -329,7 +329,7 @@ void Command::runHit(GameState &state, Room *room, int x, int y, CommandResult &
 }
 
 void Command::runSpeak(GameState &state, Room *room, int x, int y, const Common::String &sentence, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
 	r.voiceFile = nullptr;
@@ -359,7 +359,7 @@ void Command::runSpeak(GameState &state, Room *room, int x, int y, const Common:
 }
 
 void Command::runOperate(GameState &state, Room *room, int x, int y, CommandResult &r) {
-	r.message = nullptr;
+	r.message.clear();
 	//AI voiceFile initialized in every run* block: only the speak submit
 	//AI path reads it, but no result field is left uninitialized.
 	r.voiceFile = nullptr;

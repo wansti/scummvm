@@ -284,12 +284,11 @@ void LH1Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 	if (gs.selectedItem == 8 || gs.selectedItem == 9)
 		r.message = "The dropper is empty.";
 
-	//AI Room rules: the current room's class operate() method
+	// Room rules: the current room's class operate() method
 	if (room && room->operate(x, y, r))
 		return;
 
-	//AI spill rule: liquid dropper selected, no room rule matched —
-	//AI the liquid is spent
+	// spill rule: liquid dropper selected, no room rule matched — the liquid is spent
 	if (gs.selectedItem == 8 || gs.selectedItem == 9) {
 		gs.dropper = 1;
 		gs.selectedItem = 0;
@@ -297,8 +296,7 @@ void LH1Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		return;
 	}
 
-	//AI spill rule: filled water can selected, no room rule
-	//AI matched — the water is poured out
+	// spill rule: filled water can selected, no room rule matched — the water is poured out
 	if (gs.selectedItem == 11) {
 		gs.wateringCan = 1;
 		gs.selectedItem = 0;
@@ -307,13 +305,13 @@ void LH1Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		return;
 	}
 
-	//AI panel boundary: clicking outside the inventory panel jumps to the end
+	// panel boundary: clicking outside the inventory panel jumps to the end
 	if (!Common::Rect(300, 20, 450, 110).contains(x, y)) {
 		operateTail1(gs, r);
 		return;
 	}
 
-	//AI carry check
+	// carry check
 	if (gs.axe == 0 && gs.key == 0 && gs.box == 0 &&
 	    gs.matches == 0 && gs.wateringCan == 0 && gs.candle == 0 &&
 	    gs.towel == 0 && gs.dropper == 0 && gs.shovel == 0 &&
@@ -322,7 +320,7 @@ void LH1Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		return;
 	}
 
-	//AI inventory item selection rules
+	// inventory item selection rules
 	if (gs.selectedItem == 0) {
 		if (Common::Rect(345, 45, 400, 70).contains(x, y) && gs.axe == 2) {
 			gs.selectedItem = 1;
@@ -416,7 +414,7 @@ void LH1Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		}
 	}
 
-	//AI item-on-item rules
+	// item-on-item rules
 	if (gs.selectedItem == 1 && Common::Rect(330, 25, 350, 50).contains(x, y)) {
 		r.message = "The axe didn't damage the box.";
 		gs.selectedItem = 0;
@@ -440,55 +438,41 @@ void LH1Logic::runOperate(Room *room, int x, int y, CommandResult &r) {
 		return;
 	}
 
-	//AI no rule matched
+	// no rule matched
 	operateTail1(gs, r);
 }
 
-//AI ----- engine helpers -----
+// ----- engine helpers -----
 
 void LH1Logic::advanceAnimCounter() {
-	//AI Moved from LasthalfEngine::run's animation ticker: animCounter
-	//AI advances once per animation tick (up to 50 catch-up iterations per
-	//AI frame), wrapping 200 -> 1.
+	// advance the animation ticker
 	if (++_gs.animCounter == 200)
 		_gs.animCounter = 1;
 }
 
 void LH1Logic::advanceSlideCounter() {
-	//AI Moved from LasthalfEngine::run's animation ticker: slideCounter
-	//AI (room-60 matchbox slide) advances once per frame, wrapping
-	//AI 100 -> 1. Kept separate from advanceAnimCounter to preserve the
-	//AI original per-tick vs per-frame ratio.
+	// advance the matchbox slide animation
 	if (++_gs.slideCounter == 100)
 		_gs.slideCounter = 1;
 }
 
 bool LH1Logic::isReadingBook() const {
-	//AI Moved from the gameID==1 && bookPage >= 0 checks in
-	//AI LasthalfEngine (run ticker, handleKeyDown, handleMouseClick,
-	//AI canSaveGameStateCurrently). bookPage is a LH1State field;
-	//AI -1 = not reading (sentinel).
 	return _gs.bookPage >= 0;
 }
 
 void LH1Logic::startBookReader() {
-	//AI Moved from LasthalfEngine::processExamine's kExSpecialBookReader
-	//AI case: entering reading mode at page 0.
 	_gs.bookPage = 0;
 }
 
 Common::String LH1Logic::bookReaderKey(char ascii) {
-	//AI Book reader key handling, moved from LasthalfEngine::
-	//AI handleKeyDown. 't' advances a page (showing the new page's text,
-	//AI then leaving reading mode after the last page), 'q' quits.
-	//AI Returns the message to show (empty = none); the message is built
-	//AI BEFORE the end-of-book reset so the last page still displays.
+	// handle key input when reading the book
+	// t for turn, q for quit
 	if (ascii == 't' || ascii == 'T') {
 		if (_gs.bookPage < 3) {
 			_gs.bookPage++;
 			Common::String msg = bookPageMessage();
 			if (_gs.bookPage == 3)
-				//AI last page: leave reading mode (after building the message)
+				//last page: leave reading mode (after building the message)
 				_gs.bookPage = -1;
 			return msg;
 		}
@@ -499,9 +483,7 @@ Common::String LH1Logic::bookReaderKey(char ascii) {
 }
 
 Common::String LH1Logic::bookPageMessage() const {
-	//AI Moved from LasthalfEngine::showBookPage: the current page text,
-	//AI plus the T/Q prompt on pages 1-3 (index 0-2). Callers guarantee
-	//AI 0 <= bookPage <= 3.
+	// create current book page message
 	Common::String msg = kBookReaderPages[_gs.bookPage];
 	if (_gs.bookPage < 3) {
 		msg += "\n";
@@ -511,11 +493,7 @@ Common::String LH1Logic::bookPageMessage() const {
 }
 
 Common::String LH1Logic::accessCodeResult(const Common::String &code) const {
-	//AI Moved from LasthalfEngine::submitAccessCode: check the computer
-	//AI access code and build either the secret message or the access
-	//AI denied message. (The denied message prints below the user input,
-	//AI deviating from the original engine which puts it in the same
-	//AI line - preserved deviation.)
+	//Deviation from original engine: "Access Denied" printed in new line
 	if (code == kAccessCodeUpper || code == kAccessCodeLower)
 		return Common::String(kAccessCodeSuccessLine1) + "\n" + kAccessCodeSuccessLine2;
 	return Common::String(kAccessCodePrompt) + code + "\n" + kAccessCodeDenied;

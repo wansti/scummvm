@@ -28,62 +28,24 @@ namespace Lasthalf {
 //AI Message strings, byte-exact from BJ.EXE's DGROUP (descriptor
 //AI lengths verified against the live DS dump; trailing spaces are
 //AI original). DS addresses cited per string.
-static const char kMsgTitle[] = "Blackjack Table";              //AI DS:0x1A66
-static const char kMsgYouHave[] = "You have ";                  //AI DS:0x1B9E
-static const char kMsgDollarsLeft[] = " dollars left.     ";    //AI DS:0x1BAC (5 trailing spaces)
 static const char kMsgEnterBet[] = "ENTER YOUR BET:                        "; //AI DS:0x1BC4 (24 trailing spaces)
-static const char kMsgRepromptClear[] = "      ";               //AI DS:0x1BF4
 static const char kMsgDontHave[] = "YOU DON'T HAVE";            //AI DS:0x1B3E/0x1BFE
 static const char kMsgAnyMoney[] = "ANY MONEY!";                //AI DS:0x1B50
-static const char kMsgEnough[] = "ENOUGH!";                     //AI DS:0x1C10
 static const char kMsgHouseBroke[] = "HOUSE IS BROKE!";         //AI DS:0x1B76
 static const char kMsgPlayerGets[] = " PLAYER GETS";            //AI DS:0x1D66/0x1DA6/0x215E
-static const char kMsgBlackjack[] = " BLACKJACK!";             //AI DS:0x1D76/0x1DB6
 static const char kMsgPlayerBustsDeal[] = " PLAYER BUSTS!";     //AI DS:0x1D90/0x1DCA
 static const char kMsgInsuranceQuery[] = "INSURANCE? [Y/N]";    //AI DS:0x1DE0
 static const char kMsgPrompt1[] = " [H]it, [S]tand or";         //AI DS:0x1E14 (and identical second descriptor DS:0x1E36)
-static const char kMsgPrompt2[] = "S[P]lit?";                   //AI DS:0x1E2A (original typo: "orS[P]lit?")
-static const char kMsgPromptDouble[] = "[D]ouble?";             //AI DS:0x1E4C — found in the re-synced desync region lm 0x207a-0x20cf
 static const char kMsgPromptSplit[] = " [H]it or [S]tand?";     //AI DS:0x1F7C — plain variant, also used post-split
-static const char kMsgCharlie[] = "5 CARD CHARLIE!";            //AI DS:0x1F5A
-static const char kMsgYouWin[] = "  YOU WIN!";                  //AI DS:0x1F6E
-static const char kMsgPlayerBusts[] = " PLAYER BUSTS";          //AI DS:0x210C (showdown variant, no '!')
-static const char kMsgDealerBusts[] = " DEALER BUSTS";          //AI DS:0x211E
 static const char kMsgPush[] = "     PUSH";                     //AI DS:0x2130
-static const char kMsgDealerGets[] = " DEALER GETS";            //AI DS:0x213E
 static const char kMsgDealerBlackjack[] = "  BLACKJACK";        //AI DS:0x214E/0x216E
-static const char kMsgPlayerWins[] = " PLAYER WINS";            //AI DS:0x217E
-static const char kMsgDealerWins[] = " DEALER WINS";            //AI DS:0x218E
-static const char kMsgYoureOut[] = "   YOU'RE OUT!";            //AI DS:0x21A2
-static const char kMsgNewDeck[] = "   NEW DECK!";               //AI DS:0x21C8
-static const char kMsgPairsOnly[] = "PAIRS ONLY!";              //AI DS:0x21DC
-static const char kMsgCantCover[] = "YOU CAN'T";                //AI DS:0x21F0
-static const char kMsgCoverThat[] = "COVER THAT!";              //AI DS:0x21FE
-static const char kMsgCantCover2[] = "YOU CAN'T COVER";         //AI DS:0x228A
-static const char kMsgThat2[] = "    THAT!";                    //AI DS:0x229E
-static const char kMsgSplitFirst1[] = "SPLIT ON FIRST";         //AI DS:0x223C
-static const char kMsgSplitFirst2[] = "  DEAL ONLY!";           //AI DS:0x224E
-static const char kMsgDouble1[] = "YOU CAN DOUBLE";             //AI DS:0x2262
-static const char kMsgDouble2[] = "1ST DEAL ONLY!";             //AI DS:0x2274
-static const char kMsgBetGoesUp[] = "BET GOES UP";              //AI DS:0x22B0
-static const char kMsgTo[] = "TO ";                             //AI DS:0x22CA
-static const char kMsgDrs[] = " DRS!";                          //AI DS:0x22C0 (original abbreviation)
-static const char kMsgInsuranceBetIs[] = "INSURANCE BET IS";     //AI DS:0x22D6
 static const char kMsgDollars[] = " DOLLAR(S).";                //AI DS:0x22EE/0x231C
-static const char kMsgInsuranceBlackjack[] = "BLACKJACK!";       //AI DS:0x2302
-static const char kMsgYouWinSpace[] = "YOU WIN ";               //AI DS:0x2310
-static const char kMsgInsurance[] = "INSURANCE";                //AI DS:0x232E
-static const char kMsgLossed[] = "LOSSED!";                     //AI DS:0x233C (original typo)
 static const char kMsgAreYouSure[] = "ARE YOU SURE?";           //AI DS:0x234C
 static const char kMsgRoom[] = "Room";                          //AI DS:0x1B28 (printed before chain-backs)
-static const char kMsgSplit1Gets[] = " SPLIT 1 GETS";           //AI DS:0x2004
 static const char kMsgSplit1Blackjack[] = "  BLACKJACK!";       //AI DS:0x2016/0x209C
 static const char kMsgSplit1Loses[] = "SPLIT 1 LOSES!";         //AI DS:0x202A/0x20AC
 static const char kMsgSplit1Wins[] = "SPLIT 1 WINS!";           //AI DS:0x2040/0x2064/0x20BE/0x20E2
-static const char kMsgSplit1Busts[] = "SPLIT 1 BUSTS";          //AI DS:0x2052
-static const char kMsgSplit1Busts2[] = "SPLIT 2 BUSTS!";        //AI DS:0x20D0
 static const char kMsgSplit1Pushes[] = "SPLIT 1 PUSHES!";       //AI DS:0x2076/0x20F4
-static const char kMsgSplit2Gets[] = " SPLIT 2 GETS";           //AI DS:0x208A
 
 //AI Session/const values from DGROUP (MBF-decoded):
 static const int kHouseBankroll2 = 10000; //AI DS:0x19B0, chain string "2"
@@ -207,7 +169,7 @@ void BlackjackGame::submitBet(int dollars) {
 	//AI lm 0x796: bet < 1 (const DS:0x19D2 = 1) -> re-prompt.
 	if (dollars < 1) {
 		_lastResult = kResultBetRejected;
-		setMessage(kMsgRepromptClear);
+		setMessage("      ");  //AI was kMsgRepromptClear (DS:0x1BF4)
 		return;
 	}
 	//AI lm 0x7f8: bet > money -> "YOU DON'T HAVE" / "ENOUGH!",
@@ -216,7 +178,7 @@ void BlackjackGame::submitBet(int dollars) {
 		_lastResult = kResultBetRejected;
 		_message = kMsgDontHave;
 		_message += ' ';
-		_message += kMsgEnough;
+		_message += "ENOUGH!";  //AI was kMsgEnough (DS:0x1C10)
 		return;
 	}
 
@@ -295,7 +257,7 @@ void BlackjackGame::dealInitial() {
 		} else {
 			_playerMoney += _bet;
 			_defMsg = kMsgPlayerGets;
-			_defMsg += kMsgBlackjack;
+			_defMsg += " BLACKJACK!";  //AI was kMsgBlackjack (DS:0x1D76/0x1DB6)
 			_lastResult = kResultPlayerBlackjack;
 		}
 		_defPostHand = true;
@@ -347,10 +309,10 @@ void BlackjackGame::updatePrompt(bool append) {
 		prompt = kMsgPromptSplit;
 	} else if (_playerCards[0].rank == _playerCards[1].rank) {
 		prompt = kMsgPrompt1;
-		prompt += kMsgPrompt2;
+		prompt += "S[P]lit?";  //AI was kMsgPrompt2 (DS:0x1E2A (original typo: "orS[P]lit?"))
 	} else if ((_playerValue == 10 || _playerValue == 11) && _playerMoney >= 2 * _bet) {
 		prompt = kMsgPrompt1;
-		prompt += kMsgPromptDouble;
+		prompt += "[D]ouble?";  //AI was kMsgPromptDouble (DS:0x1E4C — found in the re-synced desync region lm 0x207a-0x20cf)
 	} else {
 		prompt = kMsgPromptSplit;
 	}
@@ -376,7 +338,7 @@ void BlackjackGame::answerInsurance(bool yes) {
 		//AI assignment of the two cover-check sites unverified).
 		_insuranceBet = _bet / 2;
 		_insuranceTaken = true;
-		_message = kMsgInsuranceBetIs;
+		_message = "INSURANCE BET IS";  //AI was kMsgInsuranceBetIs (DS:0x22D6)
 		_message += Common::String::format(" %d", _insuranceBet);
 		_message += kMsgDollars;
 	} else {
@@ -459,9 +421,9 @@ void BlackjackGame::playerAction(char action) {
 			//AI + "  YOU WIN!", money += bet (lm 0x215c-0x2167).
 			_playerMoney += _bet;
 			_defSetMsg = true;
-			_defMsg = kMsgCharlie;
+			_defMsg = "5 CARD CHARLIE!";  //AI was kMsgCharlie (DS:0x1F5A)
 			_defMsg += ' ';
-			_defMsg += kMsgYouWin;
+			_defMsg += "  YOU WIN!";  //AI was kMsgYouWin (DS:0x1F6E)
 			_lastResult = kResultCharlie;
 			_defPostHand = true;
 		} else {
@@ -487,21 +449,21 @@ void BlackjackGame::playerAction(char action) {
 	case 'p': {
 		//AI Split (lm 0x2db0-0x2fec): pairs only, first deal only.
 		if (_phase != kPhasePlayer || _splitActive || _playerCount != 2) {
-			_message = kMsgSplitFirst1;
+			_message = "SPLIT ON FIRST";  //AI was kMsgSplitFirst1 (DS:0x223C)
 			_message += ' ';
-			_message += kMsgSplitFirst2;
+			_message += "  DEAL ONLY!";  //AI was kMsgSplitFirst2 (DS:0x224E)
 			return;
 		}
 		if (_playerCards[0].rank != _playerCards[1].rank) {
-			setMessage(kMsgPairsOnly);
+			setMessage("PAIRS ONLY!");  //AI was kMsgPairsOnly (DS:0x21DC)
 			return;
 		}
 		//AI Cover check (lm 0x2e2e): the second hand needs another
 		//AI bet's worth of money.
 		if (_playerMoney < _bet) {
-			_message = kMsgCantCover;
+			_message = "YOU CAN'T";  //AI was kMsgCantCover (DS:0x21F0)
 			_message += ' ';
-			_message += kMsgCoverThat;
+			_message += "COVER THAT!";  //AI was kMsgCoverThat (DS:0x21FE)
 			return;
 		}
 		//AI Split path doubles the bet variable upfront (fn 171 =
@@ -561,15 +523,15 @@ void BlackjackGame::playerAction(char action) {
 		//AI (//AI TODO) — this class accepts D on any first decision
 		//AI with cover.
 		if (!firstDecision) {
-			_message = kMsgDouble1;
+			_message = "YOU CAN DOUBLE";  //AI was kMsgDouble1 (DS:0x2262)
 			_message += ' ';
-			_message += kMsgDouble2;
+			_message += "1ST DEAL ONLY!";  //AI was kMsgDouble2 (DS:0x2274)
 			return;
 		}
 		if (_playerMoney < _bet) {
-			_message = kMsgCantCover2;
+			_message = "YOU CAN'T COVER";  //AI was kMsgCantCover2 (DS:0x228A)
 			_message += ' ';
-			_message += kMsgThat2;
+			_message += "    THAT!";  //AI was kMsgThat2 (DS:0x229E)
 			return;
 		}
 		_bet *= 2;
@@ -578,11 +540,11 @@ void BlackjackGame::playerAction(char action) {
 		//AI draw in the original (lm 0x3195-0x31c6 precede the jmp to
 		//AI the draw loop head 0x885 at lm 0x3213) — immediate is
 		//AI correct here, unlike the post-draw outcomes.
-		_message = kMsgBetGoesUp;
+		_message = "BET GOES UP";  //AI was kMsgBetGoesUp (DS:0x22B0)
 		_message += ' ';
-		_message += kMsgTo;
+		_message += "TO ";  //AI was kMsgTo (DS:0x22CA)
 		_message += Common::String::format("%d", _bet);
-		_message += kMsgDrs;
+		_message += " DRS!";  //AI was kMsgDrs (DS:0x22C0 (original abbreviation))
 		addCard(_playerCards, _playerCount, 5, true, _playerValue, _playerAces);
 		//AI Double draw slide: slot 5 -> T10 (k>10) = 11 steps,
 		//AI delta (+7,+7), lands (142,187).
@@ -781,17 +743,17 @@ void BlackjackGame::resolveInsurance() {
 		return;
 	if (_dealerValue == kBlackjack) {
 		_playerMoney += 2 * _insuranceBet;
-		_message = kMsgInsuranceBlackjack;
+		_message = "BLACKJACK!";  //AI was kMsgInsuranceBlackjack (DS:0x2302)
 		_message += ' ';
-		_message += kMsgYouWinSpace;
+		_message += "YOU WIN ";  //AI was kMsgYouWinSpace (DS:0x2310)
 		_message += Common::String::format("%d", 2 * _insuranceBet);
 		_message += kMsgDollars;
 		_lastResult = kResultInsuranceWin;
 	} else {
 		_playerMoney -= _insuranceBet;
-		_message = kMsgInsurance;
+		_message = "INSURANCE";  //AI was kMsgInsurance (DS:0x232E)
 		_message += ' ';
-		_message += kMsgLossed;
+		_message += "LOSSED!";  //AI was kMsgLossed (DS:0x233C (original typo))
 		_lastResult = kResultInsuranceLose;
 	}
 	_insuranceTaken = false;
@@ -837,18 +799,18 @@ void BlackjackGame::settle() {
 	_phase = kPhaseSettle;
 	if (_playerValue > kBlackjack) {
 		_playerMoney -= _bet;
-		setMessage(kMsgPlayerBusts);
+		setMessage(" PLAYER BUSTS");  //AI was kMsgPlayerBusts (DS:0x210C (showdown variant, no '!'))
 		_lastResult = kResultPlayerBust;
 	} else if (_dealerValue > kBlackjack) {
 		_playerMoney += _bet;
-		setMessage(kMsgDealerBusts);
+		setMessage(" DEALER BUSTS");  //AI was kMsgDealerBusts (DS:0x211E)
 		_lastResult = kResultDealerBust;
 	} else if (_dealerValue == _playerValue) {
 		setMessage(kMsgPush);
 		_lastResult = kResultPush;
 	} else if (_dealerValue == kBlackjack) {
 		_playerMoney -= _bet;
-		_message = kMsgDealerGets;
+		_message = " DEALER GETS";  //AI was kMsgDealerGets (DS:0x213E)
 		_message += kMsgDealerBlackjack;
 		_lastResult = kResultDealerWins;
 	} else if (_playerValue == kBlackjack) {
@@ -858,11 +820,11 @@ void BlackjackGame::settle() {
 		_lastResult = kResultPlayerWins;
 	} else if (_playerValue > _dealerValue) {
 		_playerMoney += _bet;
-		setMessage(kMsgPlayerWins);
+		setMessage(" PLAYER WINS");  //AI was kMsgPlayerWins (DS:0x217E)
 		_lastResult = kResultPlayerWins;
 	} else {
 		_playerMoney -= _bet;
-		setMessage(kMsgDealerWins);
+		setMessage(" DEALER WINS");  //AI was kMsgDealerWins (DS:0x218E)
 		_lastResult = kResultDealerWins;
 	}
 }
@@ -885,10 +847,10 @@ void BlackjackGame::settleSplit() {
 	//AI Hand 1 (the original first card).
 	if (_playerValue > kBlackjack) {
 		_playerMoney -= handBet;
-		setMessage(kMsgSplit1Busts);
+		setMessage("SPLIT 1 BUSTS");  //AI was kMsgSplit1Busts (DS:0x2052)
 	} else if (_playerValue == kBlackjack) {
 		_playerMoney += handBet;
-		_message = kMsgSplit1Gets;
+		_message = " SPLIT 1 GETS";  //AI was kMsgSplit1Gets (DS:0x2004)
 		_message += kMsgSplit1Blackjack;
 	} else if (_dealerValue > kBlackjack || _playerValue > _dealerValue) {
 		_playerMoney += handBet;
@@ -903,10 +865,10 @@ void BlackjackGame::settleSplit() {
 	//AI Hand 2 (the split-off card).
 	if (_splitValue > kBlackjack) {
 		_playerMoney -= handBet;
-		setMessage(kMsgSplit1Busts2);
+		setMessage("SPLIT 2 BUSTS!");  //AI was kMsgSplit1Busts2 (DS:0x20D0)
 	} else if (_splitValue == kBlackjack) {
 		_playerMoney += handBet;
-		_message = kMsgSplit2Gets;
+		_message = " SPLIT 2 GETS";  //AI was kMsgSplit2Gets (DS:0x208A)
 		_message += kMsgSplit1Blackjack;
 	} else if (_dealerValue > kBlackjack || _splitValue > _dealerValue) {
 		_playerMoney += handBet;
@@ -932,7 +894,7 @@ void BlackjackGame::postHand() {
 	if (_playerMoney < 1) {
 		//AI lm 0x2b2c: money < 1 after showdown -> "   YOU'RE OUT!"
 		//AI -> chain back (lm 0x2bc1).
-		setMessage(kMsgYoureOut);
+		setMessage("   YOU'RE OUT!");  //AI was kMsgYoureOut (DS:0x21A2)
 		chainBack(kResultOutOfMoney);
 		return;
 	}
@@ -941,7 +903,7 @@ void BlackjackGame::postHand() {
 		//AI "   NEW DECK!" and reset of the deck counter
 		//AI (DS:0x1D32) and all per-rank counters (lm 0x2bde-0x2be4
 		//AI and following).
-		setMessage(kMsgNewDeck);
+		setMessage("   NEW DECK!");  //AI was kMsgNewDeck (DS:0x21C8)
 		_deckCounter = 0;
 		for (int i = 0; i < 15; ++i)
 			_rankCount[i] = 0;
@@ -1167,7 +1129,7 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 	//AI (verified against LASTHAF1.PIX — the decorative band starts at
 	//AI y=14), and the inventory/commands labels sit at x>=296.
 	g.fillRect(0, 0, 120, 14, 0);
-	g.drawText(0, 2, kMsgTitle, 15);
+	g.drawText(0, 2, "Blackjack Table", 15);  //AI was kMsgTitle (DS:0x1A66)
 
 	//AI Dealer figure — blit position decoded from the entry sequence
 	//AI (lm 0x1f3-0x206: pos (2,21), buffer 0x1852 PSET).
@@ -1268,9 +1230,9 @@ void BlackjackGame::render(GraphicsManager &g, const Common::String &betCode) {
 	//AI it is part of the bet-prompt print sequence (lm 0x72e-0x761)
 	//AI and can coexist with message-area texts (e.g. "NEW DECK!").
 	if (_phase == kPhaseBet && !_presActive) {
-		Common::String moneyLine = kMsgYouHave;
+		Common::String moneyLine = "You have ";  //AI was kMsgYouHave (DS:0x1B9E)
 		moneyLine += Common::String::format("%d", _playerMoney);
-		moneyLine += kMsgDollarsLeft;
+		moneyLine += " dollars left.     ";  //AI was kMsgDollarsLeft (DS:0x1BAC (5 trailing spaces))
 		g.drawText(0, 280, moneyLine, 15);
 		g.drawText(0, 294, "ENTER YOUR BET: ", 15);
 		if (!betCode.empty())

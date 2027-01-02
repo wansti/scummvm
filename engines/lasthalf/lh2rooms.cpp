@@ -293,13 +293,6 @@ static bool takeMazeKey(LH2State &gs, int x, int y, CommandResult &r) {
 	return false;
 }
 
-//AI Dog event (group-4 "Passage" rooms 3/8/12/19/27/30/37/40/45): TEXT2.DAT
-//AI line 7, verbatim including the original spacing ("I ambut" and the
-//AI double space in "a  ring" are in the original). Printed by description
-//AI dispatch block 2 (lm 0x47e9-0x4831) when dogHead==1 && dogEventStage!=3,
-//AI which also sets dogEventStage:=2 as a side effect (lm 0x482c-0x4831).
-static const char kDogEventLine[] = "It's the caretaker's dog... Holding the caretaker's HEAD! The head speaks; 'I ambut just a head; but the other three know; a taste of a  ring will let you go!'";
-
 //AI Dog event room-picture swap: the group-4 loader BLOADs DOG.PIX (a full
 //AI 289x167 room picture, same geometry as ROM004.PIX - a replacement, not
 //AI an overlay) when dogHead==1 && dogEventStage!=3 (gate lm 0x2430-0x2452,
@@ -325,7 +318,7 @@ static const char *dogEventPix(const LH2State &gs, const char *base) {
 static const char *dogEventDescription(LH2State &gs, const char *base) {
 	if (gs.dogHead == 1 && gs.dogEventStage != 3) {
 		gs.dogEventStage = 2;
-		return kDogEventLine;
+		return "It's the caretaker's dog... Holding the caretaker's HEAD! The head speaks; 'I ambut just a head; but the other three know; a taste of a  ring will let you go!'";  //AI was kDogEventLine (TEXT2.DAT line 7, verbatim incl. original spacing)
 	}
 	return base;
 }
@@ -338,8 +331,7 @@ static const char *dogEventDescription(LH2State &gs, const char *base) {
 class Room2_0 : public Room {
 public:
 	Room2_0() : Room(
-		2,
-		0,
+		2, 0,
 		"Strange Room ",
 		"ROM000.PIX",
 		"The surroundings around you are unfamiliar as the last thing you remember is a  beautiful girl "
@@ -413,7 +405,7 @@ public:
 		//AI selectedItem stays 5 - pure narrative (the ghouls "mark" the
 		//AI ring without any var write).
 		if (_gs2->selectedItem == 5) {
-			r.messageStr = Common::String(LH2Logic::kOperate2Ghouls1) + "\n" + LH2Logic::kOperate2Ghouls2;
+			r.message = Common::String(LH2Logic::kOperate2Ghouls1) + "\n" + LH2Logic::kOperate2Ghouls2;
 			r.graphicsReload = true;
 			return true;
 		}
@@ -428,8 +420,7 @@ public:
 class Room2_1 : public Room {
 public:
 	Room2_1() : Room(
-		2,
-		1,
+		2, 1,
 		"Passage",
 		"ROM001.PIX",
 		"You are located below the house in a dungeon-like corridor where there is a woodladder here "
@@ -471,8 +462,7 @@ public:
 class Room2_2 : public Room {
 public:
 	Room2_2() : Room(
-		2,
-		2,
+		2, 2,
 		"Passage",
 		"ROM202.PIX",
 		"This dungeon passage travels left.",
@@ -541,8 +531,7 @@ public:
 class Room2_3 : public Room {
 public:
 	Room2_3() : Room(
-		2,
-		3,
+		2, 3,
 		"Passage",
 		"ROM004.PIX",
 		"This passage ends directly in front of you and splits into two directions       leading both "
@@ -680,8 +669,7 @@ public:
 class Room2_4 : public Room {
 public:
 	Room2_4() : Room(
-		2,
-		4,
+		2, 4,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -746,8 +734,7 @@ public:
 class Room2_5 : public Room {
 public:
 	Room2_5() : Room(
-		2,
-		5,
+		2, 5,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -814,8 +801,7 @@ public:
 class Room2_6 : public Room {
 public:
 	Room2_6() : Room(
-		2,
-		6,
+		2, 6,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -856,8 +842,7 @@ public:
 class Room2_7 : public Room {
 public:
 	Room2_7() : Room(
-		2,
-		7,
+		2, 7,
 		"Passage",
 		"DUNGEON.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -930,8 +915,7 @@ public:
 class Room2_8 : public Room {
 public:
 	Room2_8() : Room(
-		2,
-		8,
+		2, 8,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -998,8 +982,7 @@ public:
 class Room2_9 : public Room {
 public:
 	Room2_9() : Room(
-		2,
-		9,
+		2, 9,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -1046,8 +1029,7 @@ public:
 class Room2_10 : public Room {
 public:
 	Room2_10() : Room(
-		2,
-		10,
+		2, 10,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -1087,8 +1069,7 @@ public:
 class Room2_11 : public Room {
 public:
 	Room2_11() : Room(
-		2,
-		11,
+		2, 11,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -1128,8 +1109,7 @@ public:
 class Room2_12 : public Room {
 public:
 	Room2_12() : Room(
-		2,
-		12,
+		2, 12,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -1196,8 +1176,7 @@ public:
 class Room2_13 : public Room {
 public:
 	Room2_13() : Room(
-		2,
-		13,
+		2, 13,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -1237,8 +1216,7 @@ public:
 class Room2_14 : public Room {
 public:
 	Room2_14() : Room(
-		2,
-		14,
+		2, 14,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -1279,8 +1257,7 @@ public:
 class Room2_15 : public Room {
 public:
 	Room2_15() : Room(
-		2,
-		15,
+		2, 15,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -1329,8 +1306,7 @@ public:
 class Room2_16 : public Room {
 public:
 	Room2_16() : Room(
-		2,
-		16,
+		2, 16,
 		"Passage",
 		nullptr,
 		nullptr
@@ -1388,8 +1364,7 @@ public:
 class Room2_17 : public Room {
 public:
 	Room2_17() : Room(
-		2,
-		17,
+		2, 17,
 		"Passage",
 		nullptr,
 		nullptr
@@ -1450,8 +1425,7 @@ public:
 class Room2_18 : public Room {
 public:
 	Room2_18() : Room(
-		2,
-		18,
+		2, 18,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -1517,8 +1491,7 @@ public:
 class Room2_19 : public Room {
 public:
 	Room2_19() : Room(
-		2,
-		19,
+		2, 19,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -1585,8 +1558,7 @@ public:
 class Room2_20 : public Room {
 public:
 	Room2_20() : Room(
-		2,
-		20,
+		2, 20,
 		"Passage",
 		"DUNGEON.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -1658,8 +1630,7 @@ public:
 class Room2_21 : public Room {
 public:
 	Room2_21() : Room(
-		2,
-		21,
+		2, 21,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -1716,8 +1687,7 @@ static void setZombieAnim(AnimSeq &a) {
 class Room2_22 : public Room {
 public:
 	Room2_22() : Room(
-		2,
-		22,
+		2, 22,
 		"Passage",
 		"ROM203.PIX",
 		"There is strange fellow here carrying a large axe. He looks as though he is     blocking your "
@@ -1811,8 +1781,7 @@ public:
 class Room2_23 : public Room {
 public:
 	Room2_23() : Room(
-		2,
-		23,
+		2, 23,
 		"Passage",
 		"ROM006.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -1867,8 +1836,7 @@ public:
 class Room2_24 : public Room {
 public:
 	Room2_24() : Room(
-		2,
-		24,
+		2, 24,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -1916,8 +1884,7 @@ public:
 class Room2_25 : public Room {
 public:
 	Room2_25() : Room(
-		2,
-		25,
+		2, 25,
 		"Passage",
 		"ROM203.PIX",
 		"There is strange fellow here carrying a large axe. He looks as though he is     blocking your "
@@ -2010,8 +1977,7 @@ public:
 class Room2_26 : public Room {
 public:
 	Room2_26() : Room(
-		2,
-		26,
+		2, 26,
 		"Passage",
 		"ROM006.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -2066,8 +2032,7 @@ public:
 class Room2_27 : public Room {
 public:
 	Room2_27() : Room(
-		2,
-		27,
+		2, 27,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -2134,8 +2099,7 @@ public:
 class Room2_28 : public Room {
 public:
 	Room2_28() : Room(
-		2,
-		28,
+		2, 28,
 		"Passage",
 		"ROM006.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -2190,8 +2154,7 @@ public:
 class Room2_29 : public Room {
 public:
 	Room2_29() : Room(
-		2,
-		29,
+		2, 29,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -2231,8 +2194,7 @@ public:
 class Room2_30 : public Room {
 public:
 	Room2_30() : Room(
-		2,
-		30,
+		2, 30,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -2299,8 +2261,7 @@ public:
 class Room2_31 : public Room {
 public:
 	Room2_31() : Room(
-		2,
-		31,
+		2, 31,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -2347,8 +2308,7 @@ public:
 class Room2_32 : public Room {
 public:
 	Room2_32() : Room(
-		2,
-		32,
+		2, 32,
 		"Passage",
 		"ROM006.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -2403,8 +2363,7 @@ public:
 class Room2_33 : public Room {
 public:
 	Room2_33() : Room(
-		2,
-		33,
+		2, 33,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -2444,8 +2403,7 @@ public:
 class Room2_34 : public Room {
 public:
 	Room2_34() : Room(
-		2,
-		34,
+		2, 34,
 		"Passage",
 		"ROM006.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -2500,8 +2458,7 @@ public:
 class Room2_35 : public Room {
 public:
 	Room2_35() : Room(
-		2,
-		35,
+		2, 35,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -2541,8 +2498,7 @@ public:
 class Room2_36 : public Room {
 public:
 	Room2_36() : Room(
-		2,
-		36,
+		2, 36,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -2582,8 +2538,7 @@ public:
 class Room2_37 : public Room {
 public:
 	Room2_37() : Room(
-		2,
-		37,
+		2, 37,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -2650,8 +2605,7 @@ public:
 class Room2_38 : public Room {
 public:
 	Room2_38() : Room(
-		2,
-		38,
+		2, 38,
 		"Passage",
 		"ROM006.PIX",
 		"This passage reveals a large dark doorway up ahead. It appears to be leading    into darkness "
@@ -2706,8 +2660,7 @@ public:
 class Room2_39 : public Room {
 public:
 	Room2_39() : Room(
-		2,
-		39,
+		2, 39,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -2747,8 +2700,7 @@ public:
 class Room2_40 : public Room {
 public:
 	Room2_40() : Room(
-		2,
-		40,
+		2, 40,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -2815,8 +2767,7 @@ public:
 class Room2_41 : public Room {
 public:
 	Room2_41() : Room(
-		2,
-		41,
+		2, 41,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -2863,8 +2814,7 @@ public:
 class Room2_42 : public Room {
 public:
 	Room2_42() : Room(
-		2,
-		42,
+		2, 42,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -2911,8 +2861,7 @@ public:
 class Room2_43 : public Room {
 public:
 	Room2_43() : Room(
-		2,
-		43,
+		2, 43,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -2952,8 +2901,7 @@ public:
 class Room2_44 : public Room {
 public:
 	Room2_44() : Room(
-		2,
-		44,
+		2, 44,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -2993,8 +2941,7 @@ public:
 class Room2_45 : public Room {
 public:
 	Room2_45() : Room(
-		2,
-		45,
+		2, 45,
 		"Passage",
 		"ROM004.PIX",
 		"This passage travels either left or right.",
@@ -3061,8 +3008,7 @@ public:
 class Room2_46 : public Room {
 public:
 	Room2_46() : Room(
-		2,
-		46,
+		2, 46,
 		"Passage",
 		"ROM003.PIX",
 		"This dungeon passage travels right.",
@@ -3111,8 +3057,7 @@ public:
 class Room2_47 : public Room {
 public:
 	Room2_47() : Room(
-		2,
-		47,
+		2, 47,
 		"Passage",
 		"ROM005.PIX",
 		"This dungeon passage ends; giving you only one option... Going Back!",
@@ -3159,8 +3104,7 @@ public:
 class Room2_48 : public Room {
 public:
 	Room2_48() : Room(
-		2,
-		48,
+		2, 48,
 		"Passage",
 		"ROM002.PIX",
 		"This dungeon passage travels left.",
@@ -3201,8 +3145,7 @@ public:
 class Room2_49 : public Room {
 public:
 	Room2_49() : Room(
-		2,
-		49,
+		2, 49,
 		"Passage",
 		"ROM005.PIX",
 		"This passage ends except for a door which mysteriously appears here!",
@@ -3345,8 +3288,7 @@ public:
 class Room2_50 : public Room {
 public:
 	Room2_50() : Room(
-		2,
-		50,
+		2, 50,
 		nullptr,
 		"ROM050.PIX",
 		"This dark room contains a large wooden structure with three heads on it. Each   head looks "
@@ -3412,7 +3354,7 @@ public:
 		//AI is NOT cleared (original quirk).
 		if (Common::Rect(80, 50, 120, 100).contains(x, y) && _gs2->selectedItem == 5) {
 			setAnimSeq(r.anim, { { "HEAD.PIX", 66, 61, 0 } });
-			r.messageStr = Common::String(LH2Logic::kOperate2HeadLine1) + "\n" + LH2Logic::kOperate2HeadLine2 + "\n" + LH2Logic::kOperate2HeadLine3;
+			r.message = Common::String(LH2Logic::kOperate2HeadLine1) + "\n" + LH2Logic::kOperate2HeadLine2 + "\n" + LH2Logic::kOperate2HeadLine3;
 			r.headPrompt = 1;
 			return true;
 		}
@@ -3451,8 +3393,7 @@ public:
 class Room2_51 : public Room {
 public:
 	Room2_51() : Room(
-		2,
-		51,
+		2, 51,
 		"Room",
 		"ROM051.PIX",
 		"This dungeon room contains a wooden crate with a skull and unlit candle sitting on it's "
@@ -3524,8 +3465,7 @@ public:
 class Room2_52 : public Room {
 public:
 	Room2_52() : Room(
-		2,
-		52,
+		2, 52,
 		"Room",
 		"ROM052.PIX",
 		"The attic is filled with an odor unfamiliar to your senses. There doorway to theright with a "
@@ -3612,8 +3552,7 @@ public:
 class Room2_53 : public Room {
 public:
 	Room2_53() : Room(
-		2,
-		53,
+		2, 53,
 		"Room",
 		nullptr,
 		nullptr
@@ -3631,8 +3570,7 @@ public:
 class Room2_54 : public Room {
 public:
 	Room2_54() : Room(
-		2,
-		54,
+		2, 54,
 		nullptr,
 		"CAVE3.PIX",
 		"That particular head didn't seem like it wanted a ring shoved into it's mouth!"
@@ -3662,8 +3600,7 @@ public:
 class Room2_56 : public Room {
 public:
 	Room2_56() : Room(
-		2,
-		56,
+		2, 56,
 		nullptr,
 		"DOG2.PIX",
 		"The dog quickly drops the head and starts towards you with a strange look of    revenge in it's "
@@ -3701,8 +3638,7 @@ static void setPileAnim(AnimSeq &a) {
 class Room2_59 : public Room {
 public:
 	Room2_59() : Room(
-		2,
-		59,
+		2, 59,
 		nullptr,
 		"ROM059.PIX",
 		"This room appears to be somesort of trap; revealing no doors or windows except  for a small "
@@ -3744,8 +3680,7 @@ public:
 class Room2_60 : public Room {
 public:
 	Room2_60() : Room(
-		2,
-		60,
+		2, 60,
 		"Dungeon",
 		"ROM060.PIX",
 		"This creepy dungeon places you even farther down into darkness; as the light    from above "
@@ -3802,8 +3737,7 @@ public:
 class Room2_61 : public Room {
 public:
 	Room2_61() : Room(
-		2,
-		61,
+		2, 61,
 		"Dungeon",
 		"ROM061.PIX",
 		"There are three doorways here along with a small set of bones. One doorway      clearly shows a "
@@ -3870,8 +3804,7 @@ public:
 class Room2_62 : public Room {
 public:
 	Room2_62() : Room(
-		2,
-		62,
+		2, 62,
 		"Dungeon",
 		"ROM062.PIX",
 		"This particular dungeon room reveals both an old-time rocking chair and a shelf on the far "
@@ -3954,8 +3887,7 @@ public:
 class Room2_63 : public Room {
 public:
 	Room2_63() : Room(
-		2,
-		63,
+		2, 63,
 		"Dungeon",
 		"ROM063.PIX",
 		"This room is filled with dust and odors from centuries ago. The far wall is     decored by a "
@@ -4037,8 +3969,7 @@ public:
 class Room2_64 : public Room {
 public:
 	Room2_64() : Room(
-		2,
-		64,
+		2, 64,
 		"Dungeon",
 		"ROM064.PIX",
 		"There is a jail-like wall here with a few of the bars bent from unknown         circumstances. "
@@ -4110,8 +4041,7 @@ public:
 class Room2_65 : public Room {
 public:
 	Room2_65() : Room(
-		2,
-		65,
+		2, 65,
 		"Dungeon",
 		"ROM065.PIX",
 		"The gypsy in this room sits looking into her crystal ball. She quickly notices  you and speaks "
@@ -4145,8 +4075,7 @@ public:
 class Room2_66 : public Room {
 public:
 	Room2_66() : Room(
-		2,
-		66,
+		2, 66,
 		"Dungeon",
 		"ROM066.PIX",
 		"This creature is quite nasty when it's not sleeping as it begins to rip the meatfrom your head "
@@ -4166,8 +4095,7 @@ public:
 class Room2_67 : public Room {
 public:
 	Room2_67() : Room(
-		2,
-		67,
+		2, 67,
 		"Dungeon",
 		"ROM067.PIX",
 		"There is a large chest located in the back of this dark and musty room. This    room gives an "
@@ -4206,8 +4134,7 @@ public:
 class Room2_68 : public Room {
 public:
 	Room2_68() : Room(
-		2,
-		68,
+		2, 68,
 		"Island",
 		"ROM068.PIX",
 		"If this paradise wasn't called Ghost Island it could pass as great vacation spotwith beautiful "
@@ -4282,8 +4209,7 @@ public:
 class Room2_69 : public Room {
 public:
 	Room2_69() : Room(
-		2,
-		69,
+		2, 69,
 		"Island",
 		"ROM069.PIX",
 		"This path leads up into a very large and hot volcano where there is a small     sacrifice area. "
@@ -4382,8 +4308,7 @@ public:
 class Room2_70 : public Room {
 public:
 	Room2_70() : Room(
-		2,
-		70,
+		2, 70,
 		"Outside",
 		"ROM070.PIX",
 		"A large hooded figure stands in a small boat up ahead. He appears to be waiting for a customer "
@@ -4425,8 +4350,7 @@ public:
 class Room2_71 : public Room {
 public:
 	Room2_71() : Room(
-		2,
-		71,
+		2, 71,
 		"Outside",
 		"ROM071.PIX",
 		"The hooded figure holds out his hand; not saying a word! He appears to be wait- ing for a toll "
@@ -4460,8 +4384,7 @@ public:
 class Room2_72 : public Room {
 public:
 	Room2_72() : Room(
-		2,
-		72,
+		2, 72,
 		nullptr,
 		"ROM072.PIX",
 		"There is very angry-looking swamp creature here standing in front of you with a large sword. He "
@@ -4532,8 +4455,7 @@ public:
 class Room2_73 : public Room {
 public:
 	Room2_73() : Room(
-		2,
-		73,
+		2, 73,
 		nullptr,
 		"ROM073.PIX",
 		"Needless to say; the swamp-like creature was not amused by your efforts of      destruction "
@@ -4553,8 +4475,7 @@ public:
 class Room2_74 : public Room {
 public:
 	Room2_74() : Room(
-		2,
-		74,
+		2, 74,
 		"Island",
 		"ROM074.PIX",
 		"There is some sort of ghost pirate here. He appears to be digging something     up. I wouldn't "
@@ -4616,8 +4537,7 @@ public:
 class Room2_75 : public Room {
 public:
 	Room2_75() : Room(
-		2,
-		75,
+		2, 75,
 		"Island",
 		"ROM075.PIX",
 		"This paradise is known as Ghost Island. Filled with tropical plants; and        beautiful palm "
@@ -4691,8 +4611,7 @@ public:
 class Room2_76 : public Room {
 public:
 	Room2_76() : Room(
-		2,
-		76,
+		2, 76,
 		"Outside",
 		"ROM076.PIX",
 		"Located in the darkness of the forest; you come upon a very old bridge which    provides a "
@@ -4746,8 +4665,7 @@ public:
 class Room2_79 : public Room {
 public:
 	Room2_79() : Room(
-		2,
-		79,
+		2, 79,
 		nullptr,
 		nullptr,
 		nullptr
@@ -4761,8 +4679,7 @@ public:
 class Room2_90 : public Room {
 public:
 	Room2_90() : Room(
-		2,
-		90,
+		2, 90,
 		"Island",
 		"ROM090.PIX",
 		"There is an old beach house here which looks as though it may be haunted as you notice the "
@@ -4871,8 +4788,7 @@ public:
 class Room2_91 : public Room {
 public:
 	Room2_91() : Room(
-		2,
-		91,
+		2, 91,
 		"Entrance Hall",
 		"ROM091.PIX",
 		"Located in the entrance hall; a grand staircase winds up into the unknown and a ghost-like "
@@ -4980,8 +4896,7 @@ public:
 class Room2_92 : public Room {
 public:
 	Room2_92() : Room(
-		2,
-		92,
+		2, 92,
 		"Hall",
 		"ROM092.PIX",
 		"This hall contains two doors and a window up ahead providing a view of the back of the house. "
@@ -5101,8 +5016,7 @@ public:
 class Room2_94 : public Room {
 public:
 	Room2_94() : Room(
-		2,
-		94,
+		2, 94,
 		"Kitchen",
 		"ROM094.PIX",
 		"This must be the kitchen; with it's old-fashioned decor and appliances. Such as the "
@@ -5231,8 +5145,7 @@ public:
 class Room2_95 : public Room {
 public:
 	Room2_95() : Room(
-		2,
-		95,
+		2, 95,
 		nullptr,
 		"ROM095.PIX",
 		"This lady seems unamused by uninvited dinner guests. You try to run; but your   efforts are "
@@ -5252,8 +5165,7 @@ public:
 class Room2_100 : public Room {
 public:
 	Room2_100() : Room(
-		2,
-		100,
+		2, 100,
 		"Room",
 		"ROM100.PIX",
 		"This room is quite scary-looking with it's walls covered with spiderwebs and    dust. There is "
@@ -5316,8 +5228,7 @@ public:
 class Room2_101 : public Room {
 public:
 	Room2_101() : Room(
-		2,
-		101,
+		2, 101,
 		"Room",
 		"ROM101.PIX",
 		"This place looks as though it's at least a few hundred years old. There is a    king size bed "
@@ -5375,8 +5286,7 @@ public:
 class Room2_102 : public Room {
 public:
 	Room2_102() : Room(
-		2,
-		102,
+		2, 102,
 		"Island",
 		"ROM102.PIX",
 		"The wooden plank is heavily guarded by a strange fellow. He looks as if he wouldbe best "
@@ -5446,8 +5356,7 @@ public:
 class Room2_103 : public Room {
 public:
 	Room2_103() : Room(
-		2,
-		103,
+		2, 103,
 		nullptr,
 		"ROM103.PIX",
 		"'You are fool to steal from me!!!' Cries the mysterious ghost woman. She appearsnot to take "
@@ -5467,8 +5376,7 @@ public:
 class Room2_104 : public Room {
 public:
 	Room2_104() : Room(
-		2,
-		104,
+		2, 104,
 		nullptr,
 		"ROM104.PIX",
 		"'FOOL!' Cries the ghost. 'I've got you now!!! And that he does... As the phantomtears your "
@@ -5488,8 +5396,7 @@ public:
 class Room2_105 : public Room {
 public:
 	Room2_105() : Room(
-		2,
-		105,
+		2, 105,
 		nullptr,
 		"ROM105.PIX",
 		"It would appear the volcano is not pleased with your efforts to take it's virginaway from this "
@@ -5511,8 +5418,7 @@ public:
 class Room2_200 : public Room {
 public:
 	Room2_200() : Room(
-		2,
-		200,
+		2, 200,
 		nullptr,
 		"ROM200.PIX",
 		"This room is filled with lit candles which illuminate the walls with a glow     of red. Large "
@@ -5683,8 +5589,7 @@ public:
 class Room2_201 : public Room {
 public:
 	Room2_201() : Room(
-		2,
-		201,
+		2, 201,
 		nullptr,
 		"ROM201.PIX",
 		"Obviously this guy doesn't like being waken during a good nightmare. As you movequickly towards "
@@ -5704,8 +5609,7 @@ public:
 class Room2_202 : public Room {
 public:
 	Room2_202() : Room(
-		2,
-		202,
+		2, 202,
 		nullptr,
 		"ROM202.PIX",
 		nullptr
@@ -5719,8 +5623,7 @@ public:
 class Room2_203 : public Room {
 public:
 	Room2_203() : Room(
-		2,
-		203,
+		2, 203,
 		nullptr,
 		"ROM203.PIX",
 		nullptr

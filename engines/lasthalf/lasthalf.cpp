@@ -64,18 +64,6 @@ static const byte kEGAPalette[16 * 3] = {
 	0xFF, 0xFF, 0xFF,  // 15: white
 };
 
-//AI Message text for the death query (the timed-event texts moved to
-//AI LH1Logic in the LH1Logic/LH2Logic cleanup; the death-scene texts live
-//AI with the death rooms in lh1rooms.cpp)
-static const char kMsgPlayAgain[] = "Would you like to play again? [Y/N]";
-
-//AI QB PLAY notation of the title melody, extracted from the game
-//AI executables (game 2 LASTHALF.EXE DS:0x1dd8; game 1 lasthalf.exe
-//AI DS:0x1eaa holds the identical string). Played at the game-2 title
-//AI via Sound::playTune; the death melody (kDeathTune below) is wired
-//AI with the game-2 death flow (LasthalfEngine::enterRoom).
-static const char kTitleTune[] = "MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A";
-
 //AI QB PLAY notation of the death melody (game 2 LASTHALF.EXE DS:0x401a;
 //AI game 1 DS:0x3602 holds the identical string). The original plays it
 //AI on death only when the setup-menu music flag (DS:0x192a) is 1; the
@@ -225,7 +213,7 @@ Common::Error LasthalfEngine::run() {
 		//AI voice INTRO.V2. Melody and voice use separate mixer handles so
 		//AI they overlap, like the original (PLAY MB runs on the timer ISR
 		//AI while SAY.EXE plays).
-		_sound.playTune(kTitleTune);
+		_sound.playTune("MB O0 AA FF L1 A L2 F AG L2 F L2 AF L1 A");  //AI was kTitleTune (QB PLAY title melody; game 2 DS:0x1dd8, game 1 DS:0x1eaa identical)
 		_sound.say("INTRO.V2");
 	} else {
 		//AI Game-1 voice file (lh1sounds.ogg).
@@ -709,6 +697,13 @@ void LasthalfEngine::renderGameScreen() {
 	//AI (the per-frame clear already blacks the area). The exit-map
 	//AI panel, description and inventory are outside the view and keep
 	//AI drawing (the hover-reveal mechanic needs the panel).
+	//AI Game-2 auto-relight before the darkness query (LH2Logic::
+	//AI autoTorchRelight; original room-draw lm 0x3118-0x3152 runs on
+	//AI every room draw immediately before the dark guard): rooms 50+
+	//AI relight an unlit torch to pending-lit, so the view here is lit
+	//AI and the inventory shows the lit torch in the same frame.
+	if (gameID() == 2)
+		_lh2Logic.autoTorchRelight();
 	const bool dark2 = gameID() == 2 && _lh2Logic.isViewDark();
 	const char *pixFile = room->getPixFile();
 	if (pixFile && !dark2) {
@@ -716,26 +711,11 @@ void LasthalfEngine::renderGameScreen() {
 		_graphics->renderRoomPicture(pic);
 	}
 
-	//AI Draw rectangle around the view screen — both games, always (user request:
-	//AI simplified to one unconditional outline like game 1). Game 1's original
-	//AI draws this frame in code (lm 0x1eea-0x1f03). Game 2's original has no
-	//AI code-drawn rect: its frame is pic data (white row 0, white side
-	//AI columns) plus a stale-buffer bottom line — standard pics' BSAVE
-	//AI payloads end 46 bytes into row 166 and the original's BLOAD leaves the
-	//AI rest as white stale bytes from ROM000's load at game start — and in
-	//AI the dark view the frame persists in VRAM because the dark fill only
-	//AI covers (2,21)-(288,185) (all user-verified). The engine clears the
-	//AI framebuffer every frame, so one outline reproduces all of it.
-	//AI Known deviations: room 68's pic has one real light-green pixel on the
-	//AI right frame edge (pic row 124) that the original shows and we
-	//AI overpaint; death room 105's bottom line has 3 px the original renders
-	//AI yellow via stale bytes; null-pic rooms (16/17/53/79) and room 54
-	//AI (CAVE3.PIX missing) get a frame around the black view — the original
-	//AI persists the previous background there, frame included.
+	// Draw rectangle around the view screen
 	_graphics->drawRect(kRoomPicX, kRoomPicY, kRoomPicW, kRoomPicH, 15);
 
 	// State-dependent sprites (items, open doors, scenery) of the current room
-	//AI Skipped in the game-2 dark view (user-verified: no sprites in the dark).
+	// Skipped in LH2 when the torch is out
 	if (!dark2)
 		room->drawSprites(*_graphics);
 
@@ -743,30 +723,19 @@ void LasthalfEngine::renderGameScreen() {
 	room->drawExitGlyphs(*_graphics);
 
 	// Inventory items held in the panel box
-	//AI Polymorphic: each game's state supplies its own slot table.
+	// each game's state supplies its own slot table.
 	drawInventory(*_state);
 
 	// Command list
-	//AI Shared: game 2's command list has identical geometry (col 60 ->
-	//AI x=472, rows 3-13 -> y=30+14k) and its padded strings place the F-key
-	//AI labels at the same pixels as game 1's right-aligned labels (verified
-	//AI against DS:0x291e-0x2a04, prints at lm 0x4481-0x45bc).
 	_graphics->renderCommands((int)_armedCommand - 1);
 
 	// Render message or room description
 	const char *desc = !_message.empty() ? _message.c_str() : room->getDescription();
 	if (desc) {
-		//AI Both games render texts with game 1's renderDescription() for now
-		//AI (user decision, pending test). Game 2's original prints at LOCATE
-		//AI row 18 col 1 -> pixel (0,240) (lm 0x4736-0x4755) and must wrap its
-		//AI 130-253-char TEXT2.DAT lines at the 80-column screen edge; the
-		//AI exact wrap behavior is not yet verified.
 		_graphics->renderDescription(desc);
 	}
 
 	// Render score counter (dollar bills) below the view screen
-	//AI Game-1 only: scoreCount is a LH1State field; game 2's score
-	//AI display is not yet extracted.
 	if (gameID() == 1 && static_cast<LH1State &>(*_state).scoreCount > 0) {
 		PixImage *bill = getPix("dollar.pix");
 		if (bill) {
@@ -788,13 +757,6 @@ void LasthalfEngine::drawInventory(GameState &state) {
 	// 0 (not held), 1 (picked up) and 2 (drawn) and the draw function increments
 	// from 1 to 2 after pickup. It's not required here but retained for correctness
 	// in case it has any side effects.
-	//AI Rewritten to walk the polymorphic GameState interface: each game's
-	//AI state supplies its own slot table via inventorySlots(). Verified
-	//AI against game 2's LASTHALF.EXE panel routine (lm 0x39b8-0x3dab) and
-	//AI load-path redraw (lm 0xe67b-0xeb21): same pending quirk, plus two
-	//AI slot extensions needed by game 2's bag girl (pendingQuirk=false,
-	//AI maxState=2). Game 1 behaviour is unchanged (all its slots keep
-	//AI pendingQuirk=true, maxState=0).
 	const GameState::InventorySlot *slots = state.inventorySlots();
 	const int numSlots = state.numInventorySlots();
 	for (int i = 0; i < numSlots; i++) {
@@ -989,9 +951,7 @@ void LasthalfEngine::handleKeyDown(const Common::KeyState &kbd) {
 			//AI Active state passed through the GameState base.
 			Command::runSpeak(*_state, getRoom(_state->currentRoom), _speakX, _speakY, _speakSentence, res);
 
-			if (res.message) showMessage(res.message);
-			//AI Dynamic message (game-2 beggar page hint / room-65 prophecy).
-			else if (!res.messageStr.empty()) showMessage(res.messageStr);
+			if (!res.message.empty()) showMessage(res.message);
 
 			//AI Game-2 SAY rules: the voice sample plays after the message
 			//AI (original: SAY before/after print depending on the rule).
@@ -1315,9 +1275,7 @@ void LasthalfEngine::submitBookPage() {
 
 	_bookPageInput = false;
 	_bookPageCode.clear();
-	if (res.message) showMessage(res.message);
-	//AI Dynamic message (game-2 book scribbles page text with the number).
-	else if (!res.messageStr.empty()) showMessage(res.messageStr);
+	if (!res.message.empty()) showMessage(res.message);
 
 	applyPostAction(res);
 	_needRedraw = true;
@@ -1336,8 +1294,7 @@ void LasthalfEngine::submitHeadAnswer() {
 	_headInput = false;
 	_headAnswer.clear();
 	_headPromptText.clear();
-	if (res.message) showMessage(res.message);
-	else if (!res.messageStr.empty()) showMessage(res.messageStr);
+	if (!res.message.empty()) showMessage(res.message);
 
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
@@ -1417,7 +1374,7 @@ void LasthalfEngine::applyBlackjackChainBack() {
 	//AI session — one turn increment (the go command that chained was
 	//AI abandoned mid-handler in the original).
 	CommandResult res;
-	res.message = nullptr;
+	res.message.clear();
 	res.voiceFile = nullptr;
 	res.targetRoom = -1;
 	res.incrementTurn = true;
@@ -1623,7 +1580,7 @@ bool LasthalfEngine::runTimedEvents() {
 }
 
 void LasthalfEngine::showDeathQuery(const char *text) {
-	showMessage(Common::String(text) + "\n" + kMsgPlayAgain);
+	showMessage(Common::String(text) + "\n" + "Would you like to play again? [Y/N]");  //AI was kMsgPlayAgain (death-query text; death-scene texts live in lh1rooms.cpp)
 	_deathQuery = true;
 }
 
@@ -1658,7 +1615,7 @@ void LasthalfEngine::startNewGame() {
 	enterRoom(0);
 
 	CommandResult res;
-	res.message = nullptr;
+	res.message.clear();
 	res.targetRoom = -1;
 	res.incrementTurn = true;
 	res.graphicsReload = false;
@@ -1731,7 +1688,7 @@ void LasthalfEngine::processGo() {
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runGo(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
-	if (res.message) showMessage(res.message);
+	if (!res.message.empty()) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
 	applyPostAction(res);
@@ -1743,7 +1700,7 @@ void LasthalfEngine::processTake() {
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runTake(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
-	if (res.message) showMessage(res.message);
+	if (!res.message.empty()) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
 	applyPostAction(res);
@@ -1768,7 +1725,7 @@ void LasthalfEngine::processOpen() {
 		return;
 	}
 
-	if (res.message) showMessage(res.message);
+	if (!res.message.empty()) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
 	applyPostAction(res);
@@ -1780,7 +1737,7 @@ void LasthalfEngine::processClose() {
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runClose(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
-	if (res.message) showMessage(res.message);
+	if (!res.message.empty()) showMessage(res.message);
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
 	applyPostAction(res);
@@ -1792,7 +1749,7 @@ void LasthalfEngine::processHit() {
 	//AI Active state passed through the GameState base (see processExamine).
 	Command::runHit(*_state, getRoom(_state->currentRoom), _state->cursorX, _state->cursorY, res);
 
-	if (res.message) showMessage(res.message);
+	if (!res.message.empty()) showMessage(res.message);
 	else if (res.clearMessage) _message.clear();
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 
@@ -1839,17 +1796,14 @@ void LasthalfEngine::processOperate() {
 		playAnim(res.anim);
 		_headInput = true;
 		_headAnswer.clear();
-		_headPromptText = res.messageStr;
-		showMessage(res.messageStr);
+		_headPromptText = res.message;
+		showMessage(res.message);
 		_needRedraw = true;
 		return;
 	}
 
 	// Some operate rules clear the message window
-	if (res.message) showMessage(res.message);
-	//AI Dynamic message (game-2 operate selection prompts, ghouls hint,
-	//AI tail texts - built at runtime from the item name table).
-	else if (!res.messageStr.empty()) showMessage(res.messageStr);
+	if (!res.message.empty()) showMessage(res.message);
 	else if (res.clearMessage) _message.clear();
 	if (res.targetRoom >= 0) enterRoom(res.targetRoom);
 

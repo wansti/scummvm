@@ -108,12 +108,14 @@ struct ExamineResult {
 // Outcome of a go/take/open/close/hit/speak/operate command evaluation (the
 // Room command methods and the Command dispatchers).
 struct CommandResult {
-	const char *message;   // message to display, nullptr = none
-	//AI Dynamic message text built at runtime (e.g. the game-2 beggar's
-	//AI page hint containing the magic page number, or the multi-line
-	//AI room-65 prophecy); empty = none. The speak submit path checks it
-	//AI after message.
-	Common::String messageStr;
+	//AI Message to display, empty = none. Single Common::String field
+	//AI (consolidated from the former const char *message + messageStr
+	//AI pair, user-approved): literal assignments and runtime-built text
+	//AI (concatenation, String::format - e.g. the game-2 beggar's page
+	//AI hint with the magic page number, the multi-line room-65 prophecy)
+	//AI both work. Cost vs the old pair: one heap alloc per message
+	//AI instead of an allocation-free literal pointer.
+	Common::String message;
 	//AI Voice sample to play after the message (game-2 SAY rules, V2 file
 	//AI name); nullptr = none. Set only by runSpeak; initialized to
 	//AI nullptr in every run* init block.

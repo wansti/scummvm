@@ -95,6 +95,13 @@ public:
 	//AI outside the lit rooms (backgroundGroup==6 wall-torch passages,
 	//AI rooms 0/22/25). The engine skips the room picture draw then.
 	bool isViewDark() const;
+	//AI Game-2 auto-relight (original room-draw routine lm 0x3118-0x3152,
+	//AI immediately before the dark guard lm 0x3155): in rooms above 49
+	//AI (50+ — island, passages, room 200s) an unlit torch (DS:0x197c at
+	//AI 1 or 2) is relit to 3 (pending lit) on every room draw, so the
+	//AI unlit-torch dark mechanic only exists in rooms 0-49. Called from
+	//AI renderGameScreen before the isViewDark() query.
+	void autoTorchRelight();
 	//AI Game-2 unlit-torch exit-marker hover test (original main-loop
 	//AI hover chain: torch gate lm 0x5b02-0x5b23, 12 rules lm
 	//AI 0x5d84-0x6364). Static — takes the state explicitly so
